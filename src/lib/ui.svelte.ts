@@ -13,6 +13,8 @@ class Ui {
   pleinEcran = $state(false);
   /** Prochaine série à faire, affichée dans le minuteur de repos. */
   ensuite = $state<Ensuite | null>(null);
+  /** Minuteur de repos affiché en plein écran (après la validation d'une série). */
+  reposPlein = $state(false);
 }
 
 export const ui = new Ui();

@@ -265,7 +265,12 @@
 
     const { serie, records } = await validerSerie(id, exId, v);
     // Repos court après un échauffement (réglable, 0 = pas de minuteur).
-    if (enDirect) void minuteur.lancer(v.echauffement ? reglages.reposEchauffement : reposDe(exId), exId);
+    if (enDirect) {
+      const duree = v.echauffement ? reglages.reposEchauffement : reposDe(exId);
+      void minuteur.lancer(duree, exId);
+      // Le repos s'affiche en plein écran ; « Voir la séance » le réduit en barre.
+      ui.reposPlein = duree > 0;
+    }
     if (records.length) {
       // Le record est marqué sur la ligne ; le message reste court et en bas.
       seriesRecord = [...seriesRecord, serie.id!];

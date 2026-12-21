@@ -47,7 +47,9 @@ const ok = (c, m) => { if (!c) throw new Error('ÉCHEC : ' + m); console.log('�
   await p.click('.panneau .btn.ech'); await p.waitForTimeout(100);
   await charge.fill('40'); await charge.press('Enter'); await p.waitForTimeout(100);
   await p.click('.panneau .btn.primaire'); await p.waitForTimeout(300);
-  ok(await p.locator('.barre').count() === 1, 'minuteur de repos lancé après ✓');
+  ok(await p.locator('.ecran-repos').count() === 1, 'minuteur de repos en plein écran après ✓');
+  await p.click('text=Voir la séance'); await p.waitForTimeout(100);
+  ok(await p.locator('.barre').count() === 1, '« Voir la séance » réduit le minuteur en barre');
   const repos = await p.evaluate(() => window.db.reglages.get('repos').then((r) => (r.valeur.fin - Date.now()) / 1000));
   ok(repos > 30 && repos <= 45, 'repos court après un échauffement : ' + Math.round(repos) + ' s');
   // Série de travail : +2,5 → 82,5 → record
@@ -58,9 +60,11 @@ const ok = (c, m) => { if (!c) throw new Error('ÉCHEC : ' + m); console.log('�
   ok(true, 'alerte record : ' + (await p.locator('.toast.record').first().textContent()).trim());
   await shot('e2e-record');
   ok(await p.locator('.rangee.record').count() === 1, 'record marqué sur la ligne (bordure dorée)');
-  ok(/Ensuite :/.test(await p.locator('.barre').textContent()), 'minuteur : « Ensuite : … »');
+  ok(/Ensuite/.test(await p.locator('.ecran-repos').textContent()), 'minuteur plein écran : « Ensuite … »');
   await p.click('[aria-label="Ajouter 15 secondes"]');
+  await p.click('text=Voir la séance'); await p.waitForTimeout(100);
   await p.click('.panneau .btn.primaire'); await p.waitForTimeout(300);
+  await p.click('text=Voir la séance'); await p.waitForTimeout(100);
   const s = await p.evaluate(() => window.db.series.toArray());
   const today = s.filter((x) => x.seanceId !== s[0].seanceId);
   ok(today.length === 3 && today[0].echauffement && !today[1].echauffement, 'échauffement marqué en base');

@@ -5,12 +5,14 @@
 
   // Messages en bas d'écran (zone du pouce), au-dessus de la barre d'onglets
   // et du minuteur de repos quand ils sont affichés.
+  // Repos en plein écran : messages en haut pour ne pas cacher « Passer ».
+  const enHaut = $derived(!!minuteur.etat && ui.reposPlein && ui.pleinEcran);
   const bas = $derived(
     `calc(${ui.pleinEcran ? '0px' : 'var(--nav)'} + var(--bas) + ${minuteur.etat ? (ui.ensuite ? 120 : 86) : minuteur.termine ? 86 : 8}px)`,
   );
 </script>
 
-<div class="zone" aria-live="polite" style:bottom={bas}>
+<div class="zone" aria-live="polite" style:bottom={enHaut ? undefined : bas} style:top={enHaut ? 'calc(var(--haut) + 56px)' : undefined}>
   {#each toasts.liste as t (t.id)}
     <div class={['toast', { record: t.type === 'record', erreur: t.type === 'erreur' }]}>
       <span class="flex1">{t.texte}</span>
