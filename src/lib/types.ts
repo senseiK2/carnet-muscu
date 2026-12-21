@@ -1,0 +1,119 @@
+// Modèle de données de l'application. Une série = une ligne ; toutes les
+// statistiques sont recalculées à partir des séries, jamais stockées en double.
+
+export const MUSCLES = [
+  'Pectoraux',
+  'Épaules',
+  'Triceps',
+  'Dorsaux',
+  'Haut du dos',
+  'Trapèzes',
+  'Lombaires',
+  'Biceps',
+  'Avant-bras',
+  'Quadriceps',
+  'Ischios',
+  'Fessiers',
+  'Mollets',
+  'Adducteurs',
+  'Abducteurs',
+  'Abdos',
+  'Cou',
+] as const;
+export type Muscle = (typeof MUSCLES)[number];
+
+export const MATERIELS = [
+  'Barre',
+  'Barre EZ',
+  'Haltères',
+  'Machine',
+  'Poulie',
+  'Poids du corps',
+  'Kettlebell',
+  'Élastique',
+  'Autre',
+] as const;
+export type Materiel = (typeof MATERIELS)[number];
+
+export interface Exercice {
+  id?: number;
+  nom: string;
+  musclesPrincipaux: Muscle[];
+  musclesSecondaires: Muscle[];
+  materiel: Materiel;
+  /** Nom du fichier image de la bibliothèque (dans public/exercices/). */
+  image?: string;
+  /** Photo prise par l'utilisateur (exercices perso). */
+  photo?: Blob;
+  reposSec: number;
+  perso: boolean;
+  masque: boolean;
+  /** Identifiant de l'exercice dans free-exercise-db (bibliothèque uniquement). */
+  source?: string;
+}
+
+export interface ItemModele {
+  exerciceId: number;
+  series: number;
+  reposSec?: number;
+}
+
+export interface Modele {
+  id?: number;
+  nom: string;
+  items: ItemModele[];
+}
+
+export type StatutSeance = 'en_cours' | 'terminee';
+
+export interface Seance {
+  id?: number;
+  /** AAAA-MM-JJ en heure locale. */
+  date: string;
+  modeleId?: number;
+  debut: number;
+  fin?: number;
+  statut: StatutSeance;
+  exercices: number[];
+}
+
+export interface Serie {
+  id?: number;
+  seanceId: number;
+  exerciceId: number;
+  ordre: number;
+  charge: number;
+  reps: number;
+  echauffement: boolean;
+  faiteA: number;
+}
+
+export interface Poids {
+  id?: number;
+  date: string;
+  kg: number;
+}
+
+export interface Cardio {
+  id?: number;
+  date: string;
+  seanceId?: number;
+  type: string;
+  dureeSec: number;
+  distanceM?: number;
+  niveau?: string;
+  fcMoy?: number;
+  calories?: number;
+}
+
+export interface Reglage {
+  cle: string;
+  valeur: unknown;
+}
+
+/** Une série « à faire » (pas encore validée) : charge et reps proposées. */
+export interface SerieProposee {
+  charge: number;
+  reps: number;
+  echauffement: boolean;
+}

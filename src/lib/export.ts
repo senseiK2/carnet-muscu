@@ -1,0 +1,406 @@
+// Export / import : c'est la seule sauvegarde, il doit être fiable.
+// - JSON complet et versionné (photos incluses en base64) ;
+// - CSV : une ligne par série (pour un tableur) ;
+// - import avec validation, aperçu, puis « remplacer » ou « fusionner ».
+
+import { db, TABLES, type BaseMuscu, type NomTable } from './db';
+import { unRM } from './calculs';
+import { normaliser } from './recherche';
+import { nombre } from './format';
+import type { Cardio, Exercice, Modele, Poids, Reglage, Seance, Serie } from './types';
+
+export const FORMAT_APPLICATION = 'carnet-muscu';
+/** Version du format de fichier d'export. */
+export const VERSION_FORMAT = 1;
+
+type ExerciceExporte = Omit<Exercice, 'photo'> & { photo?: string };
+
+export interface DonneesExport {
+  exercices: ExerciceExporte[];
+  modeles: Modele[];
+  seances: Seance[];
+  series: Serie[];
+  poids: Poids[];
+  cardio: Cardio[];
+  reglages: Reglage[];
+}
+
+export interface FichierExport {
+  application: typeof FORMAT_APPLICATION;
+  version: number;
+  schemaBase: number;
+  exporteLe: string;
+  donnees: DonneesExport;
+}
+
+// ——— Conversions Blob ⇄ data URL (photos) ———
+
+export async function blobVersDataUrl(b: Blob): Promise<string> {
+  const octets = new Uint8Array(await b.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < octets.length; i += 0x8000) bin += String.fromCharCode(...octets.subarray(i, i + 0x8000));
+  return `data:${b.type || 'application/octet-stream'};base64,${btoa(bin)}`;
+}
+
+export function dataUrlVersBlob(url: string): Blob {
+  const m = /^data:([^;,]*)(;base64)?,(.*)$/s.exec(url);
+  if (!m) throw new Error('Photo illisible');
+  const bin = m[2] ? atob(m[3]) : decodeURIComponent(m[3]);
+  const octets = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) octets[i] = bin.charCodeAt(i);
+  return new Blob([octets], { type: m[1] || 'application/octet-stream' });
+}
+
+// ——— Export ———
+
+export async function exporterDonnees(base: BaseMuscu = db): Promise<FichierExport> {
+  return base.transaction('r', TABLES.map((t) => base.table(t)), async () => {
+    const exercices: ExerciceExporte[] = [];
+    for (const e of await base.exercices.toArray()) {
+      const { photo, ...reste } = e;
+      exercices.push(photo instanceof Blob ? { ...reste, photo: await blobVersDataUrl(photo) } : reste);
+    }
+    return {
+      application: FORMAT_APPLICATION,
+      version: VERSION_FORMAT,
+      schemaBase: base.verno,
+      exporteLe: new Date().toISOString(),
+      donnees: {
+        exercices,
+        modeles: await base.modeles.toArray(),
+        seances: await base.seances.toArray(),
+        series: await base.series.toArray(),
+        poids: await base.poids.toArray(),
+        cardio: await base.cardio.toArray(),
+        reglages: await base.reglages.toArray(),
+      },
+    };
+  });
+}
+
+const csvCellule = (v: string) => (/[;"\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+
+/** CSV « à la française » : séparateur « ; », virgule décimale, UTF-8 avec BOM (Excel). */
+export async function exporterCsv(base: BaseMuscu = db): Promise<string> {
+  const [seances, series, exercices, modeles] = await Promise.all([
+    base.seances.toArray(),
+    base.series.toArray(),
+    base.exercices.toArray(),
+    base.modeles.toArray(),
+  ]);
+  const s = new Map(seances.map((x) => [x.id!, x]));
+  const e = new Map(exercices.map((x) => [x.id!, x]));
+  const m = new Map(modeles.map((x) => [x.id!, x]));
+  const lignes = [['date', 'heure', 'seance_id', 'modele', 'exercice', 'serie', 'charge_kg', 'reps', 'echauffement', 'un_rm_estime_kg']];
+  const tri = [...series].sort((a, b) => {
+    const da = s.get(a.seanceId)?.date ?? '';
+    const dbb = s.get(b.seanceId)?.date ?? '';
+    return da < dbb ? -1 : da > dbb ? 1 : a.faiteA - b.faiteA;
+  });
+  for (const x of tri) {
+    const seance = s.get(x.seanceId);
+    const h = new Date(x.faiteA);
+    const r = x.echauffement ? null : unRM(x.charge, x.reps);
+    lignes.push([
+      seance?.date ?? '',
+      `${String(h.getHours()).padStart(2, '0')}:${String(h.getMinutes()).padStart(2, '0')}`,
+      String(x.seanceId),
+      seance?.modeleId !== undefined ? (m.get(seance.modeleId)?.nom ?? '') : '',
+      e.get(x.exerciceId)?.nom ?? `#${x.exerciceId}`,
+      String(x.ordre + 1),
+      nombre(x.charge, 2).replace(/\s/g, ''),
+      String(x.reps),
+      x.echauffement ? 'oui' : 'non',
+      r === null ? '' : nombre(r, 1).replace(/\s/g, ''),
+    ]);
+  }
+  return '\uFEFF' + lignes.map((l) => l.map(csvCellule).join(';')).join('\r\n') + '\r\n';
+}
+
+// ——— Validation ———
+
+export interface Apercu {
+  exercices: number;
+  exercicesPerso: number;
+  modeles: number;
+  seances: number;
+  series: number;
+  poids: number;
+  cardio: number;
+  exporteLe?: string;
+}
+
+export type ResultatValidation = { ok: true; fichier: FichierExport; apercu: Apercu } | { ok: false; erreurs: string[] };
+
+const estNombre = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const estTexte = (v: unknown): v is string => typeof v === 'string';
+const estDate = (v: unknown) => estTexte(v) && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const estId = (v: unknown) => v === undefined || (estNombre(v) && Number.isInteger(v) && v > 0);
+const opt = (v: unknown, f: (x: unknown) => boolean) => v === undefined || v === null || f(v);
+
+type Verif = (x: Record<string, unknown>) => string | null;
+
+const VERIFS: Record<NomTable, Verif> = {
+  exercices: (x) =>
+    !estId(x.id) ? 'id' :
+    !estTexte(x.nom) || !x.nom.trim() ? 'nom' :
+    !Array.isArray(x.musclesPrincipaux) || !x.musclesPrincipaux.every(estTexte) ? 'musclesPrincipaux' :
+    !Array.isArray(x.musclesSecondaires) || !x.musclesSecondaires.every(estTexte) ? 'musclesSecondaires' :
+    !estTexte(x.materiel) ? 'materiel' :
+    !estNombre(x.reposSec) ? 'reposSec' :
+    typeof x.perso !== 'boolean' ? 'perso' :
+    typeof x.masque !== 'boolean' ? 'masque' :
+    !opt(x.photo, (p) => estTexte(p) && p.startsWith('data:')) ? 'photo' :
+    !opt(x.image, estTexte) ? 'image' : null,
+  modeles: (x) =>
+    !estId(x.id) ? 'id' :
+    !estTexte(x.nom) ? 'nom' :
+    !Array.isArray(x.items) ||
+    !x.items.every((i: Record<string, unknown>) => i && estNombre(i.exerciceId) && estNombre(i.series) && opt(i.reposSec, estNombre))
+      ? 'items' : null,
+  seances: (x) =>
+    !estId(x.id) ? 'id' :
+    !estDate(x.date) ? 'date' :
+    !opt(x.modeleId, estNombre) ? 'modeleId' :
+    !estNombre(x.debut) ? 'debut' :
+    !opt(x.fin, estNombre) ? 'fin' :
+    x.statut !== 'en_cours' && x.statut !== 'terminee' ? 'statut' :
+    !Array.isArray(x.exercices) || !x.exercices.every(estNombre) ? 'exercices' : null,
+  series: (x) =>
+    !estId(x.id) ? 'id' :
+    !estNombre(x.seanceId) ? 'seanceId' :
+    !estNombre(x.exerciceId) ? 'exerciceId' :
+    !estNombre(x.ordre) ? 'ordre' :
+    !estNombre(x.charge) || x.charge < 0 ? 'charge' :
+    !estNombre(x.reps) || x.reps < 0 ? 'reps' :
+    typeof x.echauffement !== 'boolean' ? 'echauffement' :
+    !estNombre(x.faiteA) ? 'faiteA' : null,
+  poids: (x) => (!estId(x.id) ? 'id' : !estDate(x.date) ? 'date' : !estNombre(x.kg) ? 'kg' : null),
+  cardio: (x) =>
+    !estId(x.id) ? 'id' :
+    !estDate(x.date) ? 'date' :
+    !opt(x.seanceId, estNombre) ? 'seanceId' :
+    !estTexte(x.type) ? 'type' :
+    !estNombre(x.dureeSec) ? 'dureeSec' :
+    !opt(x.distanceM, estNombre) ? 'distanceM' :
+    !opt(x.niveau, estTexte) ? 'niveau' :
+    !opt(x.fcMoy, estNombre) ? 'fcMoy' :
+    !opt(x.calories, estNombre) ? 'calories' : null,
+  reglages: (x) => (!estTexte(x.cle) ? 'cle' : null),
+};
+
+/** Valide un fichier d'export (texte JSON) et en donne un aperçu. */
+export function validerImport(texte: string): ResultatValidation {
+  let brut: unknown;
+  try {
+    brut = JSON.parse(texte.replace(/^\uFEFF/, ''));
+  } catch {
+    return { ok: false, erreurs: ['Le fichier n’est pas un JSON valide.'] };
+  }
+  const f = brut as Partial<FichierExport>;
+  if (!f || typeof f !== 'object' || f.application !== FORMAT_APPLICATION) {
+    return { ok: false, erreurs: ['Ce fichier ne provient pas de Carnet Muscu.'] };
+  }
+  if (!estNombre(f.version) || f.version > VERSION_FORMAT) {
+    return { ok: false, erreurs: [`Version de fichier non prise en charge (${String(f.version)}). Mettez l’appli à jour.`] };
+  }
+  const d = f.donnees as unknown as Record<string, unknown> | undefined;
+  if (!d || typeof d !== 'object') return { ok: false, erreurs: ['Section « donnees » absente.'] };
+  const erreurs: string[] = [];
+  for (const t of TABLES) {
+    const l = d[t] ?? [];
+    if (!Array.isArray(l)) {
+      erreurs.push(`« ${t} » devrait être une liste.`);
+      continue;
+    }
+    d[t] = l;
+    const ids = new Set<unknown>();
+    l.forEach((x, i) => {
+      if (!x || typeof x !== 'object') return erreurs.push(`${t}[${i}] : enregistrement invalide.`);
+      const champ = VERIFS[t](x as Record<string, unknown>);
+      if (champ) erreurs.push(`${t}[${i}] : champ « ${champ} » invalide.`);
+      const cle = t === 'reglages' ? (x as Reglage).cle : (x as { id?: number }).id;
+      if (cle !== undefined) {
+        if (ids.has(cle)) erreurs.push(`${t}[${i}] : identifiant en double (${String(cle)}).`);
+        ids.add(cle);
+      }
+    });
+  }
+  if (erreurs.length === 0) {
+    // Cohérence des références.
+    const donnees = d as unknown as DonneesExport;
+    const seances = new Set(donnees.seances.map((s) => s.id));
+    const exos = new Set(donnees.exercices.map((e) => e.id));
+    donnees.series.forEach((s, i) => {
+      if (!seances.has(s.seanceId)) erreurs.push(`series[${i}] : séance ${s.seanceId} inconnue.`);
+      if (!exos.has(s.exerciceId)) erreurs.push(`series[${i}] : exercice ${s.exerciceId} inconnu.`);
+    });
+  }
+  if (erreurs.length) return { ok: false, erreurs: erreurs.slice(0, 20).concat(erreurs.length > 20 ? [`… et ${erreurs.length - 20} autres erreurs.`] : []) };
+  const fichier = f as FichierExport;
+  const x = fichier.donnees;
+  return {
+    ok: true,
+    fichier,
+    apercu: {
+      exercices: x.exercices.length,
+      exercicesPerso: x.exercices.filter((e) => e.perso).length,
+      modeles: x.modeles.length,
+      seances: x.seances.length,
+      series: x.series.length,
+      poids: x.poids.length,
+      cardio: x.cardio.length,
+      exporteLe: fichier.exporteLe,
+    },
+  };
+}
+
+function versExercice(e: ExerciceExporte): Exercice {
+  const { photo, ...reste } = e;
+  return photo ? { ...reste, photo: dataUrlVersBlob(photo) } : (reste as Exercice);
+}
+
+/** Remplace TOUTES les données locales par celles du fichier (identifiants conservés). */
+export async function importerRemplacer(f: FichierExport, base: BaseMuscu = db): Promise<void> {
+  const d = f.donnees;
+  const exercices = d.exercices.map(versExercice);
+  await base.transaction('rw', TABLES.map((t) => base.table(t)), async () => {
+    for (const t of TABLES) await base.table(t).clear();
+    await base.exercices.bulkPut(exercices);
+    await base.modeles.bulkPut(d.modeles);
+    await base.seances.bulkPut(d.seances);
+    await base.series.bulkPut(d.series);
+    await base.poids.bulkPut(d.poids);
+    await base.cardio.bulkPut(d.cardio);
+    await base.reglages.bulkPut(d.reglages);
+  });
+}
+
+export interface BilanFusion {
+  exercices: number;
+  modeles: number;
+  seances: number;
+  series: number;
+  poids: number;
+  cardio: number;
+}
+
+/**
+ * Fusionne le fichier avec les données locales, sans doublon :
+ * - exercices : rapprochés par identifiant de bibliothèque, sinon par nom ;
+ * - modèles : rapprochés par nom ;
+ * - séances : une séance qui a le même début (horodatage) qu'une séance locale est ignorée ;
+ * - poids : une mesure à la même date est ignorée ; cardio : doublons exacts ignorés ;
+ * - réglages : on garde ceux de l'appareil.
+ * Les identifiants importés sont renumérotés.
+ */
+export async function importerFusionner(f: FichierExport, base: BaseMuscu = db): Promise<BilanFusion> {
+  const d = f.donnees;
+  const bilan: BilanFusion = { exercices: 0, modeles: 0, seances: 0, series: 0, poids: 0, cardio: 0 };
+  await base.transaction('rw', TABLES.map((t) => base.table(t)), async () => {
+    // Exercices
+    const locaux = await base.exercices.toArray();
+    const parSource = new Map(locaux.filter((e) => e.source).map((e) => [e.source!, e.id!]));
+    const parNom = new Map(locaux.map((e) => [normaliser(e.nom), e.id!]));
+    const mapExo = new Map<number, number>();
+    for (const e of d.exercices) {
+      const existant = (e.source && parSource.get(e.source)) || parNom.get(normaliser(e.nom));
+      if (existant) {
+        mapExo.set(e.id!, existant);
+        continue;
+      }
+      const { id: _id, ...sansId } = versExercice(e);
+      const nouvel = (await base.exercices.add(sansId)) as number;
+      mapExo.set(e.id!, nouvel);
+      parNom.set(normaliser(e.nom), nouvel);
+      bilan.exercices++;
+    }
+    // Modèles
+    const modelesLocaux = await base.modeles.toArray();
+    const modeleParNom = new Map(modelesLocaux.map((m) => [normaliser(m.nom), m.id!]));
+    const mapModele = new Map<number, number>();
+    for (const m of d.modeles) {
+      const existant = modeleParNom.get(normaliser(m.nom));
+      if (existant) {
+        mapModele.set(m.id!, existant);
+        continue;
+      }
+      const nouvel = (await base.modeles.add({
+        nom: m.nom,
+        items: m.items.filter((i) => mapExo.has(i.exerciceId)).map((i) => ({ ...i, exerciceId: mapExo.get(i.exerciceId)! })),
+      })) as number;
+      mapModele.set(m.id!, nouvel);
+      bilan.modeles++;
+    }
+    // Séances et séries
+    const debutsLocaux = new Set((await base.seances.toArray()).map((s) => s.debut));
+    const enCoursLocale = await base.seances.where('statut').equals('en_cours').count();
+    const mapSeance = new Map<number, number>();
+    for (const s of d.seances) {
+      if (debutsLocaux.has(s.debut)) continue;
+      const { id: _id, ...sansId } = s;
+      const nouvel = (await base.seances.add({
+        ...sansId,
+        // Jamais deux séances en cours : une séance importée en cours est close.
+        statut: s.statut === 'en_cours' && enCoursLocale > 0 ? 'terminee' : s.statut,
+        modeleId: s.modeleId !== undefined ? mapModele.get(s.modeleId) : undefined,
+        exercices: s.exercices.filter((e) => mapExo.has(e)).map((e) => mapExo.get(e)!),
+      })) as number;
+      mapSeance.set(s.id!, nouvel);
+      debutsLocaux.add(s.debut);
+      bilan.seances++;
+    }
+    const nouvellesSeries = d.series
+      .filter((x) => mapSeance.has(x.seanceId) && mapExo.has(x.exerciceId))
+      .map(({ id: _id, ...x }) => ({ ...x, seanceId: mapSeance.get(x.seanceId)!, exerciceId: mapExo.get(x.exerciceId)! }));
+    await base.series.bulkAdd(nouvellesSeries);
+    bilan.series = nouvellesSeries.length;
+    // Poids
+    const datesPoids = new Set((await base.poids.toArray()).map((p) => p.date));
+    for (const p of d.poids) {
+      if (datesPoids.has(p.date)) continue;
+      await base.poids.add({ date: p.date, kg: p.kg });
+      datesPoids.add(p.date);
+      bilan.poids++;
+    }
+    // Cardio
+    const cleCardio = (c: Cardio) => [c.date, c.type, c.dureeSec, c.distanceM ?? '', c.seanceId ?? ''].join('|');
+    const cardiosLocaux = new Set((await base.cardio.toArray()).map(cleCardio));
+    for (const c of d.cardio) {
+      if (c.seanceId !== undefined && !mapSeance.has(c.seanceId)) continue; // séance déjà présente localement
+      const { id: _id, ...sansId } = c;
+      const nouveau: Cardio = { ...sansId, seanceId: c.seanceId !== undefined ? mapSeance.get(c.seanceId) : undefined };
+      if (cardiosLocaux.has(cleCardio(nouveau))) continue;
+      await base.cardio.add(nouveau);
+      cardiosLocaux.add(cleCardio(nouveau));
+      bilan.cardio++;
+    }
+  });
+  return bilan;
+}
+
+// ——— Partage / téléchargement ———
+
+/** Partage via la Web Share API (Fichiers, iCloud, Drive, mail…), avec repli sur le téléchargement. */
+export async function partagerFichier(nom: string, contenu: string, type: string): Promise<'partage' | 'telechargement' | 'annule'> {
+  const fichier = new File([contenu], nom, { type });
+  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+  if (nav.canShare?.({ files: [fichier] })) {
+    try {
+      await nav.share({ files: [fichier], title: nom });
+      return 'partage';
+    } catch (e) {
+      if ((e as DOMException)?.name === 'AbortError') return 'annule';
+      // Autre erreur : on se rabat sur le téléchargement.
+    }
+  }
+  const url = URL.createObjectURL(fichier);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nom;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return 'telechargement';
+}

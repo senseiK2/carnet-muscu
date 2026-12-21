@@ -1,0 +1,99 @@
+// Minuteur de repos. On stocke l'ÉCHÉANCE (finRepos = Date.now() + durée) et on
+// calcule le temps restant à l'affichage : il survit à l'arrière-plan et au
+// rechargement de la page (l'échéance est persistée en base).
+
+import { db } from './db';
+import { bip, vibrer } from './son';
+import { lireReglages } from './reglages';
+
+interface EtatRepos {
+  fin: number;
+  duree: number;
+  exerciceId?: number;
+}
+
+const CLE = 'repos';
+
+class Minuteur {
+  etat = $state<EtatRepos | null>(null);
+  maintenant = $state(Date.now());
+  /** Vrai quelques secondes après la fin du repos (écran qui clignote). */
+  termine = $state(false);
+  private intervalle: ReturnType<typeof setInterval> | undefined;
+
+  get restantSec(): number {
+    return this.etat ? Math.max(0, (this.etat.fin - this.maintenant) / 1000) : 0;
+  }
+
+  get progression(): number {
+    if (!this.etat) return 0;
+    return Math.min(1, Math.max(0, 1 - this.restantSec / (this.etat.duree / 1000)));
+  }
+
+  /** Recharge un repos en cours après fermeture de l'appli. */
+  async restaurer() {
+    const r = await db.reglages.get(CLE);
+    const e = r?.valeur as EtatRepos | undefined;
+    if (!e) return;
+    if (e.fin > Date.now()) {
+      this.etat = e;
+      this.demarrerTic();
+    } else {
+      await db.reglages.delete(CLE);
+    }
+  }
+
+  async lancer(dureeSec: number, exerciceId?: number) {
+    if (dureeSec <= 0) return this.passer();
+    this.termine = false;
+    this.etat = { fin: Date.now() + dureeSec * 1000, duree: dureeSec * 1000, exerciceId };
+    this.maintenant = Date.now();
+    await db.reglages.put({ cle: CLE, valeur: { ...this.etat } });
+    this.demarrerTic();
+  }
+
+  async ajouter(sec: number) {
+    if (!this.etat) return;
+    this.etat = { ...this.etat, fin: this.etat.fin + sec * 1000, duree: this.etat.duree + sec * 1000 };
+    await db.reglages.put({ cle: CLE, valeur: { ...this.etat } });
+  }
+
+  async passer() {
+    this.etat = null;
+    this.termine = false;
+    this.arreterTic();
+    await db.reglages.delete(CLE);
+  }
+
+  private demarrerTic() {
+    this.arreterTic();
+    this.intervalle = setInterval(() => this.tic(), 250);
+  }
+
+  private arreterTic() {
+    if (this.intervalle) clearInterval(this.intervalle);
+    this.intervalle = undefined;
+  }
+
+  private tic() {
+    this.maintenant = Date.now();
+    if (this.etat && this.maintenant >= this.etat.fin) {
+      const enRetard = this.maintenant - this.etat.fin;
+      this.etat = null;
+      this.arreterTic();
+      void db.reglages.delete(CLE);
+      // Pas d'alerte si la fin remonte à longtemps (appli restée en arrière-plan).
+      if (enRetard < 60_000) void this.alerter();
+    }
+  }
+
+  private async alerter() {
+    const r = await lireReglages();
+    this.termine = true;
+    if (r.son) bip();
+    if (r.vibration) vibrer();
+    setTimeout(() => (this.termine = false), 2500);
+  }
+}
+
+export const minuteur = new Minuteur();

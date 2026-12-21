@@ -1,0 +1,141 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { BaseMuscu, initialiserBase, MODELES_PAR_DEFAUT } from '../src/lib/db';
+import {
+  demarrerSeance,
+  derniereFois,
+  deplacerExercice,
+  lireBrouillon,
+  retirerExercice,
+  annulerRetrait,
+  restaurerSeance,
+  seanceEnCours,
+  supprimerSeance,
+  terminerSeance,
+  validerSerie,
+  changerDateSeance,
+} from '../src/lib/seance';
+import { resumeSeance, seriesParMuscleSemaines } from '../src/lib/stats';
+
+let base: BaseMuscu;
+let i = 0;
+beforeEach(async () => {
+  base = new BaseMuscu(`test-seance-${i++}`);
+  await initialiserBase(base);
+});
+
+const ech = (charge: number, reps: number) => ({ charge, reps, echauffement: true });
+const tr = (charge: number, reps: number) => ({ charge, reps, echauffement: false });
+
+describe('Initialisation', () => {
+  it('crée la bibliothèque et les modèles Push A / Pull A / Legs A', async () => {
+    expect(await base.exercices.count()).toBeGreaterThan(70);
+    const modeles = await base.modeles.toArray();
+    expect(modeles.map((m) => m.nom)).toEqual(MODELES_PAR_DEFAUT.map((m) => m.nom));
+    expect(modeles[0].items).toHaveLength(6);
+    expect(await initialiserBase(base)).toBe(false); // idempotent
+  });
+});
+
+describe('Déroulé d’une séance', () => {
+  it('une seule séance en cours ; brouillon initialisé depuis le modèle', async () => {
+    const push = (await base.modeles.toArray())[0];
+    const id = await demarrerSeance({ modeleId: push.id }, base);
+    expect(await demarrerSeance({}, base)).toBe(id);
+    expect((await seanceEnCours(base))?.id).toBe(id);
+    const b = await lireBrouillon(id, base);
+    expect(b.nb[push.items[0].exerciceId]).toBe(4);
+  });
+
+  it('dernière fois, records en direct et résumé', async () => {
+    const push = (await base.modeles.toArray())[0];
+    const bench = push.items[0].exerciceId;
+    // Séance 1 (passée)
+    const s1 = await demarrerSeance({ modeleId: push.id, date: '2025-01-06' }, base);
+    await validerSerie(s1, bench, ech(40, 10), base);
+    await validerSerie(s1, bench, tr(80, 8), base);
+    await validerSerie(s1, bench, tr(80, 8), base);
+    await validerSerie(s1, bench, tr(80, 7), base);
+    await terminerSeance(s1, base);
+
+    // Séance 2 (aujourd'hui)
+    const s2 = await demarrerSeance({ modeleId: push.id }, base);
+    const df = await derniereFois(bench, Date.now() + 1, s2, base);
+    expect(df.date).toBe('2025-01-06');
+    expect(df.series.map((s) => `${s.charge}x${s.reps}`)).toEqual(['40x10', '80x8', '80x8', '80x7']);
+
+    const r1 = await validerSerie(s2, bench, ech(100, 10), base);
+    expect(r1.records).toEqual([]); // échauffement : jamais de record
+    const r2 = await validerSerie(s2, bench, tr(82.5, 8), base);
+    expect(r2.records.map((r) => r.type)).toContain('charge');
+    expect(r2.serie.ordre).toBe(1);
+
+    expect(await terminerSeance(s2, base)).toBe(true);
+    const resume = await resumeSeance(s2, base);
+    expect(resume?.nbSeries).toBe(1);
+    expect(resume?.nbEchauffements).toBe(1);
+    expect(resume?.volume).toBe(82.5 * 8);
+    expect(resume?.precedente?.volume).toBe(80 * 8 + 80 * 8 + 80 * 7);
+    expect(resume?.records.find((r) => r.type === 'charge')?.valeur).toBe(82.5);
+    const ecartBench = resume?.ecarts.find((e) => e.exerciceId === bench);
+    expect(ecartBench?.avant).toEqual({ charge: 80, reps: 8 });
+    expect(ecartBench?.maintenant).toEqual({ charge: 82.5, reps: 8 });
+    const seance = await base.seances.get(s2);
+    expect(seance?.exercices).toEqual([bench]); // exercices sans série retirés
+  });
+
+  it('une séance vide terminée est supprimée', async () => {
+    const id = await demarrerSeance({}, base);
+    expect(await terminerSeance(id, base)).toBe(false);
+    expect(await base.seances.get(id)).toBeUndefined();
+  });
+
+  it('réordonner, retirer puis annuler', async () => {
+    const push = (await base.modeles.toArray())[0];
+    const id = await demarrerSeance({ modeleId: push.id }, base);
+    const [a, b] = push.items.map((x) => x.exerciceId);
+    await deplacerExercice(id, b, -1, base);
+    expect((await base.seances.get(id))?.exercices.slice(0, 2)).toEqual([b, a]);
+    await validerSerie(id, a, tr(80, 8), base);
+    const annul = await retirerExercice(id, a, base);
+    expect((await base.seances.get(id))?.exercices).not.toContain(a);
+    expect(await base.series.count()).toBe(0);
+    await annulerRetrait(annul, base);
+    expect((await base.seances.get(id))?.exercices).toContain(a);
+    expect(await base.series.count()).toBe(1);
+  });
+
+  it('supprimer une séance puis annuler restaure tout', async () => {
+    const id = await demarrerSeance({ date: '2025-02-03' }, base);
+    const exo = (await base.exercices.toArray())[0].id!;
+    await validerSerie(id, exo, tr(50, 5), base);
+    await base.cardio.add({ date: '2025-02-03', seanceId: id, type: 'Vélo', dureeSec: 600 });
+    const inst = await supprimerSeance(id, base);
+    expect(await base.series.count()).toBe(0);
+    expect(await base.cardio.count()).toBe(0);
+    await restaurerSeance(inst!, base);
+    expect(await base.series.count()).toBe(1);
+    expect(await base.cardio.count()).toBe(1);
+    expect((await base.seances.get(id))?.date).toBe('2025-02-03');
+  });
+
+  it('changer la date décale les horodatages', async () => {
+    const id = await demarrerSeance({ date: '2025-02-03' }, base);
+    const exo = (await base.exercices.toArray())[0].id!;
+    const { serie } = await validerSerie(id, exo, tr(50, 5), base);
+    await changerDateSeance(id, '2025-02-05', base);
+    const apres = await base.series.get(serie.id!);
+    expect(apres!.faiteA - serie.faiteA).toBe(2 * 86_400_000);
+  });
+
+  it('séries par muscle de la semaine courante (échauffements exclus)', async () => {
+    const push = (await base.modeles.toArray())[0];
+    const bench = push.items[0].exerciceId;
+    const id = await demarrerSeance({ modeleId: push.id }, base);
+    await validerSerie(id, bench, ech(40, 10), base);
+    await validerSerie(id, bench, tr(80, 8), base);
+    await validerSerie(id, bench, tr(80, 8), base);
+    const semaines = await seriesParMuscleSemaines(2, base);
+    expect(semaines[0].muscles.get('Pectoraux')).toBe(2);
+    expect(semaines[0].muscles.get('Triceps')).toBe(1);
+  });
+});

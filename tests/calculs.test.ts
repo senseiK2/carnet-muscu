@@ -1,0 +1,190 @@
+import { describe, expect, it } from 'vitest';
+import {
+  courbesExercice,
+  maxParPeriode,
+  moyenneMobile7j,
+  preRemplir,
+  records,
+  recordsBattus,
+  recordsDeSeance,
+  seriesParMuscle,
+  seriesParMuscleParSemaine,
+  unRM,
+  volume,
+} from '../src/lib/calculs';
+import type { Exercice, Serie } from '../src/lib/types';
+
+let n = 0;
+function serie(charge: number, reps: number, o: Partial<Serie> = {}): Serie {
+  n++;
+  return { id: n, seanceId: 1, exerciceId: 1, ordre: 0, charge, reps, echauffement: false, faiteA: n * 1000, ...o };
+}
+
+describe('1RM estimé (Epley)', () => {
+  it('vaut la charge pour 1 rep', () => expect(unRM(100, 1)).toBe(100));
+  it('applique kg × (1 + reps/30)', () => {
+    expect(unRM(80, 8)).toBeCloseTo(80 * (1 + 8 / 30));
+    expect(unRM(100, 10)).toBeCloseTo(133.333, 2);
+  });
+  it('ignore les séries hors 1 à 10 reps', () => {
+    expect(unRM(60, 11)).toBeNull();
+    expect(unRM(60, 0)).toBeNull();
+    expect(unRM(0, 5)).toBeNull();
+  });
+});
+
+describe('Volume', () => {
+  it('somme charge × reps des séries de travail', () => {
+    expect(volume([serie(80, 8), serie(80, 7), serie(40, 10, { echauffement: true })])).toBe(80 * 8 + 80 * 7);
+  });
+});
+
+describe('Records', () => {
+  it('détecte charge max, 1RM et charges à 1/3/5/8/10 reps', () => {
+    const r = records([serie(100, 3), serie(90, 5), serie(80, 10), serie(105, 1)]);
+    expect(r.get('charge')?.valeur).toBe(105);
+    expect(r.get('rm1')?.valeur).toBe(105);
+    expect(r.get('rm3')?.valeur).toBe(100);
+    expect(r.get('rm5')?.valeur).toBe(90);
+    expect(r.get('rm8')?.valeur).toBe(80);
+    expect(r.get('rm10')?.valeur).toBe(80);
+    expect(r.get('unrm')?.valeur).toBeCloseTo(Math.max(100 * 1.1, 90 * (1 + 5 / 30), 80 * (1 + 10 / 30), 105));
+  });
+  it('exclut les échauffements', () => {
+    const r = records([serie(60, 5), serie(200, 5, { echauffement: true })]);
+    expect(r.get('charge')?.valeur).toBe(60);
+  });
+  it('signale un record battu, pas la première série', () => {
+    expect(recordsBattus(serie(80, 8), [])).toEqual([]);
+    const hist = [serie(80, 8), serie(80, 8)];
+    const battus = recordsBattus(serie(82.5, 8), hist);
+    expect(battus.map((b) => b.type)).toContain('charge');
+    expect(battus.map((b) => b.type)).toContain('unrm');
+    expect(battus[0].type).toBe('unrm');
+    expect(battus.find((b) => b.type === 'charge')?.ancien).toBe(80);
+  });
+  it('un échauffement ne bat jamais de record', () => {
+    expect(recordsBattus(serie(300, 5, { echauffement: true }), [serie(80, 5)])).toEqual([]);
+  });
+  it('égaler un record ne compte pas', () => {
+    expect(recordsBattus(serie(80, 8), [serie(80, 8)])).toEqual([]);
+  });
+  it('reps max au poids du corps', () => {
+    const b = recordsBattus(serie(0, 12), [serie(0, 10)]);
+    expect(b.map((x) => x.type)).toEqual(['reps']);
+  });
+  it('records de séance : meilleure valeur par exercice et type', () => {
+    const hist = [serie(80, 8, { seanceId: 0 })];
+    const r = recordsDeSeance([serie(82.5, 8, { seanceId: 2 }), serie(85, 8, { seanceId: 2 })], hist);
+    const charge = r.find((x) => x.type === 'charge');
+    expect(charge?.valeur).toBe(85);
+    expect(charge?.ancien).toBe(80);
+    expect(r.filter((x) => x.type === 'charge')).toHaveLength(1);
+  });
+});
+
+describe('Séries par muscle', () => {
+  const exos = new Map<number, Pick<Exercice, 'musclesPrincipaux' | 'musclesSecondaires'>>([
+    [1, { musclesPrincipaux: ['Pectoraux'], musclesSecondaires: ['Épaules', 'Triceps'] }],
+    [2, { musclesPrincipaux: ['Triceps'], musclesSecondaires: [] }],
+  ]);
+  it('compte 1 pour le principal et 0,5 pour chaque secondaire', () => {
+    const m = seriesParMuscle([serie(80, 8), serie(80, 8), serie(30, 12, { exerciceId: 2 })], exos);
+    expect(m.get('Pectoraux')).toBe(2);
+    expect(m.get('Épaules')).toBe(1);
+    expect(m.get('Triceps')).toBe(2);
+  });
+  it('exclut les échauffements', () => {
+    const m = seriesParMuscle([serie(40, 10, { echauffement: true }), serie(80, 8)], exos);
+    expect(m.get('Pectoraux')).toBe(1);
+  });
+  it('regroupe par semaine du lundi au dimanche', () => {
+    const dates = new Map([
+      [1, '2025-03-02'], // dimanche → semaine du lundi 24 février
+      [2, '2025-03-03'], // lundi → nouvelle semaine
+      [3, '2025-03-09'], // dimanche → même semaine que le 3
+    ]);
+    const s = seriesParMuscleParSemaine(
+      [serie(80, 8, { seanceId: 1 }), serie(80, 8, { seanceId: 2 }), serie(80, 8, { seanceId: 3 })],
+      exos,
+      dates,
+    );
+    expect(s.get('2025-02-24')?.get('Pectoraux')).toBe(1);
+    expect(s.get('2025-03-03')?.get('Pectoraux')).toBe(2);
+  });
+});
+
+describe('Pré-remplissage', () => {
+  const derniere = [serie(80, 8, { ordre: 0 }), serie(80, 8, { ordre: 1 }), serie(80, 7, { ordre: 2 })];
+  it('série n ← série n de la dernière fois', () => {
+    expect(preRemplir(derniere, 0)).toEqual({ charge: 80, reps: 8, echauffement: false });
+    expect(preRemplir(derniere, 2)).toEqual({ charge: 80, reps: 7, echauffement: false });
+  });
+  it('au-delà, reprend la dernière série', () => {
+    expect(preRemplir(derniere, 5)).toEqual({ charge: 80, reps: 7, echauffement: false });
+  });
+  it('respecte l’ordre même si la liste est mélangée', () => {
+    expect(preRemplir([derniere[2], derniere[0], derniere[1]], 0).reps).toBe(8);
+  });
+  it('reprend le statut échauffement de la série correspondante', () => {
+    const avecEch = [serie(40, 10, { ordre: 0, echauffement: true }), serie(80, 8, { ordre: 1 })];
+    expect(preRemplir(avecEch, 0).echauffement).toBe(true);
+    expect(preRemplir(avecEch, 1).echauffement).toBe(false);
+  });
+  it('valeurs par défaut sans historique', () => {
+    expect(preRemplir([], 0, 'Barre')).toEqual({ charge: 20, reps: 10, echauffement: false });
+    expect(preRemplir([], 0, 'Poids du corps').charge).toBe(0);
+  });
+});
+
+describe('Moyenne mobile 7 jours', () => {
+  it('moyenne des mesures du jour et des 6 jours précédents', () => {
+    const r = moyenneMobile7j([
+      { date: '2025-01-01', valeur: 80 },
+      { date: '2025-01-04', valeur: 82 },
+      { date: '2025-01-07', valeur: 81 },
+      { date: '2025-01-08', valeur: 79 },
+    ]);
+    expect(r.map((p) => p.date)).toEqual(['2025-01-01', '2025-01-04', '2025-01-07', '2025-01-08']);
+    expect(r[0].valeur).toBe(80);
+    expect(r[1].valeur).toBe(81);
+    expect(r[2].valeur).toBe(81); // 1er au 7 : (80+82+81)/3
+    expect(r[3].valeur).toBeCloseTo((82 + 81 + 79) / 3); // le 1er sort de la fenêtre
+  });
+  it('gère le passage d’un mois et plusieurs mesures le même jour', () => {
+    const r = moyenneMobile7j([
+      { date: '2025-02-27', valeur: 70 },
+      { date: '2025-03-02', valeur: 72 },
+      { date: '2025-03-02', valeur: 74 },
+    ]);
+    expect(r).toHaveLength(2);
+    expect(r[1].valeur).toBe(72);
+  });
+});
+
+describe('Courbes par période', () => {
+  it('max par semaine, mois et année', () => {
+    const pts = [
+      { date: '2025-01-06', valeur: 80 },
+      { date: '2025-01-08', valeur: 85 },
+      { date: '2025-01-13', valeur: 82 },
+      { date: '2025-02-01', valeur: 90 },
+    ];
+    expect(maxParPeriode(pts, 'semaine')).toEqual([
+      { date: '2025-01-06', valeur: 85 },
+      { date: '2025-01-13', valeur: 82 },
+      { date: '2025-01-27', valeur: 90 },
+    ]);
+    expect(maxParPeriode(pts, 'mois')).toEqual([
+      { date: '2025-01-01', valeur: 85 },
+      { date: '2025-02-01', valeur: 90 },
+    ]);
+    expect(maxParPeriode(pts, 'annee')).toEqual([{ date: '2025-01-01', valeur: 90 }]);
+  });
+  it('les échauffements ne comptent pas dans les courbes', () => {
+    const dates = new Map([[1, '2025-01-06']]);
+    const c = courbesExercice([serie(60, 5), serie(150, 5, { echauffement: true })], dates, 'semaine');
+    expect(c.chargeMax[0].valeur).toBe(60);
+    expect(c.unRM[0].valeur).toBeCloseTo(70);
+  });
+});

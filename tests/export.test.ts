@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest';
+import { BaseMuscu, initialiserBase } from '../src/lib/db';
+import {
+  blobVersDataUrl,
+  dataUrlVersBlob,
+  exporterCsv,
+  exporterDonnees,
+  importerFusionner,
+  importerRemplacer,
+  validerImport,
+} from '../src/lib/export';
+import { demarrerSeance, terminerSeance, validerSerie } from '../src/lib/seance';
+
+async function baseRemplie(nom: string) {
+  const base = new BaseMuscu(nom);
+  await initialiserBase(base);
+  const push = (await base.modeles.toArray())[0];
+  const bench = push.items[0].exerciceId;
+  const s = await demarrerSeance({ modeleId: push.id, date: '2025-01-06' }, base);
+  await validerSerie(s, bench, { charge: 40, reps: 10, echauffement: true }, base);
+  await validerSerie(s, bench, { charge: 82.5, reps: 8, echauffement: false }, base);
+  await terminerSeance(s, base);
+  await base.poids.bulkAdd([
+    { date: '2025-01-06', kg: 80.2 },
+    { date: '2025-01-07', kg: 79.8 },
+  ]);
+  await base.cardio.add({ date: '2025-01-06', seanceId: s, type: 'Vélo', dureeSec: 900, distanceM: 6000, fcMoy: 130 });
+  await base.exercices.add({
+    nom: 'Mon exo « spécial »; test',
+    musclesPrincipaux: ['Biceps'],
+    musclesSecondaires: [],
+    materiel: 'Autre',
+    reposSec: 90,
+    perso: true,
+    masque: false,
+  });
+  return base;
+}
+
+describe('Export / import', () => {
+  it('aller-retour export → import → export identique', async () => {
+    const a = await baseRemplie('export-a');
+    const f1 = await exporterDonnees(a);
+    const v = validerImport(JSON.stringify(f1));
+    expect(v.ok).toBe(true);
+    if (!v.ok) return;
+    expect(v.apercu.seances).toBe(1);
+    expect(v.apercu.series).toBe(2);
+
+    const b = new BaseMuscu('export-b');
+    await initialiserBase(b);
+    await importerRemplacer(v.fichier, b);
+    const f2 = await exporterDonnees(b);
+    expect(f2.donnees).toEqual(f1.donnees);
+  });
+
+  it('fusion : pas de doublon en réimportant le même fichier', async () => {
+    const a = await baseRemplie('fusion-a');
+    const f = await exporterDonnees(a);
+    const bilan = await importerFusionner(f, a);
+    expect(bilan).toEqual({ exercices: 0, modeles: 0, seances: 0, series: 0, poids: 0, cardio: 0 });
+    expect(await a.series.count()).toBe(2);
+  });
+
+  it('fusion dans une base vierge : tout est ajouté et les références remappées', async () => {
+    const a = await baseRemplie('fusion-src');
+    const f = await exporterDonnees(a);
+    const b = new BaseMuscu('fusion-dst');
+    await initialiserBase(b);
+    // Décale les identifiants de la base cible.
+    await b.seances.add({ date: '2024-12-01', debut: 1, statut: 'terminee', exercices: [] });
+    const bilan = await importerFusionner(f, b);
+    expect(bilan.seances).toBe(1);
+    expect(bilan.series).toBe(2);
+    expect(bilan.exercices).toBe(1); // l'exercice perso
+    expect(bilan.poids).toBe(2);
+    expect(bilan.cardio).toBe(1);
+    const seance = (await b.seances.where('date').equals('2025-01-06').toArray())[0];
+    const series = await b.series.where('seanceId').equals(seance.id!).toArray();
+    expect(series).toHaveLength(2);
+    expect(seance.exercices).toContain(series[0].exerciceId);
+    expect((await b.cardio.toArray())[0].seanceId).toBe(seance.id);
+  });
+
+  it('refuse un fichier invalide avec des erreurs lisibles', () => {
+    expect(validerImport('pas du json').ok).toBe(false);
+    expect(validerImport('{"application":"autre"}').ok).toBe(false);
+    const r = validerImport(
+      JSON.stringify({
+        application: 'carnet-muscu',
+        version: 1,
+        donnees: { series: [{ id: 1, seanceId: 9, exerciceId: 1, ordre: 0, charge: 'lourd', reps: 5, echauffement: false, faiteA: 1 }] },
+      }),
+    );
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.erreurs[0]).toContain('charge');
+  });
+
+  it('refuse une version de fichier plus récente', () => {
+    const r = validerImport(JSON.stringify({ application: 'carnet-muscu', version: 99, donnees: {} }));
+    expect(r.ok).toBe(false);
+  });
+
+  it('photos : Blob ⇄ data URL sans perte', async () => {
+    const b = new Blob([new Uint8Array([0, 1, 2, 250, 255])], { type: 'image/jpeg' });
+    const url = await blobVersDataUrl(b);
+    expect(url.startsWith('data:image/jpeg;base64,')).toBe(true);
+    const b2 = dataUrlVersBlob(url);
+    expect([...new Uint8Array(await b2.arrayBuffer())]).toEqual([0, 1, 2, 250, 255]);
+    expect(b2.type).toBe('image/jpeg');
+  });
+
+  it('CSV : une ligne par série, virgule décimale, échappement', async () => {
+    const a = await baseRemplie('csv');
+    const csv = await exporterCsv(a);
+    expect(csv.startsWith('\uFEFFdate;heure')).toBe(true);
+    const lignes = csv.trim().split('\r\n');
+    expect(lignes).toHaveLength(3);
+    expect(lignes[2]).toContain('82,5;8;non');
+    expect(lignes[1]).toContain(';oui;');
+  });
+});
