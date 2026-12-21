@@ -140,6 +140,12 @@ const ok = (c, m) => { if (!c) throw new Error('ÉCHEC : ' + m); console.log('�
   await p.waitForTimeout(500);
   ok((await nb('series')) === avant.series, 'fusion sans doublon');
 
+  // Modèle modifiable (régression : objets Dexie devenus proxys non clonables)
+  await p.goto(URL + '#/modele/1'); await p.waitForSelector('text=Séries');
+  const n0 = await p.evaluate(() => window.db.modeles.get(1).then((m) => m.items[0].series));
+  await p.click('[aria-label="Plus de séries"] >> nth=0'); await p.waitForTimeout(300);
+  ok((await p.evaluate(() => window.db.modeles.get(1).then((m) => m.items[0].series))) === n0 + 1, 'modèle : +1 série enregistrée');
+
   // Visite de tous les écrans
   for (const r of ['corps', 'plus', 'modeles', 'modele/1', 'exercices', 'exercice/1', 'exercice/nouveau', 'reglages', 'aide', 'historique', 'progression', 'resume/2']) {
     await p.goto(URL + '#/' + r); await p.waitForTimeout(350);

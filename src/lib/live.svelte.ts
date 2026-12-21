@@ -7,7 +7,9 @@
 import { liveQuery } from 'dexie';
 
 export function live<T, I = T>(fabrique: () => () => T | Promise<T>, initial: I): { readonly valeur: T | I; readonly pret: boolean } {
-  let valeur = $state<T | I>(initial);
+  // $state.raw : les objets venant de Dexie ne doivent pas devenir des proxys Svelte,
+  // sinon les réécrire en base échoue (IndexedDB ne sait pas cloner un Proxy).
+  let valeur = $state.raw<T | I>(initial);
   let pret = $state(false);
   $effect(() => {
     const requete = fabrique();
