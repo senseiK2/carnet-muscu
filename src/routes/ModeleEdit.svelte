@@ -1,2 +1,141 @@
-<script lang="ts">let { id }: { id: number } = $props();</script>
-<div class="page"><h1>ModeleEdit {id}</h1></div>
+<script lang="ts">
+  import { db } from '../lib/db';
+  import { live } from '../lib/live.svelte';
+  import { aller } from '../lib/router.svelte';
+  import { toasts } from '../lib/toast.svelte';
+  import { formatChrono } from '../lib/dates';
+  import type { Exercice, ItemModele, Modele } from '../lib/types';
+  import Icone from '../components/Icone.svelte';
+  import Vignette from '../components/Vignette.svelte';
+  import ChoixExercice from '../components/ChoixExercice.svelte';
+
+  let { id }: { id: number } = $props();
+
+  const modele = live(() => () => db.modeles.get(id), undefined as Modele | undefined);
+  const exos = live(() => () => db.exercices.toArray(), [] as Exercice[]);
+  const parId = $derived(new Map(exos.valeur.map((e) => [e.id!, e])));
+  let selecteur = $state(false);
+
+  async function majItems(f: (items: ItemModele[]) => ItemModele[]) {
+    const m = modele.valeur;
+    if (m) await db.modeles.update(id, { items: f([...m.items]) });
+  }
+
+  async function renommer(e: Event) {
+    const nom = (e.currentTarget as HTMLInputElement).value.trim();
+    if (nom) await db.modeles.update(id, { nom });
+  }
+
+  const changerSeries = (i: number, d: number) => majItems((l) => l.map((x, k) => (k === i ? { ...x, series: Math.max(1, x.series + d) } : x)));
+
+  const changerRepos = (i: number, d: number) =>
+    majItems((l) =>
+      l.map((x, k) => {
+        if (k !== i) return x;
+        const base = x.reposSec ?? parId.get(x.exerciceId)?.reposSec ?? 90;
+        return { ...x, reposSec: Math.max(0, base + d) };
+      }),
+    );
+
+  const reposParDefaut = (i: number) => majItems((l) => l.map((x, k) => (k === i ? { exerciceId: x.exerciceId, series: x.series } : x)));
+
+  const deplacer = (i: number, d: -1 | 1) =>
+    majItems((l) => {
+      const j = i + d;
+      if (j < 0 || j >= l.length) return l;
+      [l[i], l[j]] = [l[j], l[i]];
+      return l;
+    });
+
+  async function retirer(i: number) {
+    const avant = modele.valeur?.items ?? [];
+    await majItems((l) => l.filter((_, k) => k !== i));
+    toasts.afficher('Exercice retiré du modèle', { annuler: () => db.modeles.update(id, { items: avant }) });
+  }
+
+  async function ajouter(exId: number) {
+    selecteur = false;
+    await majItems((l) => [...l, { exerciceId: exId, series: 3 }]);
+  }
+
+  async function supprimer() {
+    const m = modele.valeur;
+    if (!m) return;
+    await db.modeles.delete(id);
+    aller('/modeles', true);
+    toasts.afficher(`Modèle « ${m.nom} » supprimé`, { annuler: () => db.modeles.put(m) });
+  }
+</script>
+
+<div class="page">
+  <header class="entete">
+    <button class="btn icone discret" aria-label="Retour" onclick={() => aller('/modeles')}><Icone nom="retour" /></button>
+    <h1>Modifier le modèle</h1>
+  </header>
+
+  {#if modele.valeur}
+    {const m = $derived(modele.valeur)}
+    <label class="champ"><span>Nom</span><input type="text" value={m.nom} onchange={renommer} /></label>
+
+    {#each m.items as it, i (it.exerciceId)}
+      {const e = $derived(parId.get(it.exerciceId))}
+      <div class="carte">
+        <div class="ligne">
+          <Vignette exercice={e} taille={44} />
+          <div class="flex1 gras">{e?.nom ?? 'Exercice supprimé'}</div>
+          <button class="btn icone" aria-label="Monter" disabled={i === 0} onclick={() => deplacer(i, -1)}><Icone nom="haut" taille={20} /></button>
+          <button class="btn icone" aria-label="Descendre" disabled={i === m.items.length - 1} onclick={() => deplacer(i, 1)}><Icone nom="bas" taille={20} /></button>
+        </div>
+        <div class="reglages">
+          <div class="ligne">
+            <span class="flex1 gris petit">Séries</span>
+            <button class="btn icone" aria-label="Moins de séries" onclick={() => changerSeries(i, -1)}>−</button>
+            <span class="val chiffres">{it.series}</span>
+            <button class="btn icone" aria-label="Plus de séries" onclick={() => changerSeries(i, 1)}>+</button>
+          </div>
+          <div class="ligne">
+            <span class="flex1 gris petit">Repos {it.reposSec === undefined ? '(exercice)' : ''}</span>
+            <button class="btn icone" aria-label="Moins de repos" onclick={() => changerRepos(i, -15)}>−</button>
+            <span class="val chiffres">{formatChrono(it.reposSec ?? e?.reposSec ?? 90)}</span>
+            <button class="btn icone" aria-label="Plus de repos" onclick={() => changerRepos(i, 15)}>+</button>
+          </div>
+          <div class="ligne">
+            {#if it.reposSec !== undefined}
+              <button class="btn discret petit" onclick={() => reposParDefaut(i)}>Repos par défaut</button>
+            {/if}
+            <span class="flex1"></span>
+            <button class="btn danger discret" onclick={() => retirer(i)}>Retirer</button>
+          </div>
+        </div>
+      </div>
+    {:else}
+      <p class="vide">Aucun exercice dans ce modèle.</p>
+    {/each}
+
+    <div class="pile">
+      <button class="btn bloc grand" onclick={() => (selecteur = true)}><Icone nom="plus" /> Ajouter un exercice</button>
+      <button class="btn bloc danger discret" onclick={supprimer}>Supprimer le modèle</button>
+    </div>
+
+    {#if selecteur}
+      <ChoixExercice exclus={m.items.map((x) => x.exerciceId)} onchoisir={ajouter} onfermer={() => (selecteur = false)} />
+    {/if}
+  {:else if modele.pret}
+    <p class="vide">Modèle introuvable.</p>
+  {/if}
+</div>
+
+<style>
+  .reglages {
+    margin-top: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .val {
+    min-width: 56px;
+    text-align: center;
+    font-weight: 800;
+    font-size: 1.15rem;
+  }
+</style>
