@@ -6,6 +6,8 @@ export interface Toast {
   texte: string;
   type: 'info' | 'record' | 'erreur';
   annuler?: () => unknown;
+  /** Autre action proposée (ex. « Lancer » après la création d'un modèle). */
+  action?: { libelle: string; faire: () => unknown };
   cree: number;
 }
 
@@ -14,10 +16,10 @@ let suivant = 1;
 class Toasts {
   liste = $state<Toast[]>([]);
 
-  afficher(texte: string, opts: { annuler?: Toast['annuler']; type?: Toast['type']; duree?: number } = {}) {
-    const t: Toast = { id: suivant++, texte, type: opts.type ?? 'info', annuler: opts.annuler, cree: Date.now() };
+  afficher(texte: string, opts: { annuler?: Toast['annuler']; action?: Toast['action']; type?: Toast['type']; duree?: number } = {}) {
+    const t: Toast = { id: suivant++, texte, type: opts.type ?? 'info', annuler: opts.annuler, action: opts.action, cree: Date.now() };
     this.liste = [...this.liste.slice(-2), t];
-    setTimeout(() => this.fermer(t.id), opts.duree ?? (opts.annuler ? 6000 : 3500));
+    setTimeout(() => this.fermer(t.id), opts.duree ?? (opts.annuler || opts.action ? 6000 : 3500));
     return t.id;
   }
 
@@ -27,7 +29,7 @@ class Toasts {
    */
   nettoyer() {
     const limite = Date.now() - 600;
-    this.liste = this.liste.filter((t) => t.annuler || t.cree > limite);
+    this.liste = this.liste.filter((t) => t.annuler || t.action || t.cree > limite);
   }
 
   fermer(id: number) {

@@ -10,9 +10,11 @@
   import Graphique from '../components/Graphique.svelte';
   import FormCardio from '../components/FormCardio.svelte';
   import Icone from '../components/Icone.svelte';
+  import LigneBalayable from '../components/LigneBalayable.svelte';
 
   const poids = live(() => () => db.poids.orderBy('date').toArray(), [] as Poids[]);
-  const cardios = live(() => () => db.cardio.orderBy('date').reverse().limit(30).toArray(), [] as Cardio[]);
+  // Tout le cardio (pour les totaux par mois) ; la liste en montre 30.
+  const cardios = live(() => () => db.cardio.orderBy('date').reverse().toArray(), [] as Cardio[]);
 
   let onglet = $state<'poids' | 'cardio'>('poids');
   let jour = $state(dateLocale());
@@ -20,16 +22,18 @@
   let periode = $state<30 | 90 | 365 | 0>(90);
   let formCardio = $state<Cardio | 'nouveau' | null>(null);
 
-  // Valeur proposée : la mesure du jour choisi, sinon la dernière connue.
-  const proposee = $derived(poids.valeur.find((p) => p.date === jour)?.kg ?? poids.valeur.at(-1)?.kg ?? 75);
+  // Valeur proposée : la mesure du jour choisi, sinon la dernière connue ;
+  // champ vide à la toute première pesée.
+  const proposee = $derived(poids.valeur.find((p) => p.date === jour)?.kg ?? poids.valeur.at(-1)?.kg);
   const affichee = $derived(valeur ?? proposee);
   const existe = $derived(poids.valeur.some((p) => p.date === jour));
 
   function ajuster(d: number) {
-    valeur = Math.max(20, arrondi(affichee + d));
+    valeur = Math.max(20, arrondi((affichee ?? 75) + d));
   }
 
   async function enregistrer() {
+    if (affichee === undefined) return;
     const kg = Math.round(affichee * 10) / 10;
     await db.transaction('rw', db.poids, async () => {
       const deja = await db.poids.where('date').equals(jour).first();
@@ -96,8 +100,24 @@
     };
     return { cette: somme(lundi, ajouterJours(lundi, 6)), derniere: somme(precedent, ajouterJours(precedent, 6)) };
   });
+  // Totaux par mois (les 6 derniers mois avec du cardio).
+  const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  const parMois = $derived.by(() => {
+    const m = new Map<string, { n: number; min: number; km: number }>();
+    for (const c of cardios.valeur) {
+      const k = c.date.slice(0, 7);
+      const t = m.get(k) ?? { n: 0, min: 0, km: 0 };
+      t.n++;
+      t.min += c.dureeSec / 60;
+      t.km += (c.distanceM ?? 0) / 1000;
+      m.set(k, t);
+    }
+    return [...m.entries()].slice(0, 6).map(([k, t]) => ({ libelle: `${MOIS[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}`, ...t }));
+  });
+  /** Allure en min/km pour la course et la marche ; vitesse en km/h sinon (vélo, rameur…). */
   function allure(c: Cardio): string | null {
     if (!c.distanceM || c.distanceM < 100 || !c.dureeSec) return null;
+    if (!/course|marche|footing|running/i.test(c.type)) return `${nombre(c.distanceM / 1000 / (c.dureeSec / 3600), 1)} km/h`;
     const secParKm = c.dureeSec / (c.distanceM / 1000);
     const m = Math.floor(secParKm / 60);
     const s = Math.round(secParKm % 60);
@@ -127,7 +147,8 @@
           inputmode="decimal"
           enterkeyhint="done"
           aria-label="Poids en kg"
-          value={nombre(affichee, 1)}
+          value={affichee === undefined ? '' : nombre(affichee, 1)}
+          placeholder="ex. 75"
           onchange={lireValeur}
           onfocus={(e) => e.currentTarget.select()}
           onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
@@ -140,7 +161,7 @@
         <button class="btn" onclick={() => ajuster(0.1)}>+0,1</button>
         <button class="btn" onclick={() => ajuster(1)}>+1</button>
       </div>
-      <button class="btn bloc primaire grand" onclick={enregistrer}>{existe ? 'Mettre à jour' : 'Enregistrer'}</button>
+      <button class="btn bloc primaire grand" disabled={affichee === undefined} onclick={enregistrer}>{existe ? 'Mettre à jour' : 'Enregistrer'}</button>
     </section>
 
     <section class="carte">
@@ -203,13 +224,17 @@
         <h2>Mesures récentes</h2>
         <ul class="liste">
           {#each poids.valeur.slice(-10).reverse() as p (p.id)}
-            <li class="ligne mesure">
-              <span class="flex1">{formatDateLongue(p.date)}</span>
-              <span class="chiffres gras">{nombre(p.kg, 1)} kg</span>
-              <button class="btn icone discret danger" aria-label="Supprimer la mesure" onclick={() => supprimerPoids(p)}><Icone nom="poubelle" taille={20} /></button>
+            <li>
+              <LigneBalayable onsupprimer={() => supprimerPoids(p)}>
+                <div class="ligne mesure">
+                  <span class="flex1">{formatDateLongue(p.date)}</span>
+                  <span class="chiffres gras">{nombre(p.kg, 1)} kg</span>
+                </div>
+              </LigneBalayable>
             </li>
           {/each}
         </ul>
+        <p class="petit gris">Balaie une mesure vers la gauche pour la supprimer.</p>
       </section>
     {/if}
   {:else}
@@ -232,12 +257,23 @@
           </div>
         {/each}
       </div>
+      {#if parMois.length}
+        <ul class="liste mois">
+          {#each parMois as m (m.libelle)}
+            <li class="ligne">
+              <span class="flex1">{m.libelle}</span>
+              <span class="chiffres petit gris">{m.n} séance{m.n > 1 ? 's' : ''}{m.km > 0 ? ` · ${nombre(m.km, 1)} km` : ''}</span>
+              <span class="chiffres gras">{Math.round(m.min)} min</span>
+            </li>
+          {/each}
+        </ul>
+      {/if}
     </section>
 
     <section class="carte">
       <h2>Historique cardio</h2>
       <ul class="liste">
-        {#each cardios.valeur as c (c.id)}
+        {#each cardios.valeur.slice(0, 30) as c (c.id)}
           <li>
             {#if formCardio !== 'nouveau' && formCardio?.id === c.id}
               <FormCardio cardio={c} onfini={() => (formCardio = null)} />
@@ -323,5 +359,13 @@
   .mesure {
     padding: 4px 0;
     min-height: 52px;
+    background: var(--carte);
+  }
+  .mois {
+    margin-top: 10px;
+  }
+  .mois li {
+    min-height: 44px;
+    gap: 10px;
   }
 </style>

@@ -12,7 +12,8 @@
   const noms = $derived(new Map(exos.valeur.map((e) => [e.id!, e.nom])));
 
   async function nouveau() {
-    const id = (await db.modeles.add({ nom: 'Nouveau modèle', items: [] })) as number;
+    // Nom vide : l'écran s'intitule « Nouveau modèle » et propose un exemple.
+    const id = (await db.modeles.add({ nom: '', items: [] })) as number;
     aller(`/modele/${id}`);
   }
 
@@ -27,19 +28,19 @@
   <header class="entete">
     <button class="btn icone discret" aria-label="Retour" onclick={() => aller('/plus')}><Icone nom="retour" /></button>
     <h1>Modèles</h1>
-    <button class="btn primaire" onclick={nouveau}><Icone nom="plus" taille={20} /> Nouveau</button>
+    <button class="btn" onclick={nouveau}><Icone nom="plus" taille={20} /> Nouveau</button>
   </header>
 
   {#each modeles.valeur as m (m.id)}
     <div class="carte ligne">
       <a class="flex1 lien" href={`#/modele/${m.id}`}>
-        <div class="gras">{m.nom}</div>
+        <div class="gras">{m.nom || 'Sans nom'}</div>
         <div class="petit gris">{m.items.map((i) => noms.get(i.exerciceId) ?? '?').join(' · ') || 'Aucun exercice'}</div>
       </a>
-      <button class="btn icone primaire" aria-label={`Lancer ${m.nom}`} onclick={() => lancer(m)}><Icone nom="jouer" taille={20} /></button>
+      <button class="btn icone" aria-label={`Lancer ${m.nom}`} onclick={() => lancer(m)}><Icone nom="jouer" taille={20} /></button>
     </div>
   {:else}
-    <p class="vide">Aucun modèle. Créez-en un pour lancer vos séances en 1 tap.</p>
+    <p class="vide">Aucun modèle. Crée-en un pour lancer tes séances en 1 tap.</p>
   {/each}
 </div>
 

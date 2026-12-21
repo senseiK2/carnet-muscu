@@ -20,6 +20,8 @@ Quatre testeurs simulés, iPhone émulé (320 à 430 px de large), thèmes sombr
 - Calculs justes : Thomas a vérifié 9 chiffres à la main (tendances, records, séries par muscle, volume, pente du poids, date d'objectif, cardio, export) : tous corrects.
 - Performances : 50 à 250 ms par écran avec un an de données (moins de 1 s même processeur ralenti ×4).
 
+> **État (décembre 2026)** : les lots A, B, C et D sont faits (détails dans `DECISIONS.md`). Restent à décider : les demandes hors périmètre en fin de rapport.
+
 ## Lot A : pièges qui font perdre ou casser quelque chose (effort S, priorité absolue)
 
 1. **« Terminer » clôt la séance sans confirmation** (les 4). Il est vert, en haut à droite, au même endroit que « Voir la séance » du repos : Karim a fermé sa séance Pull par un double tap. → bouton neutre (vert seulement quand tout est fait), confirmation « Il reste 12 séries — Terminer quand même ? » s'il reste des séries, taps ignorés 400 ms après la fermeture du repos ; « Terminer la séance » proposé dans la carte « Ensuite » après la dernière série.

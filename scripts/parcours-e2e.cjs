@@ -40,12 +40,21 @@ const ok = (c, m) => { if (!c) throw new Error('ÉCHEC : ' + m); console.log('�
   await p.click('button.modele:has-text("Push A")');
   await p.waitForSelector('.panneau');
   const derniere = await p.locator('.derniere').first().textContent();
-  ok(/Dernière fois .*80 × 8 · 80 × 8/.test(derniere), 'affiche « Dernière fois » : ' + derniere.trim());
+  ok(/Dernière fois .*2 × 8 à 80 kg/.test(derniere), 'affiche « Dernière fois » : ' + derniere.trim());
   ok((await charge.inputValue()) === '80', 'charge pré-remplie à 80');
   ok(await p.locator('nav.nav').count() === 0, 'séance en direct en plein écran (pas de barre d’onglets)');
-  // Échauffement : bouton « Échauff. » du panneau puis 1 tap pour valider à 40 kg
-  await p.click('.panneau .btn.ech'); await p.waitForTimeout(100);
-  await charge.fill('40'); await charge.press('Enter'); await p.waitForTimeout(100);
+  ok(await p.locator('.panneau .btn.ech').count() === 0, 'pas de bascule « Échauff. » sur une série à faire');
+  ok(!(await p.locator('header .btn:has-text("Terminer")').getAttribute('class')).includes('primaire'), '« Terminer » neutre tant qu’il reste des séries');
+  // ✓ d'une série à faire : sélectionne la ligne, ne valide pas
+  const nbAvantCoche = await nb('series');
+  await p.locator('.rangee .a-faire').first().click(); await p.waitForTimeout(150);
+  ok((await nb('series')) === nbAvantCoche && (await p.locator('.panneau .tete-panneau').textContent()).includes('Série 2'), '✓ d’une série à faire : sélectionne la ligne sans valider');
+  // « + Échauffement » : une ligne en plus, avant la prochaine série, à ~50 %
+  const lignesAvant = await p.locator('#exo-' + (await p.evaluate(() => window.db.seances.toArray().then((l) => l.at(-1).exercices[0]))) + ' .series > *').count();
+  await p.locator('button.ajout:has-text("Échauffement")').first().click(); await p.waitForTimeout(200);
+  const premierExo = await p.evaluate(() => window.db.seances.toArray().then((l) => l.at(-1).exercices[0]));
+  ok((await p.locator('#exo-' + premierExo + ' .series > *').count()) === lignesAvant + 1, '« + Échauffement » ajoute une ligne (les séries prévues restent)');
+  ok((await p.locator('.panneau .tete-panneau').textContent()).includes('Échauffement') && (await charge.inputValue()) === '40', 'échauffement en tête, à 40 kg (50 %)');
   await p.click('.panneau .btn.primaire'); await p.waitForTimeout(300);
   ok(await p.locator('.ecran-repos').count() === 1, 'minuteur de repos en plein écran après ✓');
   await p.click('text=Voir la séance'); await p.waitForTimeout(100);
@@ -78,7 +87,8 @@ const ok = (c, m) => { if (!c) throw new Error('ÉCHEC : ' + m); console.log('�
   await p.goto(URL); // relance de l'appli installée (start_url = accueil)
   await p.waitForSelector('.panneau');
   ok(p.url().includes('#/seance/'), 'relance : la séance en cours s’ouvre directement');
-  ok(await p.locator('.barre').count() === 1, 'minuteur restauré après rechargement');
+  ok(await p.locator('.ecran-repos').count() === 1, 'minuteur restauré en plein écran après rechargement');
+  await p.click('text=Voir la séance'); await p.waitForTimeout(100);
   ok((await p.locator('.rangee.validee').count()) === 3, '3 séries validées retrouvées');
   ok((await reps.inputValue()) === '9', 'valeur modifiée non validée retrouvée (9 reps)');
   // Réordonner : descend le 1er exercice
@@ -98,27 +108,42 @@ const ok = (c, m) => { if (!c) throw new Error('ÉCHEC : ' + m); console.log('�
   ok((await p.locator('h2.nom').last().textContent()).includes('Curl marteau'), 'exercice ajouté en cours de séance');
   await shot('e2e-seance');
   // Remplacer un exercice pas encore commencé (machine prise) : sélecteur filtré sur le même muscle
-  const nomAvant = (await p.locator('h2.nom').nth(1).textContent()).trim();
-  await p.locator('[aria-label="Options de l’exercice"]').nth(1).click();
+  const nomAvant = (await p.locator('h2.nom').nth(2).textContent()).trim();
+  await p.locator('[aria-label="Options de l’exercice"]').nth(2).click();
   await p.click('.outils >> text=Remplacer');
   await p.waitForSelector('text=Remplacer l’exercice');
   await p.locator('.resultats .element:not([disabled])').first().click();
   await p.waitForTimeout(300);
-  const nomApres = (await p.locator('h2.nom').nth(1).textContent()).trim();
+  const nomApres = (await p.locator('h2.nom').nth(2).textContent()).trim();
   ok(nomApres !== nomAvant, `remplacer : ${nomAvant} → ${nomApres}`);
+  // Une série sur le remplaçant (choisie via son ✓, validée dans le panneau)
+  await p.locator('.exo').nth(2).locator('.a-faire').first().click(); await p.waitForTimeout(150);
+  await p.click('.panneau .btn.primaire'); await p.waitForTimeout(300);
+  await p.click('text=Voir la séance'); await p.waitForTimeout(100);
 
-  // 4) Terminer
-  await p.click('header >> text=Terminer');
+  // 4) Terminer : taps ignorés juste après la fermeture du repos, puis confirmation
+  await p.click('header .btn:has-text("Terminer")');
+  ok(await p.locator('.feuille').count() === 0, 'tap sur « Terminer » juste après « Voir la séance » ignoré');
+  await p.waitForTimeout(450);
+  await p.click('header .btn:has-text("Terminer")');
+  await p.waitForSelector('.feuille');
+  ok(/Il reste \d+ séries/.test(await p.locator('.feuille').textContent()), 'confirmation : « Il reste N séries »');
+  await p.click('.feuille >> text=Continuer la séance');
+  ok((await p.evaluate(() => window.db.seances.toArray().then((l) => l.at(-1).statut))) === 'en_cours', '« Continuer » : la séance reste ouverte');
+  await p.click('header .btn:has-text("Terminer")');
+  await p.click('.feuille >> text=Terminer quand même');
   await p.waitForSelector('h1:has-text("Résumé")');
   const resume = await p.locator('.page').textContent();
+  ok(/Séance enregistrée/.test(resume), 'résumé : « Séance enregistrée ! »');
   ok(/Record/.test(resume) && /82,5/.test(resume), 'résumé : records battus');
   ok(/Par rapport au/.test(resume), 'résumé : écart avec la dernière séance du même modèle');
-  ok(/Mettre à jour le modèle/.test(resume), 'résumé : propose de mettre à jour le modèle');
+  ok(/Mettre à jour « Push A »/.test(resume) && resume.includes(nomAvant + ' → ' + nomApres), 'résumé : propose seulement le remplacement');
   await p.click('button:has-text("Mettre à jour le modèle")'); await p.waitForTimeout(300);
-  const items = await p.evaluate(() => window.db.modeles.get(1).then((m) => m.items.length));
-  ok(items === 1, 'modèle mis à jour depuis la séance : ' + items + ' exercices');
+  const items = await p.evaluate(() => window.db.modeles.get(1).then((m) => m.items));
+  const idApres = await p.evaluate((n) => window.db.exercices.toArray().then((l) => l.find((e) => e.nom === n).id), nomApres);
+  ok(items.length === 6 && items.some((i) => i.exerciceId === idApres), 'modèle mis à jour : 6 exercices, remplaçant inclus (exercices sautés gardés)');
   await p.click('.toast:has-text("mis à jour") >> text=Annuler'); await p.waitForTimeout(300);
-  ok((await p.evaluate(() => window.db.modeles.get(1).then((m) => m.items.length))) === 6, 'mise à jour du modèle annulée');
+  ok((await p.evaluate((id) => window.db.modeles.get(1).then((m) => m.items.some((i) => i.exerciceId === id)), idApres)) === false, 'mise à jour du modèle annulée');
   await shot('e2e-resume');
 
   // 5) Progression
@@ -128,7 +153,7 @@ const ok = (c, m) => { if (!c) throw new Error('ÉCHEC : ' + m); console.log('�
   await p.click('.exos .element >> text=Développé couché barre');
   await p.waitForSelector('canvas');
   ok(true, 'courbe uPlot affichée');
-  await p.click('text=Mois'); await p.waitForTimeout(200);
+  await p.click('.segment >> text=Tout'); await p.waitForTimeout(200);
   await shot('e2e-courbe');
 
   // 6) Corps
@@ -141,12 +166,12 @@ const ok = (c, m) => { if (!c) throw new Error('ÉCHEC : ' + m); console.log('�
   // 7) Export puis réimport
   const avant = { seances: await nb('seances'), series: await nb('series'), poids: await nb('poids') };
   await p.goto(URL + '#/donnees');
-  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('text=Sauvegarde complète')]);
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('text=Faire une copie de mes données')]);
   const chemin = D + 'export.json';
   await dl.saveAs(chemin);
   const json = JSON.parse(fs.readFileSync(chemin, 'utf8'));
   ok(json.application === 'carnet-muscu' && json.version === 1, 'export JSON versionné téléchargé');
-  const [dlcsv] = await Promise.all([p.waitForEvent('download'), p.click('text=Tableur (CSV')]);
+  const [dlcsv] = await Promise.all([p.waitForEvent('download'), p.click('text=Tableur')]);
   await dlcsv.saveAs(D + 'export.csv');
   ok(fs.readFileSync(D + 'export.csv', 'utf8').split('\r\n').length >= 7, 'export CSV');
   // Efface tout, puis réimporte

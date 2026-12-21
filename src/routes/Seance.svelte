@@ -11,7 +11,7 @@
   import { tick, untrack } from 'svelte';
   import { db } from '../lib/db';
   import { live } from '../lib/live.svelte';
-  import { aller } from '../lib/router.svelte';
+  import { aller, retour } from '../lib/router.svelte';
   import { toasts } from '../lib/toast.svelte';
   import { minuteur } from '../lib/minuteur.svelte';
   import { activerEcranAllume } from '../lib/wakelock';
@@ -21,6 +21,7 @@
   import { preRemplir, seriesTravail } from '../lib/calculs';
   import { dateLocale, formatChrono, formatDateCourte, formatDateLongue, formatDuree } from '../lib/dates';
   import { arrondi, kg, nombre, serieTexte } from '../lib/format';
+  import { seriesTexte } from '../lib/calculs';
   import {
     ajouterExercice,
     annulerRemplacement,
@@ -77,6 +78,8 @@
   let maintenant = $state(Date.now());
   let remplacement = $state<number | null>(null);
   let reorganiser = $state(false);
+  /** Feuille « Il reste N séries — Terminer quand même ? ». */
+  let confirmerFin = $state(false);
   /** Exercices terminés que l'utilisateur a rouverts (ou repliés à la main). */
   let ouverture = $state<Record<number, boolean>>({});
   /** Séries validées pendant cet écran qui ont battu un record (bordure dorée). */
@@ -113,9 +116,11 @@
   // Séance en direct : plein écran (pas de barre d'onglets, minuteur en bas).
   $effect(() => {
     ui.pleinEcran = enDirect;
+    ui.terminer = enDirect ? () => void terminer() : null;
     return () => {
       ui.pleinEcran = false;
       ui.ensuite = null;
+      ui.terminer = null;
     };
   });
 
@@ -173,11 +178,19 @@
     return m;
   });
 
-  // Ligne sélectionnée : choix de l'utilisateur, sinon la prochaine série à faire.
+  /** Exercice de la dernière série validée : on y reste tant qu'il reste des séries. */
+  let exoCourant = $state<number | null>(null);
+
+  // Ligne sélectionnée : choix de l'utilisateur, sinon la prochaine série à faire
+  // (dans l'exercice en cours d'abord, puis dans l'ordre de la séance).
   const focus = $derived.by(() => {
     if (choix) {
       const l = lignes.get(choix.exId)?.[choix.index];
       if (l) return choix;
+    }
+    if (exoCourant !== null) {
+      const l = lignes.get(exoCourant)?.find((x) => !x.serie);
+      if (l) return { exId: exoCourant, index: l.index };
     }
     for (const exId of seance?.exercices ?? []) {
       const l = lignes.get(exId)?.find((x) => !x.serie);
@@ -261,6 +274,7 @@
     brouillon.val[exId] = nouveau;
     sauverBrouillon();
     choix = null;
+    exoCourant = exId;
     if (typeof navigator.vibrate === 'function') navigator.vibrate(25);
 
     const { serie, records } = await validerSerie(id, exId, v);
@@ -278,7 +292,44 @@
       vibrer([60, 60, 60, 60, 120]);
     }
     await tick();
-    document.getElementById('panneau-actif')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    defilerVersFocus(exId);
+  }
+
+  /**
+   * Après une validation : si la prochaine série est dans un autre exercice, on
+   * montre le début de sa carte (nom + « Dernière fois ») ; sinon on centre le panneau.
+   */
+  function defilerVersFocus(exAvant?: number) {
+    const f = focus;
+    if (f && f.exId !== exAvant) document.getElementById(`exo-${f.exId}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    else document.getElementById('panneau-actif')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+
+  // À l'ouverture d'une séance en direct, la série active est centrée.
+  let centre = false;
+  $effect(() => {
+    if (centre || !enDirect || !brouillon || !focus || !seriesQ.pret) return;
+    centre = true;
+    void tick().then(() => defilerVersFocus());
+  });
+
+  /** Ajoute une série d'échauffement juste avant la prochaine série à faire (≈ 50 % de la charge). */
+  function ajouterEchauffement(exId: number) {
+    if (!brouillon) return;
+    const ls = lignes.get(exId) ?? [];
+    const k = ls.findIndex((l) => !l.serie);
+    const position = k < 0 ? ls.length : k;
+    const suivante = ls[position]?.valeurs ?? ls.at(-1)?.valeurs ?? valeurParDefaut(exId, 0);
+    const p = pas(exId);
+    const charge = suivante.charge > 0 ? Math.max(0, arrondi(Math.round((suivante.charge * 0.5) / p) * p)) : 0;
+    // Les séries à faire décalées gardent leurs valeurs actuelles.
+    const nouveau: Record<number, SerieProposee> = {};
+    for (const l of ls) if (!l.serie) nouveau[l.index >= position ? l.index + 1 : l.index] = { ...l.valeurs };
+    nouveau[position] = { charge, reps: 10, echauffement: true };
+    brouillon.val[exId] = nouveau;
+    brouillon.nb[exId] = ls.length + 1;
+    sauverBrouillon();
+    choix = { exId, index: position };
   }
 
   async function supprimerLigne(exId: number, l: Ligne) {
@@ -344,8 +395,17 @@
     toasts.afficher(`${exos.get(exId)?.nom ?? 'Exercice'} retiré`, { annuler: () => annulerRetrait(a) });
   }
 
+  /** « Terminer » : taps ignorés juste après la fermeture du repos, confirmation s'il reste des séries. */
+  function demanderFin() {
+    if (Date.now() - ui.reposFermeA < 400) return;
+    if (restantes > 0) confirmerFin = true;
+    else void terminer();
+  }
+
   async function terminer() {
+    confirmerFin = false;
     await minuteur.passer();
+    ui.termineeId = id;
     const garde = await terminerSeance(id);
     if (garde) aller(`/resume/${id}`, true);
     else {
@@ -375,6 +435,14 @@
     return Math.max(n, nbFaites);
   });
 
+  /** Séries de travail encore à faire. */
+  const restantes = $derived.by(() => {
+    let n = 0;
+    for (const ls of lignes.values()) n += ls.filter((l) => !l.serie && !l.valeurs.echauffement).length;
+    return n;
+  });
+  const toutFait = $derived(restantes === 0 && nbFaites > 0);
+
   function estTermine(exId: number): boolean {
     const ls = lignes.get(exId) ?? [];
     return ls.length > 0 && ls.every((l) => l.serie);
@@ -385,8 +453,15 @@
     return ouverture[exId] !== undefined ? !ouverture[exId] : estTermine(exId);
   }
 
+  /**
+   * Nom court et distinctif pour les pastilles : « Développé couché haltères »
+   * → « Dév. couché halt… ». Le premier mot long est abrégé, la fin reste lisible.
+   */
   function nomCourt(nom = ''): string {
-    return nom.length > 14 ? nom.slice(0, 13).trimEnd() + '…' : nom;
+    const mots = nom.split(' ');
+    if (mots.length > 1 && mots[0].length > 6) mots[0] = mots[0].slice(0, 3) + '.';
+    const court = mots.join(' ');
+    return court.length > 18 ? court.slice(0, 17).trimEnd() + '…' : court;
   }
 
   function allerA(exId: number) {
@@ -411,8 +486,7 @@
   });
 
   function texteResume(exId: number): string {
-    const v = validees(exId).filter((s) => !s.echauffement);
-    return v.map((s) => serieTexte(s.charge, s.reps)).join(' · ');
+    return seriesTexte(validees(exId).filter((s) => !s.echauffement), kg);
   }
 
   function finSaisie(ev: KeyboardEvent) {
@@ -423,7 +497,7 @@
     const d = dernieres[exId];
     if (!d || d.series.length === 0) return null;
     const travail = d.series.filter((s) => !s.echauffement);
-    const l = (travail.length ? travail : d.series).map((s) => serieTexte(s.charge, s.reps)).join(' · ');
+    const l = seriesTexte(travail.length ? travail : d.series, kg);
     return `Dernière fois${d.date ? ` (${formatDateCourte(d.date)})` : ''} : ${l}`;
   }
 </script>
@@ -434,7 +508,7 @@
   <div class={['page seance', { direct: enDirect }]}>
     <header class="collant">
       <div class="entete">
-        <button class="btn icone discret" aria-label="Retour à l’accueil" onclick={() => aller(enDirect ? '/' : '/historique')}><Icone nom="retour" /></button>
+        <button class="btn icone discret" aria-label="Retour" onclick={() => (enDirect ? aller('/') : retour('/historique'))}><Icone nom="retour" /></button>
         <div class="flex1 titre">
           <h1>{titre}</h1>
           <div class="petit gris chiffres">
@@ -446,7 +520,7 @@
           </div>
         </div>
         {#if enDirect}
-          <button class="btn primaire" onclick={terminer}>Terminer</button>
+          <button class={['btn', { primaire: toutFait }]} onclick={demanderFin}>Terminer</button>
         {/if}
       </div>
       {#if seance.exercices.length > 1}
@@ -489,7 +563,7 @@
           {:else}
             <div class="flex1">
               <h2 class="nom">{e?.nom ?? 'Exercice supprimé'}</h2>
-              <div class="derniere">{derniere ?? 'Première fois : valeurs par défaut'}</div>
+              <div class="derniere">{derniere ?? 'Première fois : commence léger'}</div>
             </div>
             {#if estTermine(exId)}
               <button class="btn icone discret" aria-label="Replier" onclick={() => (ouverture[exId] = false)}><Icone nom="haut" /></button>
@@ -505,6 +579,7 @@
             <button class="btn" onclick={() => ((outils = null), (remplacement = exId))}>Remplacer</button>
             <button class="btn" disabled={seance.exercices.length < 2} onclick={() => ((outils = null), (reorganiser = true))}>Réordonner</button>
             <div class="repos">
+              <span class="petit gris">Repos</span>
               <button class="btn" aria-label="Repos −15 s" onclick={() => changerRepos(exId, -15)}>−15</button>
               <span class="chiffres"><Icone nom="chrono" taille={16} /> {formatChrono(reposDe(exId))}</span>
               <button class="btn" aria-label="Repos +15 s" onclick={() => changerRepos(exId, 15)}>+15</button>
@@ -522,14 +597,17 @@
                 <div class={['panneau', { valide: !!l.serie }]} id="panneau-actif">
                   <div class="tete-panneau">
                     <span class={['num', { ech: l.valeurs.echauffement }]}>{l.valeurs.echauffement ? 'É' : l.numero}</span>
-                    <span class="flex1 gras">
-                      {l.valeurs.echauffement ? 'Échauffement' : `Série ${l.numero}`}{l.serie ? ' · validée' : ''}
-                    </span>
-                    <button
-                      class={['btn ech', { actif: l.valeurs.echauffement }]}
-                      aria-pressed={l.valeurs.echauffement}
-                      onclick={() => basculerEchauffement(exId, l)}>Échauff.</button
+                    <span class="flex1 gras"
+                      >{l.valeurs.echauffement ? 'Échauffement' : `Série ${l.numero}`}{#if e?.materiel === 'Haltères'}<span class="petit gris normal">{' · kg par haltère'}</span>{/if}</span
                     >
+                    {#if l.serie}
+                      <!-- Correction après coup ; pour ajouter un échauffement : « + Échauffement ». -->
+                      <button
+                        class={['btn ech', { actif: l.valeurs.echauffement }]}
+                        aria-pressed={l.valeurs.echauffement}
+                        onclick={() => basculerEchauffement(exId, l)}>Échauff.</button
+                      >
+                    {/if}
                     <button class="btn icone danger" aria-label={l.serie ? 'Supprimer la série' : 'Retirer cette série'} onclick={() => supprimerLigne(exId, l)}><Icone nom="poubelle" /></button>
                   </div>
                   <div class="reglage">
@@ -590,18 +668,24 @@
                   {#if l.serie}
                     <span class="coche" aria-label="Série validée"><Icone nom="ok" /></span>
                   {:else}
-                    <button class="valider" aria-label="Valider la série" onclick={() => valider(exId, l)}><Icone nom="ok" taille={28} /></button>
+                    <!-- Seul le panneau actif valide : ici, le tap sélectionne la série. -->
+                    <button class="a-faire" aria-label={`Choisir la série ${l.valeurs.echauffement ? 'd’échauffement' : l.numero}`} onclick={() => (choix = { exId, index: l.index })}
+                      ><Icone nom="ok" taille={24} /></button
+                    >
                   {/if}
                 </div>
               {/if}
             {/each}
           </div>
 
-          <button class="btn bloc discret ajout" onclick={() => ajouterSerie(exId)}><Icone nom="plus" taille={20} /> Série</button>
+          <div class="ajouts">
+            <button class="btn discret ajout" onclick={() => ajouterSerie(exId)}><Icone nom="plus" taille={20} /> Série</button>
+            <button class="btn discret ajout" onclick={() => ajouterEchauffement(exId)}><Icone nom="plus" taille={20} /> Échauffement</button>
+          </div>
         {/if}
       </section>
     {:else}
-      <div class="carte vide">Séance vide : ajoutez un premier exercice.</div>
+      <div class="carte vide">Séance vide : ajoute un premier exercice.</div>
     {/each}
 
     <button class="btn bloc grand" onclick={() => (selecteur = true)}><Icone nom="plus" /> Ajouter un exercice</button>
@@ -627,7 +711,7 @@
 
     <div class="pile fin">
       {#if enDirect}
-        <button class="btn bloc grand primaire" onclick={terminer}>Terminer la séance</button>
+        <button class={['btn bloc grand', { primaire: toutFait }]} onclick={demanderFin}>Terminer la séance</button>
         <button class="btn bloc danger discret" onclick={abandonner}>Abandonner la séance</button>
       {:else}
         <button class="btn bloc grand" onclick={() => aller('/historique')}>Fermer</button>
@@ -649,6 +733,15 @@
       onchoisir={remplacer}
       onfermer={() => (remplacement = null)}
     />
+  {/if}
+  {#if confirmerFin}
+    <div class="fond-feuille" role="presentation" onclick={() => (confirmerFin = false)}></div>
+    <div class="feuille" role="dialog" aria-modal="true" aria-labelledby="titre-fin">
+      <h2 id="titre-fin">Il reste {restantes} série{restantes > 1 ? 's' : ''}</h2>
+      <p class="gris">Les séries pas faites ne seront pas enregistrées.</p>
+      <button class="btn bloc grand primaire" onclick={() => (confirmerFin = false)}>Continuer la séance</button>
+      <button class="btn bloc grand" onclick={terminer}>Terminer quand même</button>
+    </div>
   {/if}
   {#if reorganiser}
     <Reordonner
@@ -703,7 +796,7 @@
     padding-bottom: 2px;
   }
   .pastille {
-    min-height: 40px;
+    min-height: 44px;
     font-size: 0.85rem;
     padding: 0 12px;
   }
@@ -848,7 +941,7 @@
     border: 2px solid var(--or);
     background: color-mix(in srgb, var(--or) 14%, var(--fond-2));
   }
-  .valider,
+  .a-faire,
   .coche {
     width: 60px;
     flex: none;
@@ -857,18 +950,14 @@
     justify-content: center;
     border-radius: 12px;
   }
-  .valider {
-    border: 2px solid var(--accent);
+  .a-faire {
+    border: 1px dashed var(--bord-champ);
     background: transparent;
-    color: var(--accent);
-  }
-  .valider:active {
-    background: var(--accent);
-    color: var(--accent-texte);
+    color: var(--gris);
+    opacity: 0.6;
   }
   .coche {
-    background: var(--accent);
-    color: var(--accent-texte);
+    color: var(--accent);
   }
   .panneau {
     border: 2px solid var(--bleu);
@@ -887,6 +976,9 @@
     display: flex;
     align-items: center;
     gap: 8px;
+  }
+  .normal {
+    font-weight: 400;
   }
   .tete-panneau .num {
     height: 44px;
@@ -949,9 +1041,42 @@
     background: color-mix(in srgb, var(--orange) 25%, transparent);
     border-color: var(--orange);
   }
-  .ajout {
+  .ajouts {
+    display: flex;
+    gap: 6px;
     margin-top: 6px;
+  }
+  .ajout {
+    flex: 1;
     color: var(--texte-2);
+    padding: 0 6px;
+  }
+  .ajout :global(svg) {
+    flex: none;
+  }
+  .fond-feuille {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: rgb(0 0 0 / 0.5);
+  }
+  .feuille {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 61;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 18px calc(var(--droite) + 16px) calc(var(--bas) + 16px) calc(var(--gauche) + 16px);
+    border-radius: 20px 20px 0 0;
+    background: var(--carte);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .feuille h2 {
+    font-size: 1.2rem;
   }
   .cardio {
     margin-top: 12px;

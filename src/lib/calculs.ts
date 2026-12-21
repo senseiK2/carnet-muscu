@@ -306,10 +306,23 @@ export function recordsAffiches(series: Serie[]): RecordAffiche[] {
 
 // ——— Tendance d'un exercice ———
 
-export type MesureTendance = 'unrm' | 'charge' | 'reps';
+/**
+ * Ce qui est mesuré :
+ * - unrm : max estimé (séries de 1 à 10 reps) ;
+ * - serie : meilleure série (charge, puis reps) pour les exercices faits
+ *   surtout au-delà de 10 reps (mollets, élévations…), où le max estimé ne
+ *   s'applique pas : « 12 kg × 14 » puis « +2 reps » ;
+ * - reps : répétitions max (poids du corps sans lest, élastique) ;
+ * - lest : lest max (tractions, dips lestés).
+ */
+export type MesureTendance = 'unrm' | 'serie' | 'reps' | 'lest';
+
+export interface SerieSimple {
+  charge: number;
+  reps: number;
+}
 
 export interface Tendance {
-  /** Ce qui est mesuré : max estimé, charge max (séries > 10 reps) ou reps (poids du corps). */
   mesure: MesureTendance;
   /** Meilleure valeur des 4 dernières semaines (jusqu'à la dernière séance de l'exercice). */
   actuel: number;
@@ -322,51 +335,214 @@ export interface Tendance {
   points: (number | null)[];
   /** Date (AAAA-MM-JJ) de la dernière séance de l'exercice. */
   derniere: string;
+  /** Mesure « serie » : meilleure série actuelle et celles de référence. */
+  serie?: SerieSimple;
+  serie4?: SerieSimple;
+  serie12?: SerieSimple;
+}
+
+/** Score d'une série pour « meilleure série » : la charge d'abord, puis les reps. */
+export const scoreSerie = (s: SerieSimple) => s.charge * 1000 + s.reps;
+
+/**
+ * Mode de suivi d'un exercice d'après son matériel et ses séries récentes.
+ * - élastique : reps ;
+ * - poids du corps : reps (séries sans lest) si les 12 dernières semaines en
+ *   comptent, sinon lest ;
+ * - autre : max estimé si au moins la moitié des séries chargées sont à 10 reps
+ *   ou moins, sinon meilleure série.
+ */
+export function modeTendance(series: Serie[], dateDeSeance: Map<number, string>, materiel?: string): MesureTendance {
+  const travail = seriesTravail(series).filter((s) => s.reps > 0 && dateDeSeance.has(s.seanceId));
+  if (materiel === 'Élastique') return 'reps';
+  const derniere = travail.reduce((m, s) => (dateDeSeance.get(s.seanceId)! > m ? dateDeSeance.get(s.seanceId)! : m), '');
+  const debut = derniere ? ajouterJours(derniere, -83) : '';
+  const recentes = travail.filter((s) => dateDeSeance.get(s.seanceId)! >= debut);
+  if (materiel === 'Poids du corps') return recentes.some((s) => s.charge === 0) || !travail.some((s) => s.charge > 0) ? 'reps' : 'lest';
+  const chargees = recentes.filter((s) => s.charge > 0);
+  if (chargees.length === 0) return travail.some((s) => s.charge > 0) ? 'unrm' : 'reps';
+  return chargees.filter((s) => s.reps <= 10).length * 2 >= chargees.length ? 'unrm' : 'serie';
 }
 
 /**
  * Tendance d'un exercice, façon « Tendances » d'Apple Forme : on compare la
  * meilleure performance des 4 dernières semaines à celle des 4 semaines
  * d'avant (et de 12 semaines avant). Une variation de moins de 1 % est « stable ».
+ * Sans `mesure`, elle est choisie par `modeTendance`.
  */
-export function tendance(series: Serie[], dateDeSeance: Map<number, string>, opts: { reps?: boolean } = {}): Tendance | null {
+export function tendance(
+  series: Serie[],
+  dateDeSeance: Map<number, string>,
+  opts: { mesure?: MesureTendance; materiel?: string } = {},
+): Tendance | null {
+  const mesure = opts.mesure ?? modeTendance(series, dateDeSeance, opts.materiel);
   const travail = seriesTravail(series).filter((s) => s.reps > 0 && dateDeSeance.has(s.seanceId));
-  if (travail.length === 0) return null;
-  const avecCharge = travail.filter((s) => s.charge > 0);
-  const avecUnRM = avecCharge.filter((s) => unRM(s.charge, s.reps) !== null);
-  const mesure: MesureTendance = opts.reps ? 'reps' : avecUnRM.length ? 'unrm' : avecCharge.length ? 'charge' : 'reps';
-  const points: PointDate[] = [];
+  // Valeur de chaque série selon la mesure (null : série ignorée).
+  const valeur = (s: Serie): number | null => {
+    if (mesure === 'unrm') return unRM(s.charge, s.reps);
+    if (mesure === 'serie') return s.charge > 0 ? scoreSerie(s) : null;
+    if (mesure === 'lest') return s.charge > 0 ? s.charge : null;
+    return s.charge === 0 || opts.materiel === 'Élastique' ? s.reps : null;
+  };
+  const points: (PointDate & { serie: Serie })[] = [];
   for (const s of travail) {
-    const date = dateDeSeance.get(s.seanceId)!;
-    const v = mesure === 'unrm' ? unRM(s.charge, s.reps) : mesure === 'charge' ? (s.charge > 0 ? s.charge : null) : s.charge === 0 || opts.reps ? s.reps : null;
-    if (v !== null) points.push({ date, valeur: v });
+    const v = valeur(s);
+    if (v !== null) points.push({ date: dateDeSeance.get(s.seanceId)!, valeur: v, serie: s });
   }
   if (points.length === 0) return null;
   const derniere = points.reduce((m, p) => (p.date > m ? p.date : m), points[0].date);
-  const meilleur = (finIncluse: string): number | undefined => {
+  const meilleur = (finIncluse: string) => {
     const debut = ajouterJours(finIncluse, -27);
-    let m: number | undefined;
-    for (const p of points) if (p.date >= debut && p.date <= finIncluse) m = Math.max(m ?? -Infinity, p.valeur);
+    let m: (typeof points)[number] | undefined;
+    for (const p of points) if (p.date >= debut && p.date <= finIncluse && (!m || p.valeur > m.valeur)) m = p;
     return m;
   };
-  const actuel = meilleur(derniere)!;
+  const a = meilleur(derniere)!;
   const a4 = meilleur(ajouterJours(derniere, -28));
   const a12 = meilleur(ajouterJours(derniere, -84));
-  const ecart4 = a4 === undefined ? undefined : actuel - a4;
-  const ecart12 = a12 === undefined ? undefined : actuel - a12;
+  const simple = (p?: { serie: Serie }) => (p ? { charge: p.serie.charge, reps: p.serie.reps } : undefined);
+  let actuel = a.valeur;
+  let ecart4 = a4 === undefined ? undefined : a.valeur - a4.valeur;
+  let ecart12 = a12 === undefined ? undefined : a.valeur - a12.valeur;
+  let sens: Tendance['sens'];
   const ref = ecart4 ?? ecart12;
-  const seuil = mesure === 'reps' ? 0.5 : Math.max(0.01 * actuel, 0.25);
-  const sens = ref === undefined || Math.abs(ref) < seuil ? 'stable' : ref > 0 ? 'hausse' : 'baisse';
+  if (mesure === 'serie') {
+    // Écart lisible : en kg si la charge a changé, sinon en reps.
+    const r = a4 ?? a12;
+    actuel = a.serie.charge;
+    const ecart = (b?: { serie: Serie }) =>
+      b === undefined ? undefined : b.serie.charge !== a.serie.charge ? a.serie.charge - b.serie.charge : a.serie.reps - b.serie.reps;
+    ecart4 = ecart(a4);
+    ecart12 = ecart(a12);
+    sens = !r || r.valeur === a.valeur ? 'stable' : a.valeur > r.valeur ? 'hausse' : 'baisse';
+  } else {
+    const seuil = mesure === 'reps' ? 0.5 : mesure === 'lest' ? 0.25 : Math.max(0.01 * actuel, 0.25);
+    sens = ref === undefined || Math.abs(ref) < seuil ? 'stable' : ref > 0 ? 'hausse' : 'baisse';
+  }
+  // Mini-courbe : meilleure valeur par semaine (pour « serie », un max estimé
+  // sans limite de reps, qui donne la bonne forme de courbe).
+  const forme = (p: (typeof points)[number]) => (mesure === 'serie' ? p.serie.charge * (1 + p.serie.reps / 30) : p.valeur);
   const lundi = debutSemaine(derniere);
   const hebdo: (number | null)[] = [];
   for (let i = 11; i >= 0; i--) {
     const debut = ajouterJours(lundi, -7 * i);
     const fin = ajouterJours(debut, 6);
     let m: number | null = null;
-    for (const p of points) if (p.date >= debut && p.date <= fin) m = Math.max(m ?? -Infinity, p.valeur);
+    for (const p of points) if (p.date >= debut && p.date <= fin) m = Math.max(m ?? -Infinity, forme(p));
     hebdo.push(m);
   }
-  return { mesure, actuel, ecart4, ecart12, sens, points: hebdo, derniere };
+  return {
+    mesure,
+    actuel,
+    ecart4,
+    ecart12,
+    sens,
+    points: hebdo,
+    derniere,
+    ...(mesure === 'serie' ? { serie: simple(a), serie4: simple(a4), serie12: simple(a12) } : {}),
+  };
+}
+
+// ——— Texte compact d'une liste de séries ———
+
+/**
+ * « 80 kg × 8, 8, 7 · 82,5 kg × 6 » : les séries consécutives à la même charge
+ * sont regroupées ; identiques, elles s'écrivent « 4 × 8 à 78,75 kg ».
+ * Au poids du corps : « 10, 9, 8 reps » ou « 3 × 10 reps ».
+ */
+export function seriesTexte(series: SerieSimple[], fmt: (n: number) => string = (n) => String(n)): string {
+  const groupes: { charge: number; reps: number[] }[] = [];
+  for (const s of series) {
+    const g = groupes.at(-1);
+    if (g && g.charge === s.charge) g.reps.push(s.reps);
+    else groupes.push({ charge: s.charge, reps: [s.reps] });
+  }
+  return groupes
+    .map((g) => {
+      const n = g.reps.length;
+      const identiques = n > 1 && g.reps.every((r) => r === g.reps[0]);
+      if (g.charge === 0) return identiques ? `${n} × ${g.reps[0]} reps` : `${g.reps.join(', ')} rep${n === 1 && g.reps[0] <= 1 ? '' : 's'}`;
+      return identiques ? `${n} × ${g.reps[0]} à ${fmt(g.charge)} kg` : `${fmt(g.charge)} kg × ${g.reps.join(', ')}`;
+    })
+    .join(' · ');
+}
+
+// ——— Mise à jour d'un modèle depuis une séance ———
+
+export type Changement =
+  | { type: 'remplacement'; ancien: number; nouveau: number }
+  | { type: 'ajout'; exerciceId: number; series: number; apres?: number }
+  | { type: 'series'; exerciceId: number; avant: number; apres: number }
+  | { type: 'ordre'; ordre: number[] };
+
+/**
+ * Changements à proposer pour un modèle après une séance faite depuis lui.
+ * Un exercice sauté ou fait avec MOINS de séries n'est jamais un changement
+ * (fatigue, manque de temps) : seuls comptent les remplacements, les ajouts,
+ * les séries en plus et l'ordre des exercices du modèle effectivement faits.
+ * - `ordreSeance` : exercices de la séance dans l'ordre ;
+ * - `nbSeries` : séries de travail faites par exercice ;
+ * - `remplacements` : exercice du modèle → exercice qui l'a remplacé.
+ */
+export function changementsModele(
+  items: { exerciceId: number; series: number }[],
+  ordreSeance: number[],
+  nbSeries: Map<number, number>,
+  remplacements: { [ancien: number]: number } = {},
+): Changement[] {
+  const res: Changement[] = [];
+  const dansModele = new Set(items.map((i) => i.exerciceId));
+  const fait = (id: number) => (nbSeries.get(id) ?? 0) > 0;
+  const remplacants = new Set<number>();
+  for (const it of items) {
+    const n = remplacements[it.exerciceId];
+    if (n !== undefined && fait(n) && !fait(it.exerciceId) && !dansModele.has(n)) {
+      res.push({ type: 'remplacement', ancien: it.exerciceId, nouveau: n });
+      remplacants.add(n);
+    }
+  }
+  for (const it of items) {
+    const n = nbSeries.get(it.exerciceId) ?? 0;
+    if (n > it.series) res.push({ type: 'series', exerciceId: it.exerciceId, avant: it.series, apres: n });
+  }
+  let precedent: number | undefined;
+  for (const id of ordreSeance) {
+    if (dansModele.has(id)) precedent = id;
+    else if (remplacants.has(id)) precedent = id;
+    else if (fait(id)) res.push({ type: 'ajout', exerciceId: id, series: nbSeries.get(id)!, apres: precedent });
+  }
+  // Ordre : les exercices du modèle faits, dans l'ordre de la séance ; les sautés gardent leur place.
+  const faitsModele = items.map((i) => i.exerciceId).filter((id) => fait(id) || (remplacements[id] !== undefined && fait(remplacements[id])));
+  const position = (id: number) => {
+    const r = remplacements[id];
+    const k = ordreSeance.indexOf(r !== undefined && fait(r) && !fait(id) ? r : id);
+    return k < 0 ? Infinity : k;
+  };
+  const tries = [...faitsModele].sort((a, b) => position(a) - position(b));
+  if (tries.some((id, k) => id !== faitsModele[k])) {
+    const ordre = items.map((i) => i.exerciceId);
+    let k = 0;
+    for (let i = 0; i < ordre.length; i++) if (faitsModele.includes(ordre[i])) ordre[i] = tries[k++];
+    res.push({ type: 'ordre', ordre });
+  }
+  return res;
+}
+
+/** Applique les changements retenus à une liste d'items de modèle. */
+export function appliquerChangements<T extends { exerciceId: number; series: number; reposSec?: number }>(items: T[], changements: Changement[]): T[] {
+  let l: { exerciceId: number; series: number; reposSec?: number }[] = items.map((i) => ({ ...i }));
+  const ordre = changements.find((c) => c.type === 'ordre');
+  if (ordre && ordre.type === 'ordre') l = ordre.ordre.map((id) => l.find((i) => i.exerciceId === id)!).filter(Boolean);
+  for (const c of changements) {
+    if (c.type === 'series') l = l.map((i) => (i.exerciceId === c.exerciceId ? { ...i, series: c.apres } : i));
+    if (c.type === 'remplacement') l = l.map((i) => (i.exerciceId === c.ancien ? { exerciceId: c.nouveau, series: i.series } : i));
+  }
+  for (const c of changements) {
+    if (c.type !== 'ajout') continue;
+    const k = c.apres === undefined ? -1 : l.findIndex((i) => i.exerciceId === c.apres);
+    l.splice(k + 1, 0, { exerciceId: c.exerciceId, series: c.series });
+  }
+  return l as T[];
 }
 
 // ——— Tendance du poids de corps ———

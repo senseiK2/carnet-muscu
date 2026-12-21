@@ -61,6 +61,11 @@ export function formatDateCourte(s: string): string {
   return `${d.getDate()} ${MOIS[d.getMonth()]}`;
 }
 
+/** « 3 sept. 2025 » : date courte avec l'année (records, dates anciennes). */
+export function formatDateAnnee(s: string): string {
+  return `${formatDateCourte(s)} ${s.slice(0, 4)}`;
+}
+
 /** Durée en « 1 h 05 » ou « 42 min ». */
 export function formatDuree(ms: number): string {
   if (ms < 60_000) return '< 1 min';

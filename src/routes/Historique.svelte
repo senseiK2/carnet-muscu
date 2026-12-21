@@ -1,9 +1,8 @@
 <script lang="ts">
   import { db } from '../lib/db';
   import { live } from '../lib/live.svelte';
-  import { volume, seriesTravail } from '../lib/calculs';
+  import { seriesTravail } from '../lib/calculs';
   import { formatDateLongue, formatDuree } from '../lib/dates';
-  import { nombre } from '../lib/format';
   import { aller } from '../lib/router.svelte';
   import { supprimerSeance, restaurerSeance } from '../lib/seance';
   import { toasts } from '../lib/toast.svelte';
@@ -41,11 +40,15 @@
             nom: s.modeleId !== undefined ? (noms.get(s.modeleId) ?? 'Modèle supprimé') : 'Séance libre',
             nbSeries: seriesTravail(ss).length,
             nbExos: new Set(ss.map((x) => x.exerciceId)).size,
-            volume: volume(ss),
             cardio: cardioParSeance.get(s.id!) ?? 0,
-            // Texte de recherche : nom du modèle et des exercices faits.
+            // Texte de recherche : modèle, exercices faits et date (« 3 septembre 2026 », « septembre »).
             texte: normaliser(
-              [s.modeleId !== undefined ? (noms.get(s.modeleId) ?? '') : 'Séance libre', ...new Set(ss.map((x) => nomsExos.get(x.exerciceId) ?? ''))].join(' '),
+              [
+                s.modeleId !== undefined ? (noms.get(s.modeleId) ?? '') : 'Séance libre',
+                ...new Set(ss.map((x) => nomsExos.get(x.exerciceId) ?? '')),
+                formatDateLongue(s.date),
+                `${Number(s.date.slice(8, 10))} ${MOIS[Number(s.date.slice(5, 7)) - 1]} ${s.date.slice(0, 4)}`,
+              ].join(' '),
             ),
           };
         });
@@ -55,7 +58,6 @@
       nom: string;
       nbSeries: number;
       nbExos: number;
-      volume: number;
       cardio: number;
       texte: string;
     }[],
@@ -63,10 +65,16 @@
 
   let requete = $state('');
   let filtre = $state('');
+  /** Mois choisi (AAAA-MM) ou '' pour tous. */
+  let mois = $state('');
+  const listeMois = $derived([...new Set(donnees.valeur.map((d) => d.seance.date.slice(0, 7)))]);
+  const nomMois = (m: string) => `${MOIS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
   const noms = $derived([...new Set(donnees.valeur.map((d) => d.nom))]);
   const filtrees = $derived.by(() => {
     const mots = normaliser(requete).split(/\s+/).filter(Boolean);
-    return donnees.valeur.filter((d) => (!filtre || d.nom === filtre) && mots.every((m) => d.texte.includes(m)));
+    return donnees.valeur.filter(
+      (d) => (!filtre || d.nom === filtre) && (!mois || d.seance.date.startsWith(mois)) && mots.every((m) => d.texte.includes(m)),
+    );
   });
 
   const groupes = $derived.by(() => {
@@ -92,7 +100,15 @@
   </header>
 
   {#if donnees.valeur.length > 3}
-    <input type="search" placeholder="Rechercher (modèle ou exercice)" bind:value={requete} enterkeyhint="search" />
+    <div class="recherche">
+      <input type="search" placeholder="Modèle, exercice ou date" bind:value={requete} enterkeyhint="search" />
+      {#if listeMois.length > 1}
+        <select bind:value={mois} aria-label="Mois">
+          <option value="">Tous les mois</option>
+          {#each listeMois as m (m)}<option value={m}>{nomMois(m)}</option>{/each}
+        </select>
+      {/if}
+    </div>
     {#if noms.length > 1}
       <div class="puces filtres">
         <button class={['puce', { actif: filtre === '' }]} onclick={() => (filtre = '')}>Toutes</button>
@@ -109,7 +125,7 @@
       {#each g.elements as d (d.seance.id)}
         <li>
           <LigneBalayable onsupprimer={() => supprimer(d.seance.id!)}>
-            <a class="element" href={`#/seance/${d.seance.id}`}>
+            <a class="element" href={d.seance.statut === 'en_cours' ? `#/seance/${d.seance.id}` : `#/resume/${d.seance.id}`}>
               <span class="flex1">
                 <span class="gras">{d.nom}</span>
                 {#if d.seance.statut === 'en_cours'}<span class="encours">en cours</span>{/if}
@@ -117,7 +133,7 @@
                   {formatDateLongue(d.seance.date)}{d.seance.fin ? ` · ${formatDuree(d.seance.fin - d.seance.debut)}` : ''}
                 </span>
                 <span class="petit gris" style="display:block">
-                  {d.nbExos} exo{d.nbExos > 1 ? 's' : ''} · {d.nbSeries} série{d.nbSeries > 1 ? 's' : ''} · {nombre(d.volume, 0)} kg soulevés{d.cardio ? ' · cardio' : ''}
+                  {d.nbExos} exo{d.nbExos > 1 ? 's' : ''} · {d.nbSeries} série{d.nbSeries > 1 ? 's' : ''}{d.cardio ? ' · cardio' : ''}
                 </span>
               </span>
               <span class="chevron" aria-hidden="true">›</span>
@@ -130,17 +146,29 @@
     {#if donnees.valeur.length}
       <p class="vide">Aucune séance ne correspond.</p>
     {:else}
-      <p class="vide">Aucune séance pour l’instant. Lancez « Push A » depuis l’accueil !</p>
+      <p class="vide">Aucune séance pour l’instant. Lance « Push A » depuis l’accueil !</p>
     {/if}
   {/each}
   {#if filtrees.length}
-    <p class="petit gris astuce">Astuce : balayez une séance vers la gauche pour la supprimer (« Annuler » possible).</p>
+    <p class="petit gris astuce">Balaie une séance vers la gauche pour la supprimer.</p>
   {/if}
 </div>
 
 <style>
   .filtres {
     margin-top: 8px;
+  }
+  .recherche {
+    display: flex;
+    gap: 8px;
+  }
+  .recherche input {
+    flex: 1.4;
+    min-width: 0;
+  }
+  .recherche select {
+    flex: 1;
+    min-width: 0;
   }
   .mois {
     position: sticky;

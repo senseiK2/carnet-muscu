@@ -104,19 +104,19 @@
 
   {#if nbSeances.pret && nbSeances.valeur === 0 && !enCours.valeur}
     <div class="carte bienvenue">
-      <h2>Crée ta première séance</h2>
-      <p>Touche un modèle ci-dessous (Push, Pull ou Legs) pour démarrer, ou pars d’une séance vide.</p>
-      <p class="petit gris">Pendant la séance, règle la charge et les répétitions avec − et +, puis valide chaque série avec ✓. La prochaine fois, tes valeurs seront pré-remplies.</p>
+      <h2>Bienvenue !</h2>
+      <p>Touche un modèle ci-dessous pour démarrer ta première séance.</p>
+      <p class="petit gris">Push = pecs, épaules, triceps · Pull = dos, biceps · Legs = jambes. Alterne-les au fil de la semaine.</p>
     </div>
   {/if}
 
   {#if rappelExport}
     <div class="bandeau alerte ligne">
       <div class="flex1">
-        <strong>Pensez à sauvegarder</strong>
-        <div class="petit gris">Dernière sauvegarde : {joursDepuisSauvegarde === undefined ? 'jamais' : `il y a ${joursDepuisSauvegarde} jours`}. L’export est votre seule sauvegarde.</div>
+        <strong>Fais une copie de tes données</strong>
+        <div class="petit gris">Tes séances sont seulement sur ce téléphone. Dernière copie : {joursDepuisSauvegarde === undefined ? 'jamais' : `il y a ${joursDepuisSauvegarde} jours`}.</div>
       </div>
-      <a class="btn" href="#/donnees">Exporter</a>
+      <a class="btn" href="#/donnees">Copier</a>
     </div>
   {/if}
 
@@ -168,9 +168,9 @@
   {/if}
 
   <section class="pied petit gris">
-    <p>Dernière sauvegarde : {sauvegarde.valeur ? formatDateCourte(dateLocale(sauvegarde.valeur)) : 'jamais'} · <a href="#/donnees">Export / import</a></p>
+    <p>Dernière copie : {sauvegarde.valeur ? formatDateCourte(dateLocale(sauvegarde.valeur)) : 'jamais'} · <a class="lien-pied" href="#/donnees">Sauvegarde</a></p>
     {#if !installee}
-      <p><a href="#/aide">Installer l’appli sur l’écran d’accueil</a></p>
+      <p><a class="lien-pied" href="#/aide">Installer l’appli sur l’écran d’accueil</a></p>
     {/if}
   </section>
 </div>
@@ -227,7 +227,7 @@
     padding-right: 26px;
   }
   .bienvenue {
-    border-color: var(--accent);
+    border-color: var(--bleu);
   }
   .bienvenue h2 {
     margin-bottom: 6px;
@@ -239,14 +239,15 @@
     position: absolute;
     right: 12px;
     bottom: 12px;
-    color: var(--accent);
+    color: var(--texte-2);
   }
   .passee {
     margin-top: 10px;
   }
-  .lien {
+  .lien,
+  .lien-pied {
     display: inline-block;
-    padding: 14px 0;
+    padding: 12px 0;
   }
   .pied {
     margin-top: 16px;

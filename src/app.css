@@ -6,6 +6,7 @@
   --carte: #1d212a;
   --carte-2: #262b36;
   --bord: #2f3542;
+  --bord-champ: #6b7487;
   --texte: #f2f4f8;
   --texte-2: #a3acbd;
   --gris: #8b95a8;
@@ -41,9 +42,10 @@
   --carte: #ffffff;
   --carte-2: #eef1f5;
   --bord: #d6dbe3;
+  --bord-champ: #8a93a3;
   --texte: #12151b;
   --texte-2: #4b5466;
-  --gris: #6b7487;
+  --gris: #5a6376;
   --accent: #177a3a;
   --accent-fonce: #cdebd7;
   --accent-texte: #ffffff;
@@ -251,7 +253,7 @@ textarea {
   min-height: var(--cible);
   padding: 8px 12px;
   border-radius: 12px;
-  border: 1px solid var(--bord);
+  border: 1px solid var(--bord-champ);
   background: var(--fond-2);
   font-size: 1rem;
 }
@@ -262,7 +264,8 @@ textarea:focus {
   outline-offset: 0;
 }
 
-/* ——— Puces (filtres) ——— */
+/* ——— Puces (filtres) ———
+   Défilement horizontal par défaut ; `.puces.retour` passe à la ligne. */
 .puces {
   display: flex;
   gap: 6px;
@@ -272,6 +275,10 @@ textarea:focus {
 }
 .puces::-webkit-scrollbar {
   display: none;
+}
+.puces.retour {
+  flex-wrap: wrap;
+  overflow-x: visible;
 }
 .puce {
   flex: none;

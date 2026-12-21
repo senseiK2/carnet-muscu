@@ -17,10 +17,25 @@
   // Plein écran seulement pendant une séance en direct.
   const plein = $derived(!!minuteur.etat && ui.reposPlein && ui.pleinEcran);
 
+  // À la fermeture du plein écran, l'heure est notée : l'écran de séance
+  // ignore les taps des 400 ms suivantes (double tap sur « Voir la séance »).
+  let etaitPlein = false;
+  $effect(() => {
+    if (etaitPlein && !plein) ui.reposFermeA = Date.now();
+    etaitPlein = plein;
+  });
+
+  // Retour dans l'appli pendant un repos : plein écran à nouveau.
+  function visibilite() {
+    if (document.visibilityState === 'visible' && minuteur.etat) ui.reposPlein = true;
+  }
+
   // Anneau de progression.
   const RAYON = 46;
   const CIRCONFERENCE = 2 * Math.PI * RAYON;
 </script>
+
+<svelte:document onvisibilitychange={visibilite} />
 
 {#if plein && minuteur.etat}
   <div class="ecran-repos" role="timer" aria-label="Repos restant">
@@ -52,7 +67,10 @@
         <span class="gras">{ui.ensuite.texte}</span>
       </button>
     {/if}
-    <button class="btn primaire bloc grand" onclick={() => minuteur.passer()}>Passer le repos</button>
+    {#if !ui.ensuite && ui.terminer}
+      <button class="btn primaire bloc grand" onclick={() => ui.terminer?.()}>Terminer la séance</button>
+    {/if}
+    <button class="btn bloc grand" onclick={() => minuteur.passer()}>Passer le repos</button>
   </div>
 {/if}
 

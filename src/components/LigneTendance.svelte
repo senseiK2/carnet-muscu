@@ -9,20 +9,30 @@
 
   let { exercice, tendance }: { exercice: Exercice; tendance: Tendance } = $props();
 
-  const unite = $derived(tendance.mesure === 'reps' ? 'reps' : 'kg');
-  const libelle = $derived(tendance.mesure === 'unrm' ? 'Max estimé' : tendance.mesure === 'charge' ? 'Charge max' : 'Reps max');
+  const libelle = $derived(
+    tendance.mesure === 'unrm' ? 'Max estimé' : tendance.mesure === 'serie' ? 'Meilleure série' : tendance.mesure === 'lest' ? 'Lest max' : 'Reps max',
+  );
   const ecart = $derived(
     tendance.ecart4 !== undefined
-      ? { v: tendance.ecart4, periode: '4 sem.' }
+      ? { v: tendance.ecart4, periode: '4 sem.', ref: tendance.serie4 }
       : tendance.ecart12 !== undefined
-        ? { v: tendance.ecart12, periode: '12 sem.' }
+        ? { v: tendance.ecart12, periode: '12 sem.', ref: tendance.serie12 }
         : null,
+  );
+  // Mesure « serie » : l'écart est en kg si la charge a changé, sinon en reps.
+  const unite = $derived(
+    tendance.mesure === 'reps' || (tendance.mesure === 'serie' && ecart?.ref?.charge === tendance.serie?.charge) ? 'reps' : 'kg',
+  );
+  const valeur = $derived(
+    tendance.mesure === 'serie' && tendance.serie
+      ? `${nombre(tendance.serie.charge, 2)} × ${tendance.serie.reps}`
+      : nombre(tendance.actuel, tendance.mesure === 'reps' ? 0 : 1) + (tendance.mesure === 'reps' ? '' : ' kg'),
   );
   const texteEcart = $derived.by(() => {
     if (!ecart) return 'Nouveau';
     if (tendance.sens === 'stable') return `Stable sur ${ecart.periode}`;
     const signe = ecart.v > 0 ? '+' : '−';
-    return `${tendance.sens === 'hausse' ? '↑' : '↓'} ${signe}${nombre(Math.abs(ecart.v), 1)} ${unite} sur ${ecart.periode}`;
+    return `${tendance.sens === 'hausse' ? '↑' : '↓'} ${signe}${nombre(Math.abs(ecart.v), unite === 'reps' ? 0 : 2)} ${unite} sur ${ecart.periode}`;
   });
 </script>
 
@@ -34,8 +44,8 @@
   </span>
   <span class={['courbe', tendance.sens]}><MiniCourbe points={tendance.points} largeur={56} /></span>
   <span class="valeur">
-    <span class="chiffres gras">{nombre(tendance.actuel, tendance.mesure === 'reps' ? 0 : 1)}</span>
-    <span class="petit gris">{libelle}</span>
+    <span class="chiffres gras">{valeur}</span>
+    {#if tendance.mesure !== 'unrm'}<span class="petit gris">{libelle}</span>{/if}
   </span>
 </a>
 

@@ -12,7 +12,9 @@
     exclus = [],
     muscleInitial = '',
     sousTitre = '',
+    multiple = false,
     onchoisir,
+    onvalider,
     onfermer,
   }: {
     titre?: string;
@@ -20,6 +22,9 @@
     /** Filtre muscle pré-sélectionné (ex. remplacer un exercice par un autre du même muscle). */
     muscleInitial?: Muscle | '';
     sousTitre?: string;
+    /** Choix de plusieurs exercices d'un coup (création de modèle) : `onvalider` reçoit la liste. */
+    multiple?: boolean;
+    onvalider?: (ids: number[]) => void;
     onchoisir: (id: number) => void;
     onfermer: () => void;
   } = $props();
@@ -39,7 +44,16 @@
     [] as number[],
   );
   let requete = $state('');
-  let muscle = $state<Muscle | ''>(untrack(() => muscleInitial));
+  /** Filtre : un muscle, ou le groupe « Jambes ». */
+  let muscle = $state<Muscle | 'Jambes' | ''>(untrack(() => muscleInitial));
+  const JAMBES: Muscle[] = ['Quadriceps', 'Ischios', 'Fessiers', 'Mollets', 'Adducteurs', 'Abducteurs'];
+  const cible = (m: Muscle | 'Jambes'): Muscle[] => (m === 'Jambes' ? JAMBES : [m]);
+  let choisis = $state<number[]>([]);
+
+  function choisir(id: number) {
+    if (!multiple) return onchoisir(id);
+    choisis = choisis.includes(id) ? choisis.filter((x) => x !== id) : [...choisis, id];
+  }
   let materiel = $state<Materiel | ''>('');
 
   // Filtre muscle : seulement les exercices où il est PRINCIPAL ; ceux où il n'est
@@ -47,8 +61,9 @@
   function filtrer(principal: boolean) {
     let l = tous.valeur.filter((e) => !e.masque);
     if (muscle) {
-      const m = muscle as Muscle;
-      l = l.filter((e) => (principal ? e.musclesPrincipaux.includes(m) : !e.musclesPrincipaux.includes(m) && e.musclesSecondaires.includes(m)));
+      const ms = cible(muscle);
+      const a = (l2: Muscle[]) => l2.some((x) => ms.includes(x));
+      l = l.filter((e) => (principal ? a(e.musclesPrincipaux) : !a(e.musclesPrincipaux) && a(e.musclesSecondaires)));
     } else if (!principal) return [];
     if (materiel) l = l.filter((e) => e.materiel === materiel);
     const rang = new Map(recents.valeur.map((id, i) => [id, i]));
@@ -65,14 +80,16 @@
     if (!nom) return;
     const id = (await db.exercices.add({
       nom: nom[0].toUpperCase() + nom.slice(1),
-      musclesPrincipaux: muscle ? [muscle] : [],
+      musclesPrincipaux: muscle && muscle !== 'Jambes' ? [muscle] : [],
       musclesSecondaires: [],
       materiel: materiel || 'Autre',
       reposSec: 90,
       perso: true,
       masque: false,
     })) as number;
-    onchoisir(id);
+    requete = '';
+    if (multiple) choisis = [...choisis, id];
+    else onchoisir(id);
   }
 
   function clavier(e: KeyboardEvent) {
@@ -97,6 +114,7 @@
     </div>
     <div class="puces">
       <button class={['puce', { actif: muscle === '' }]} onclick={() => ((muscle = ''), (voirSecondaires = false))}>Tous</button>
+      <button class={['puce', { actif: muscle === 'Jambes' }]} onclick={() => ((muscle = muscle === 'Jambes' ? '' : 'Jambes'), (voirSecondaires = false))}>Jambes</button>
       {#each MUSCLES as m (m)}
         <button class={['puce', { actif: muscle === m }]} onclick={() => ((muscle = muscle === m ? '' : m), (voirSecondaires = false))}>{m}</button>
       {/each}
@@ -111,7 +129,7 @@
     {#each resultats as e (e.id)}
       {const deja = $derived(exclus.includes(e.id!))}
       <li>
-        <button class="element" disabled={deja} onclick={() => onchoisir(e.id!)}>
+        <button class={['element', { choisi: choisis.includes(e.id!) }]} disabled={deja} aria-pressed={multiple ? choisis.includes(e.id!) : undefined} onclick={() => choisir(e.id!)}>
           <Vignette exercice={e} />
           <span class="flex1">
             <span class="gras">{e.nom}</span>
@@ -119,6 +137,7 @@
               {#if !requete && recents.valeur.includes(e.id!)}<span class="recent">Récent</span> · {/if}{e.musclesPrincipaux.join(', ') || '—'} · {e.materiel}{deja ? ' · déjà dans la liste' : ''}
             </span>
           </span>
+          {#if choisis.includes(e.id!)}<span class="marque"><Icone nom="ok" taille={22} /></span>{/if}
         </button>
       </li>
     {/each}
@@ -128,12 +147,13 @@
         {#each secondaires as e (e.id)}
           {const deja = $derived(exclus.includes(e.id!))}
           <li>
-            <button class="element" disabled={deja} onclick={() => onchoisir(e.id!)}>
+            <button class={['element', { choisi: choisis.includes(e.id!) }]} disabled={deja} aria-pressed={multiple ? choisis.includes(e.id!) : undefined} onclick={() => choisir(e.id!)}>
               <Vignette exercice={e} />
               <span class="flex1">
                 <span class="gras">{e.nom}</span>
                 <span class="petit gris" style="display:block">{e.musclesPrincipaux.join(', ') || '—'} · {e.materiel}{deja ? ' · déjà dans la liste' : ''}</span>
               </span>
+              {#if choisis.includes(e.id!)}<span class="marque"><Icone nom="ok" taille={22} /></span>{/if}
             </button>
           </li>
         {/each}
@@ -163,6 +183,13 @@
       <li class="vide">Aucun exercice pour ces filtres.</li>
     {/if}
   </ul>
+  {#if multiple}
+    <div class="pied-choix">
+      <button class="btn bloc grand primaire" disabled={choisis.length === 0} onclick={() => onvalider?.($state.snapshot(choisis))}>
+        {choisis.length === 0 ? 'Touche les exercices à ajouter' : `Ajouter ${choisis.length} exercice${choisis.length > 1 ? 's' : ''}`}
+      </button>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -212,6 +239,20 @@
     width: 100%;
     margin: 0 auto;
     -webkit-overflow-scrolling: touch;
+  }
+  .choisi {
+    background: color-mix(in srgb, var(--bleu) 14%, transparent);
+  }
+  .marque {
+    color: var(--bleu);
+    flex: none;
+  }
+  .pied-choix {
+    padding: 10px 12px calc(var(--bas) + 10px);
+    border-top: 1px solid var(--bord);
+    max-width: 720px;
+    width: 100%;
+    margin: 0 auto;
   }
   .element:disabled {
     opacity: 0.45;

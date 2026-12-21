@@ -3,7 +3,7 @@
 
 import { db, type BaseMuscu } from './db';
 import { dateLocale, horodatage, versDate } from './dates';
-import { recordsBattus, type RecordBattu } from './calculs';
+import { appliquerChangements, changementsModele, recordsBattus, type Changement, type RecordBattu } from './calculs';
 import type { Cardio, ItemModele, Seance, Serie, SerieProposee } from './types';
 
 /** Brouillon d'une séance : séries prévues et valeurs saisies pas encore validées. */
@@ -290,6 +290,7 @@ export async function changerDateSeance(seanceId: number, date: string, base: Ba
 export interface AnnulationRemplacement {
   seanceId: number;
   exercices: number[];
+  remplacements?: { [ancien: number]: number };
   brouillon: unknown;
 }
 
@@ -322,58 +323,59 @@ export async function remplacerExercice(
     }
     delete b.val[ancienId];
     delete b.val[nouveauId];
-    await base.seances.update(seanceId, { exercices: l });
+    // Remplacement à la place (rien de fait sur l'ancien) : on le retient pour
+    // proposer ensuite de mettre le modèle à jour. Remplacer un remplaçant
+    // remonte jusqu'à l'exercice d'origine.
+    const remplacements = { ...(s.remplacements ?? {}) };
+    if (nbFaites === 0) {
+      const origine = Object.keys(remplacements).map(Number).find((k) => remplacements[k] === ancienId) ?? ancienId;
+      remplacements[origine] = nouveauId;
+    }
+    await base.seances.update(seanceId, { exercices: l, remplacements });
     await ecrireBrouillon(seanceId, b, base);
-    return { seanceId, exercices: s.exercices, brouillon: brouillonAvant };
+    return { seanceId, exercices: s.exercices, remplacements: s.remplacements, brouillon: brouillonAvant };
   });
 }
 
 export async function annulerRemplacement(a: AnnulationRemplacement, base: BaseMuscu = db) {
   await base.transaction('rw', base.seances, base.reglages, async () => {
-    await base.seances.update(a.seanceId, { exercices: a.exercices });
+    await base.seances.update(a.seanceId, { exercices: a.exercices, remplacements: a.remplacements });
     if (a.brouillon !== undefined) await base.reglages.put({ cle: cleBrouillon(a.seanceId), valeur: a.brouillon });
   });
 }
 
 /**
- * Items de modèle correspondant à ce qui a été fait pendant une séance : les
- * exercices dans l'ordre de la séance, avec leur nombre de séries de travail.
- * Le repos réglé dans le modèle est conservé. Null si rien ne change.
+ * Changements à proposer pour le modèle d'une séance (voir `changementsModele`) :
+ * un exercice sauté ou fait avec moins de séries ne compte jamais.
  */
-export async function modeleDepuisSeance(seanceId: number, base: BaseMuscu = db): Promise<ItemModele[] | null> {
+export async function changementsSeance(seanceId: number, base: BaseMuscu = db): Promise<Changement[]> {
   const s = await base.seances.get(seanceId);
-  if (!s || s.modeleId === undefined) return null;
+  if (!s || s.modeleId === undefined) return [];
   const m = await base.modeles.get(s.modeleId);
-  if (!m) return null;
-  const series = await base.series.where('seanceId').equals(seanceId).toArray();
-  const anciens = new Map(m.items.map((i) => [i.exerciceId, i]));
-  const items: ItemModele[] = [];
-  for (const exId of s.exercices) {
-    const nb = series.filter((x) => x.exerciceId === exId && !x.echauffement).length;
-    if (nb === 0) continue;
-    const ancien = anciens.get(exId);
-    items.push(ancien?.reposSec !== undefined ? { exerciceId: exId, series: nb, reposSec: ancien.reposSec } : { exerciceId: exId, series: nb });
+  if (!m) return [];
+  const nb = new Map<number, number>();
+  for (const x of await base.series.where('seanceId').equals(seanceId).toArray()) {
+    if (!x.echauffement) nb.set(x.exerciceId, (nb.get(x.exerciceId) ?? 0) + 1);
   }
-  if (items.length === 0) return null;
-  const identique =
-    items.length === m.items.length && items.every((it, i) => it.exerciceId === m.items[i].exerciceId && it.series === m.items[i].series);
-  return identique ? null : items;
+  return changementsModele(m.items, s.exercices, nb, s.remplacements ?? {});
 }
 
-/** Met à jour le modèle de la séance ; renvoie les anciens items (pour « Annuler »). */
-export async function mettreAJourModele(seanceId: number, base: BaseMuscu = db): Promise<{ modeleId: number; items: ItemModele[] } | null> {
-  return base.transaction('rw', base.seances, base.series, base.modeles, async () => {
-    const items = await modeleDepuisSeance(seanceId, base);
+/** Applique au modèle de la séance les changements retenus ; renvoie les anciens items (pour « Annuler »). */
+export async function mettreAJourModele(
+  seanceId: number,
+  changements: Changement[],
+  base: BaseMuscu = db,
+): Promise<{ modeleId: number; items: ItemModele[] } | null> {
+  if (changements.length === 0) return null;
+  return base.transaction('rw', base.seances, base.modeles, async () => {
     const s = await base.seances.get(seanceId);
-    if (!items || s?.modeleId === undefined) return null;
-    const m = await base.modeles.get(s.modeleId);
+    const m = s?.modeleId !== undefined ? await base.modeles.get(s.modeleId) : undefined;
     if (!m) return null;
-    await base.modeles.update(m.id!, { items });
+    await base.modeles.update(m.id!, { items: appliquerChangements(m.items, changements) });
     return { modeleId: m.id!, items: m.items };
   });
 }
 
-/** Rouvre une séance terminée pour la corriger (sans changer son statut). */
 export async function seanceParId(id: number, base: BaseMuscu = db) {
   return base.seances.get(id);
 }

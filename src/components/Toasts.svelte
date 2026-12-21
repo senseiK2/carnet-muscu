@@ -5,19 +5,23 @@
 
   // Messages en bas d'écran (zone du pouce), au-dessus de la barre d'onglets
   // et du minuteur de repos quand ils sont affichés.
-  // Repos en plein écran : messages en haut pour ne pas cacher « Passer ».
-  const enHaut = $derived(!!minuteur.etat && ui.reposPlein && ui.pleinEcran);
+  // En séance : messages en haut (sous l'en-tête collant), pour ne jamais
+  // cacher « Valider » ni « Passer ».
+  const enHaut = $derived(ui.pleinEcran);
+  const haut = $derived(`calc(var(--haut) + ${minuteur.etat && ui.reposPlein ? 56 : 112}px)`);
   const bas = $derived(
     `calc(${ui.pleinEcran ? '0px' : 'var(--nav)'} + var(--bas) + ${minuteur.etat ? (ui.ensuite ? 120 : 86) : minuteur.termine ? 86 : 8}px)`,
   );
 </script>
 
-<div class="zone" aria-live="polite" style:bottom={enHaut ? undefined : bas} style:top={enHaut ? 'calc(var(--haut) + 56px)' : undefined}>
+<div class="zone" aria-live="polite" style:bottom={enHaut ? undefined : bas} style:top={enHaut ? haut : undefined}>
   {#each toasts.liste as t (t.id)}
     <div class={['toast', { record: t.type === 'record', erreur: t.type === 'erreur' }]}>
       <span class="flex1">{t.texte}</span>
       {#if t.annuler}
         <button class="btn discret annuler" onclick={() => toasts.annuler(t)}>Annuler</button>
+      {:else if t.action}
+        <button class="btn discret annuler" onclick={() => (toasts.fermer(t.id), t.action?.faire())}>{t.action.libelle}</button>
       {:else}
         <button class="btn discret icone" aria-label="Fermer" onclick={() => toasts.fermer(t.id)}>✕</button>
       {/if}

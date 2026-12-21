@@ -35,7 +35,7 @@
   <header class="entete">
     <button class="btn icone discret" aria-label="Retour" onclick={() => aller('/plus')}><Icone nom="retour" /></button>
     <h1>Exercices</h1>
-    <a class="btn primaire" href="#/exercice/nouveau"><Icone nom="plus" taille={20} /> Créer</a>
+    <a class="btn" href="#/exercice/nouveau"><Icone nom="plus" taille={20} /> Créer</a>
   </header>
 
   <div class="pile filtres">

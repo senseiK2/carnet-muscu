@@ -9,9 +9,9 @@ export function kg(n: number): string {
   return nombre(n, 2);
 }
 
-/** « 80 × 8 » ; au poids du corps (charge 0) : « 8 reps ». */
+/** « 80 kg × 8 » ; au poids du corps (charge 0) : « 8 reps ». */
 export function serieTexte(charge: number, reps: number): string {
-  return charge === 0 ? `${reps} rep${reps > 1 ? 's' : ''}` : `${kg(charge)} × ${reps}`;
+  return charge === 0 ? `${reps} rep${reps > 1 ? 's' : ''}` : `${kg(charge)} kg × ${reps}`;
 }
 
 /** Arrondit au centième pour éviter 82.49999 après des ±2,5. */

@@ -2,6 +2,7 @@ import './app.css';
 import { mount } from 'svelte';
 import App from './App.svelte';
 import { db, initialiserBase } from './lib/db';
+import { ui } from './lib/ui.svelte';
 import { minuteur } from './lib/minuteur.svelte';
 import { lireReglage, ecrireReglage } from './lib/reglages';
 import { initialiserPwa } from './lib/pwa.svelte';
@@ -29,6 +30,8 @@ async function demarrer() {
     await ecrireReglage('persistDemande', true);
   }
   await minuteur.restaurer();
+  // Réouverture pendant un repos : il revient en plein écran (rien ne cache « Valider »).
+  ui.reposPlein = !!minuteur.etat;
   // Lancement de l'appli avec une séance en cours : on la rouvre directement.
   if (location.hash === '' || location.hash === '#' || location.hash === '#/') {
     const enCours = await seanceEnCours();

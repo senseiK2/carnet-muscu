@@ -1,10 +1,11 @@
 <script lang="ts">
   import { db } from '../lib/db';
   import { live } from '../lib/live.svelte';
-  import { progressionExercice, sansMaxEstime } from '../lib/stats';
-  import { recordsAffiches, seriesTravail, unRM, type Granularite, type RecordAffiche } from '../lib/calculs';
-  import { formatDateCourte, horodatage } from '../lib/dates';
+  import { basculerEpingle, lireEpingles, progressionExercice, sansMaxEstime } from '../lib/stats';
+  import { recordsAffiches, seriesTexte, seriesTravail, type Granularite, type RecordAffiche } from '../lib/calculs';
+  import { ajouterJours, dateLocale, formatDateAnnee, formatDateCourte, horodatage } from '../lib/dates';
   import { kg, nombre, serieTexte } from '../lib/format';
+  import { toasts } from '../lib/toast.svelte';
   import { retour } from '../lib/router.svelte';
   import type { Exercice, Serie } from '../lib/types';
   import Graphique from '../components/Graphique.svelte';
@@ -12,9 +13,24 @@
   import Icone from '../components/Icone.svelte';
 
   let { id }: { id: number } = $props();
-  let granularite = $state<Granularite>('semaine');
+  // Période affichée ; la granularité suit : semaine jusqu'à un an, mois au-delà.
+  let periode = $state<'3m' | '1a' | 'tout'>('1a');
+  let aide = $state(false);
+  let voirTout = $state(false);
 
   const exercice = live(() => () => db.exercices.get(id), undefined as Exercice | undefined);
+  const premiere = live(
+    () => async () => {
+      const dates = (await db.seances.bulkGet([...new Set((await db.series.where('exerciceId').equals(id).toArray()).map((s) => s.seanceId))]))
+        .filter((s) => s !== undefined)
+        .map((s) => s.date)
+        .sort();
+      return dates[0];
+    },
+    undefined as string | undefined,
+  );
+  const debutPeriode = $derived(periode === '3m' ? ajouterJours(dateLocale(), -91) : periode === '1a' ? ajouterJours(dateLocale(), -365) : '');
+  const granularite = $derived<Granularite>(periode === 'tout' && premiere.valeur && premiere.valeur < ajouterJours(dateLocale(), -365) ? 'mois' : 'semaine');
   const prog = live(
     () => {
       const g = granularite;
@@ -22,6 +38,12 @@
     },
     undefined as Awaited<ReturnType<typeof progressionExercice>> | undefined,
   );
+  const epingles = live(() => () => lireEpingles(), [] as number[]);
+  const epingle = $derived(epingles.valeur.includes(id));
+  async function epingler() {
+    const oui = await basculerEpingle(id);
+    toasts.afficher(oui ? 'Épinglé sur l’accueil' : 'Retiré de l’accueil');
+  }
   const historique = live(
     () => async () => {
       const series = seriesTravail(await db.series.where('exerciceId').equals(id).toArray());
@@ -35,29 +57,23 @@
       return seances
         .filter((s) => s !== undefined)
         .sort((a, b) => b.debut - a.debut)
-        .slice(0, 12)
         .map((s) => ({ seance: s, series: parSeance.get(s.id!)!.sort((a, b) => a.ordre - b.ordre) }));
     },
     [] as { seance: import('../lib/types').Seance; series: Serie[] }[],
   );
 
-  // Exercice au poids du corps (ou élastique) : on trace les répétitions max, pas 0 kg.
+  // Exercice au poids du corps (ou élastique) : on trace les répétitions max, pas 0 kg ;
+  // au poids du corps, le lest a sa propre courbe.
   const enReps = $derived.by(() => {
     const c = prog.valeur?.courbes;
     return !!c && (sansMaxEstime(exercice.valeur) || (c.chargeMax.length === 0 && c.repsMax.length > 0));
   });
+  const auPoidsDuCorps = $derived(exercice.valeur?.materiel === 'Poids du corps');
 
-  // Données alignées pour uPlot : une abscisse par période.
-  const graphe = $derived.by(() => {
-    const c = prog.valeur?.courbes;
-    if (!c) return undefined;
-    const sources = enReps
-      ? [{ libelle: 'Reps max', couleur: '#4fd17a', points: c.repsMax, unite: 'reps' }]
-      : [
-          { libelle: 'Max estimé', couleur: '#5aa9ff', points: c.unRM, unite: 'kg' },
-          { libelle: 'Charge max', couleur: '#4fd17a', points: c.chargeMax, unite: 'kg' },
-        ];
-    const dates = [...new Set(sources.flatMap((x) => x.points.map((p) => p.date)))].sort();
+  type Source = { libelle: string; couleur: string; points: { date: string; valeur: number }[]; unite: string };
+  function aligner(sources: Source[]) {
+    const dans = (d: string) => d >= debutPeriode;
+    const dates = [...new Set(sources.flatMap((x) => x.points.map((p) => p.date)))].filter(dans).sort();
     return {
       x: dates.map((d) => horodatage(d, 12) / 1000),
       series: sources.map((x) => {
@@ -66,26 +82,54 @@
       }),
       n: dates.length,
     };
+  }
+
+  // Données alignées pour uPlot : une abscisse par période.
+  const graphe = $derived.by(() => {
+    const c = prog.valeur?.courbes;
+    if (!c) return undefined;
+    return aligner(
+      enReps
+        ? [{ libelle: 'Reps max', couleur: '#4fd17a', points: c.repsMax, unite: 'reps' }]
+        : [
+            { libelle: 'Max estimé', couleur: '#5aa9ff', points: c.unRM, unite: 'kg' },
+            { libelle: 'Charge max', couleur: '#4fd17a', points: c.chargeMax, unite: 'kg' },
+          ],
+    );
   });
+  const grapheLest = $derived.by(() => {
+    const c = prog.valeur?.courbes;
+    if (!c || !auPoidsDuCorps || c.chargeMax.length === 0) return undefined;
+    return aligner([{ libelle: 'Lest max', couleur: '#ffb547', points: c.chargeMax, unite: 'kg' }]);
+  });
+  const formatGraphe = $derived(granularite === 'semaine' ? 'jour' : granularite);
 
   const lignesRecords = live(
     () => async () => {
       const toutes = await db.series.where('exerciceId').equals(id).toArray();
       const e = await db.exercices.get(id);
-      return recordsAffiches(toutes).filter((r) => !(sansMaxEstime(e) && r.type === 'unrm'));
+      const pdc = e?.materiel === 'Poids du corps';
+      return recordsAffiches(toutes)
+        .filter((r) => !(sansMaxEstime(e) && r.type === 'unrm'))
+        .map((r) => (pdc ? { ...r, libelle: r.type === 'charge' ? 'Lest max' : r.libelle.replace('Meilleure charge', 'Meilleur lest') } : r));
     },
     [] as RecordAffiche[],
   );
 
+  /** Max estimé au dixième ; charges réelles exactes (31,25 kg). */
   function valeurRecord(r: RecordAffiche, v: number) {
-    return r.type === 'reps' ? `${v} reps` : `${kg(Math.round(v * 10) / 10)} kg`;
+    return r.type === 'reps' ? `${v} reps` : r.type === 'unrm' ? `${nombre(v, 1)} kg` : `${kg(v)} kg`;
   }
+  const visibles = $derived(voirTout ? historique.valeur : historique.valeur.slice(0, 12));
 </script>
 
 <div class="page">
   <header class="entete">
     <button class="btn icone discret" aria-label="Retour" onclick={() => retour('/progression')}><Icone nom="retour" /></button>
-    <h1>{exercice.valeur?.nom ?? 'Progression'}</h1>
+    <h1 class="flex1">{exercice.valeur?.nom ?? 'Progression'}</h1>
+    <button class={['btn icone discret etoile', { epingle }]} aria-pressed={epingle} aria-label={epingle ? 'Retirer de l’accueil' : 'Épingler sur l’accueil'} onclick={epingler}>
+      {epingle ? '★' : '☆'}
+    </button>
   </header>
 
   {#if exercice.valeur}
@@ -99,28 +143,40 @@
   {/if}
 
   <div class="segment">
-    <button class={{ actif: granularite === 'semaine' }} onclick={() => (granularite = 'semaine')}>Semaine</button>
-    <button class={{ actif: granularite === 'mois' }} onclick={() => (granularite = 'mois')}>Mois</button>
-    <button class={{ actif: granularite === 'annee' }} onclick={() => (granularite = 'annee')}>Année</button>
+    <button class={{ actif: periode === '3m' }} onclick={() => (periode = '3m')}>3 mois</button>
+    <button class={{ actif: periode === '1a' }} onclick={() => (periode = '1a')}>1 an</button>
+    <button class={{ actif: periode === 'tout' }} onclick={() => (periode = 'tout')}>Tout</button>
   </div>
 
   <section class="carte graphe">
     {#if graphe && graphe.n > 0}
-      {#key granularite + graphe.n}
-        <Graphique
-          x={graphe.x}
-          format={granularite === 'semaine' ? 'jour' : granularite}
-          series={graphe.series}
-        />
+      {#key periode + granularite + graphe.n}
+        <Graphique x={graphe.x} format={formatGraphe} series={graphe.series} />
       {/key}
-      <p class="petit gris">
-        Meilleure valeur par {granularite === 'annee' ? 'année' : granularite}. Touchez la courbe pour lire un point.
-        {#if !enReps}Max estimé : la charge que vous pourriez soulever une seule fois, calculée à partir des séries de 1 à 10 reps.{/if}
-      </p>
+      <div class="ligne pied-graphe">
+        <span class="flex1 petit gris">Meilleure valeur par {granularite}</span>
+        <button class="btn icone discret" aria-label="Explications" aria-expanded={aide} onclick={() => (aide = !aide)}><Icone nom="aide" taille={20} /></button>
+      </div>
+      {#if aide}
+        <p class="petit gris">
+          Touche la courbe pour lire un point.
+          {#if !enReps}Max estimé : la charge que tu pourrais soulever une seule fois, calculée à partir des séries de 1 à 10 reps.{/if}
+          {#if auPoidsDuCorps}Les reps comptent les séries sans lest ; le lest a sa courbe à part.{/if}
+        </p>
+      {/if}
     {:else}
-      <p class="vide">Pas encore de séries de travail pour cet exercice.</p>
+      <p class="vide">{prog.valeur?.nb ? 'Aucune série sur cette période.' : 'Pas encore de séries de travail pour cet exercice.'}</p>
     {/if}
   </section>
+
+  {#if grapheLest && grapheLest.n > 0}
+    <section class="carte graphe">
+      <h2>Lest max</h2>
+      {#key periode + granularite + grapheLest.n}
+        <Graphique x={grapheLest.x} format={formatGraphe} series={grapheLest.series} />
+      {/key}
+    </section>
+  {/if}
 
   {#if lignesRecords.valeur.length && prog.valeur}
     <section class="carte">
@@ -133,7 +189,7 @@
               <span class="chiffres gras">{valeurRecord(r, r.valeur)}</span>
             </div>
             <div class="petit gris">
-              {r.type === 'unrm' ? `Avec ${serieTexte(r.serie.charge, r.serie.reps)} · ` : r.type.startsWith('rm') || r.type === 'charge' ? `${serieTexte(r.serie.charge, r.serie.reps)} · ` : ''}le {formatDateCourte(prog.valeur.dates.get(r.serie.seanceId) ?? '')}{r.precedent !== undefined ? ` · avant : ${valeurRecord(r, r.precedent)}` : ''}
+              {r.type === 'unrm' ? `Avec ${serieTexte(r.serie.charge, r.serie.reps)} · ` : r.type.startsWith('rm') || r.type === 'charge' ? `${serieTexte(r.serie.charge, r.serie.reps)} · ` : ''}le {formatDateAnnee(prog.valeur.dates.get(r.serie.seanceId) ?? '')}{r.precedent !== undefined ? ` · avant : ${valeurRecord(r, r.precedent)}` : ''}
             </div>
           </li>
         {/each}
@@ -145,15 +201,18 @@
     <section class="carte">
       <h2>Dernières séances</h2>
       <ul class="liste">
-        {#each historique.valeur as h (h.seance.id)}
-          {const meilleur = $derived(sansMaxEstime(exercice.valeur) ? 0 : Math.max(0, ...h.series.map((s) => unRM(s.charge, s.reps) ?? 0)))}
-          <li class="hist">
-            <a href={`#/seance/${h.seance.id}`}>{formatDateCourte(h.seance.date)}</a>
-            <span class="flex1 chiffres">{h.series.map((s) => serieTexte(s.charge, s.reps)).join(' · ')}</span>
-            {#if meilleur > 0}<span class="petit gris chiffres" title="Max estimé">≈ {nombre(meilleur, 1)} kg</span>{/if}
+        {#each visibles as h (h.seance.id)}
+          <li>
+            <a class="hist" href={`#/resume/${h.seance.id}`}>
+              <span class="date">{h.seance.date.slice(0, 4) === dateLocale().slice(0, 4) ? formatDateCourte(h.seance.date) : formatDateAnnee(h.seance.date)}</span>
+              <span class="flex1 chiffres">{seriesTexte(h.series, kg)}</span>
+            </a>
           </li>
         {/each}
       </ul>
+      {#if historique.valeur.length > 12 && !voirTout}
+        <button class="btn bloc discret" onclick={() => (voirTout = true)}>Voir les {historique.valeur.length} séances</button>
+      {/if}
     </section>
   {/if}
 </div>
@@ -184,10 +243,23 @@
   .hist {
     display: flex;
     gap: 10px;
-    padding: 10px 0;
+    padding: 12px 0;
     align-items: baseline;
+    color: inherit;
+    text-decoration: none;
   }
-  .hist a {
-    min-width: 64px;
+  .hist .date {
+    min-width: 72px;
+    color: var(--bleu);
+  }
+  .pied-graphe {
+    margin-top: 2px;
+  }
+  .etoile {
+    font-size: 1.5rem;
+    color: var(--gris);
+  }
+  .etoile.epingle {
+    color: var(--or);
   }
 </style>

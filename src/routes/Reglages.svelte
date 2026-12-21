@@ -45,7 +45,7 @@
     <h2>Boutons ± de la séance</h2>
     <div class="champ">
       <span>Pas de charge : barre, machine, poulie…</span>
-      <div class="puces">
+      <div class="puces retour">
         {#each [0.5, 1, 1.25, 2, 2.5, 5] as p (p)}
           <button class={['puce', { actif: r.pasCharge === p }]} onclick={() => maj({ pasCharge: p })}>{nombre(p, 2)} kg</button>
         {/each}
@@ -53,7 +53,7 @@
     </div>
     <div class="champ">
       <span>Pas de charge : haltères et kettlebells</span>
-      <div class="puces">
+      <div class="puces retour">
         {#each [0.5, 1, 2, 2.5] as p (p)}
           <button class={['puce', { actif: r.pasHalteres === p }]} onclick={() => maj({ pasHalteres: p })}>{nombre(p, 2)} kg</button>
         {/each}
@@ -61,7 +61,7 @@
     </div>
     <div class="champ">
       <span>Pas de répétitions</span>
-      <div class="puces">
+      <div class="puces retour">
         {#each [1, 2, 5] as p (p)}
           <button class={['puce', { actif: r.pasReps === p }]} onclick={() => maj({ pasReps: p })}>{p} rep{p > 1 ? 's' : ''}</button>
         {/each}
@@ -81,13 +81,13 @@
     </label>
     <div class="champ">
       <span>Repos après une série d’échauffement</span>
-      <div class="puces">
+      <div class="puces retour">
         {#each [0, 30, 45, 60] as p (p)}
           <button class={['puce', { actif: r.reposEchauffement === p }]} onclick={() => maj({ reposEchauffement: p })}>{p === 0 ? 'Aucun' : `${p} s`}</button>
         {/each}
       </div>
     </div>
-    <p class="petit gris">L’écran clignote toujours. La durée de repos des séries de travail se règle par exercice (menu ⋯ en séance, ou fiche de l’exercice).</p>
+    <p class="petit gris">Le repos des autres séries se règle par exercice (menu ⋯ en séance).</p>
     <button class="btn bloc" onclick={tester}>Tester l’alerte</button>
   </section>
 

@@ -3,6 +3,7 @@
   import { live } from '../lib/live.svelte';
   import { aller } from '../lib/router.svelte';
   import { toasts } from '../lib/toast.svelte';
+  import { demarrerSeance, seanceEnCours } from '../lib/seance';
   import { formatChrono } from '../lib/dates';
   import type { Exercice, ItemModele, Modele } from '../lib/types';
   import Icone from '../components/Icone.svelte';
@@ -24,6 +25,35 @@
   async function renommer(e: Event) {
     const nom = (e.currentTarget as HTMLInputElement).value.trim();
     if (nom) await db.modeles.update(id, { nom });
+  }
+
+  /** Modèle créé à l'instant (nom encore vide). */
+  const nouveau = $derived(modele.valeur?.nom === '');
+
+  /** Retour : un nouveau modèle sans nom reçoit un nom par défaut ; un modèle vide est jeté. */
+  async function fermer() {
+    const m = modele.valeur;
+    if (m && m.nom === '') {
+      if (m.items.length === 0) await db.modeles.delete(id);
+      else await db.modeles.update(id, { nom: 'Mon modèle' });
+    }
+    aller('/modeles');
+  }
+
+  async function enregistrer() {
+    const m = modele.valeur;
+    if (!m) return;
+    if (m.nom === '') await db.modeles.update(id, { nom: 'Mon modèle' });
+    toasts.afficher('Modèle enregistré', {
+      action: {
+        libelle: 'Lancer',
+        faire: async () => {
+          const enCours = await seanceEnCours();
+          aller(`/seance/${enCours?.id ?? (await demarrerSeance({ modeleId: id }))}`);
+        },
+      },
+    });
+    aller('/');
   }
 
   const changerSeries = (i: number, d: number) => majItems((l) => l.map((x, k) => (k === i ? { ...x, series: Math.max(1, x.series + d) } : x)));
@@ -53,9 +83,9 @@
     toasts.afficher('Exercice retiré du modèle', { annuler: () => db.modeles.update(id, { items: avant }) });
   }
 
-  async function ajouter(exId: number) {
+  async function ajouter(ids: number[]) {
     selecteur = false;
-    await majItems((l) => [...l, { exerciceId: exId, series: 3 }]);
+    await majItems((l) => [...l, ...ids.filter((x) => !l.some((i) => i.exerciceId === x)).map((exerciceId) => ({ exerciceId, series: 3 }))]);
   }
 
   async function supprimer() {
@@ -69,13 +99,13 @@
 
 <div class="page">
   <header class="entete">
-    <button class="btn icone discret" aria-label="Retour" onclick={() => aller('/modeles')}><Icone nom="retour" /></button>
-    <h1>Modifier le modèle</h1>
+    <button class="btn icone discret" aria-label="Retour" onclick={fermer}><Icone nom="retour" /></button>
+    <h1>{nouveau ? 'Nouveau modèle' : 'Modifier le modèle'}</h1>
   </header>
 
   {#if modele.valeur}
     {const m = $derived(modele.valeur)}
-    <label class="champ"><span>Nom</span><input type="text" value={m.nom} onchange={renommer} /></label>
+    <label class="champ"><span>Nom</span><input type="text" value={m.nom} placeholder="ex. Push A, Haut du corps…" onchange={renommer} /></label>
 
     {#each m.items as it, i (it.exerciceId)}
       {const e = $derived(parId.get(it.exerciceId))}
@@ -113,12 +143,22 @@
     {/each}
 
     <div class="pile">
-      <button class="btn bloc grand" onclick={() => (selecteur = true)}><Icone nom="plus" /> Ajouter un exercice</button>
+      <button class={['btn bloc grand', { primaire: m.items.length === 0 }]} onclick={() => (selecteur = true)}><Icone nom="plus" /> Ajouter des exercices</button>
+      {#if nouveau && m.items.length > 0}
+        <button class="btn bloc grand primaire" onclick={enregistrer}>Enregistrer le modèle</button>
+      {/if}
       <button class="btn bloc danger discret" onclick={supprimer}>Supprimer le modèle</button>
     </div>
 
     {#if selecteur}
-      <ChoixExercice exclus={m.items.map((x) => x.exerciceId)} onchoisir={ajouter} onfermer={() => (selecteur = false)} />
+      <ChoixExercice
+        titre="Ajouter des exercices"
+        multiple
+        exclus={m.items.map((x) => x.exerciceId)}
+        onchoisir={(x) => ajouter([x])}
+        onvalider={ajouter}
+        onfermer={() => (selecteur = false)}
+      />
     {/if}
   {:else if modele.pret}
     <p class="vide">Modèle introuvable.</p>

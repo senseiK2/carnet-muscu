@@ -15,6 +15,7 @@ import {
   changerDateSeance,
   remplacerExercice,
   annulerRemplacement,
+  changementsSeance,
   mettreAJourModele,
 } from '../src/lib/seance';
 import { resumeSeance, seriesParMuscleSemaines } from '../src/lib/stats';
@@ -164,17 +165,29 @@ describe('Déroulé d’une séance', () => {
     expect((await lireBrouillon(id, base)).nb[autre]).toBe(3);
   });
 
-  it('mettre à jour le modèle depuis la séance', async () => {
+  it('mettre à jour le modèle depuis la séance : jamais les exercices sautés', async () => {
     const push = (await base.modeles.toArray())[0];
     const id = await demarrerSeance({ modeleId: push.id }, base);
-    const a = push.items[0].exerciceId;
+    const [a, b] = push.items.map((x) => x.exerciceId);
+    const autre = (await base.exercices.toArray()).find((e) => !push.items.some((i) => i.exerciceId === e.id))!.id!;
     await validerSerie(id, a, ech(40, 10), base);
-    for (let k = 0; k < 5; k++) await validerSerie(id, a, tr(80, 8), base);
+    for (let k = 0; k < push.items[0].series + 1; k++) await validerSerie(id, a, tr(80, 8), base);
+    // b remplacé à sa place par « autre », fait avec 2 séries ; le reste est sauté.
+    await remplacerExercice(id, b, autre, base);
+    await validerSerie(id, autre, tr(20, 10), base);
+    await validerSerie(id, autre, tr(20, 10), base);
     await terminerSeance(id, base);
-    const avant = await mettreAJourModele(id, base);
-    expect(avant?.items).toHaveLength(6);
+    const ch = await changementsSeance(id, base);
+    expect(ch).toEqual([
+      { type: 'remplacement', ancien: b, nouveau: autre },
+      { type: 'series', exerciceId: a, avant: push.items[0].series, apres: push.items[0].series + 1 },
+    ]);
+    const avant = await mettreAJourModele(id, ch, base);
+    expect(avant?.items).toHaveLength(push.items.length);
     const m = await base.modeles.get(push.id!);
-    expect(m?.items).toEqual([{ exerciceId: a, series: 5 }]);
-    expect(await mettreAJourModele(id, base)).toBeNull(); // plus rien à changer
+    expect(m?.items).toHaveLength(push.items.length); // rien de retiré
+    expect(m?.items[0]).toMatchObject({ exerciceId: a, series: push.items[0].series + 1 });
+    expect(m?.items[1]).toMatchObject({ exerciceId: autre, series: push.items[1].series });
+    expect(await changementsSeance(id, base)).toEqual([]); // plus rien à changer
   });
 });

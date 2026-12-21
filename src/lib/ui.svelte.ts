@@ -15,6 +15,12 @@ class Ui {
   ensuite = $state<Ensuite | null>(null);
   /** Minuteur de repos affiché en plein écran (après la validation d'une série). */
   reposPlein = $state(false);
+  /** Instant de la dernière fermeture du repos plein écran (pour ignorer un double tap). */
+  reposFermeA = 0;
+  /** Terminer la séance en direct (proposé dans le repos après la dernière série). */
+  terminer = $state<(() => void) | null>(null);
+  /** Séance qui vient d'être terminée (son résumé dit « Séance enregistrée ! »). */
+  termineeId = $state<number | null>(null);
 }
 
 export const ui = new Ui();

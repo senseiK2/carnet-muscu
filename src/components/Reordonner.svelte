@@ -63,13 +63,15 @@
   }
 </script>
 
+<svelte:window onkeydown={(e) => e.key === 'Escape' && onfermer()} />
+
 <div class="fond" role="dialog" aria-modal="true" aria-label={titre}>
   <div class="boite">
     <div class="ligne tete">
+      <button class="btn discret" onclick={onfermer}>Annuler</button>
       <h2 class="flex1">{titre}</h2>
       <button class="btn primaire" onclick={() => onvalider(ordre)}>Terminé</button>
     </div>
-    <p class="petit gris">Faites glisser la poignée ≡, ou utilisez les flèches.</p>
     <ul class="liste" bind:this={liste}>
       {#each ordre as id, i (id)}
         <li class={['item', { glisse: glisse === id }]} style:transform={glisse === id ? `translateY(${decalage}px)` : undefined}>
@@ -89,7 +91,6 @@
         </li>
       {/each}
     </ul>
-    <button class="btn bloc discret" onclick={onfermer}>Annuler</button>
   </div>
 </div>
 

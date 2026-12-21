@@ -1,7 +1,7 @@
 <script lang="ts">
   import { db } from '../lib/db';
   import { live } from '../lib/live.svelte';
-  import { sansMaxEstime, seriesParMuscleSemaines } from '../lib/stats';
+  import { seriesParMuscleSemaines } from '../lib/stats';
   import { CIBLE_MAX, CIBLE_MIN, tendance, type Tendance } from '../lib/calculs';
   import { ajouterJours, formatDateCourte } from '../lib/dates';
   import { nombre } from '../lib/format';
@@ -17,13 +17,22 @@
   let indexChoisi = $state<number | null>(null);
   const indexSemaine = $derived(indexChoisi ?? ((semaines.valeur[0]?.muscles.size ?? 0) > 0 ? 0 : 1));
   const semaine = $derived(semaines.valeur[indexSemaine]);
+  // Vue « Moyenne 4 sem. » : moyenne des 4 semaines qui finissent par la semaine affichée.
+  let moyenne = $state(false);
+  const valeurs = $derived.by(() => {
+    if (!moyenne) return semaine?.muscles ?? new Map<Muscle, number>();
+    const l = semaines.valeur.slice(indexSemaine, indexSemaine + 4);
+    const m = new Map<Muscle, number>();
+    for (const x of l) for (const [k, v] of x.muscles) m.set(k, (m.get(k) ?? 0) + v / l.length);
+    return m;
+  });
   const toutAZero = $derived(semaines.valeur.length > 0 && semaines.valeur.every((x) => x.muscles.size === 0));
   let ouvert = $state(false);
   let aide = $state(false);
 
   // Muscles affichés : les grands groupes, plus tout muscle travaillé cette semaine.
   const PRINCIPAUX: Muscle[] = ['Pectoraux', 'Épaules', 'Triceps', 'Dorsaux', 'Haut du dos', 'Biceps', 'Quadriceps', 'Ischios', 'Fessiers', 'Mollets', 'Abdos'];
-  const muscles = $derived(MUSCLES.filter((m) => PRINCIPAUX.includes(m) || (semaine?.muscles.get(m) ?? 0) > 0));
+  const muscles = $derived(MUSCLES.filter((m) => PRINCIPAUX.includes(m) || (valeurs.get(m) ?? 0) > 0));
   const ECHELLE = 26;
 
   const exercices = live(
@@ -40,7 +49,7 @@
       for (const e of exos) {
         const l = parExo.get(e.id!);
         if (!l) continue;
-        const t = tendance(l, dates, { reps: sansMaxEstime(e) });
+        const t = tendance(l, dates, { materiel: e.materiel });
         if (t) res.push({ exercice: e, tendance: t });
       }
       return res.sort((a, b) => (a.tendance.derniere < b.tendance.derniere ? 1 : a.tendance.derniere > b.tendance.derniere ? -1 : 0));
@@ -59,7 +68,7 @@
   <header class="entete"><h1>Progrès</h1></header>
 
   <h2 class="titre-section">Tendances par exercice</h2>
-  <p class="petit gris intro">Meilleure performance des 4 dernières semaines, comparée aux 4 semaines d’avant.</p>
+  <p class="petit gris intro">4 dernières semaines vs 4 précédentes · max estimé sauf mention</p>
   {#if exercices.valeur.length > 6}
     <input type="search" placeholder="Rechercher un exercice" bind:value={requete} />
   {/if}
@@ -85,8 +94,11 @@
           </div>
           {#if semaine}
             <div class="petit gris">
-              {indexSemaine === 0 ? 'Cette semaine' : indexSemaine === 1 ? 'Semaine dernière' : `Semaine du ${formatDateCourte(semaine.semaine)}`}
-              · {formatDateCourte(semaine.semaine)} → {formatDateCourte(ajouterJours(semaine.semaine, 6))}
+              {#if moyenne}
+                Moyenne du {formatDateCourte(semaines.valeur[Math.min(indexSemaine + 3, semaines.valeur.length - 1)].semaine)} au {formatDateCourte(ajouterJours(semaine.semaine, 6))}
+              {:else}
+                {indexSemaine === 0 ? 'Cette semaine' : indexSemaine === 1 ? 'Semaine dernière' : `Semaine du ${formatDateCourte(semaine.semaine)}`}
+              {/if}
             </div>
           {/if}
         </div>
@@ -100,17 +112,21 @@
         </p>
       {/if}
 
+      <div class="segment vue">
+        <button class={{ actif: !moyenne }} onclick={() => (moyenne = false)}>Semaine</button>
+        <button class={{ actif: moyenne }} onclick={() => (moyenne = true)}>Moyenne 4 sem.</button>
+      </div>
       {#if semaine}
         <div class="barres">
           {#each muscles as m (m)}
-            {const v = $derived(semaine.muscles.get(m) ?? 0)}
+            {const v = $derived(valeurs.get(m) ?? 0)}
             <div class="barre">
               <span class="nom petit">{m}</span>
               <div class="piste">
                 <div class="cible" style:left={`${(CIBLE_MIN / ECHELLE) * 100}%`} style:width={`${((CIBLE_MAX - CIBLE_MIN) / ECHELLE) * 100}%`}></div>
                 <div class="rempli" style:width={`${Math.min(100, (v / ECHELLE) * 100)}%`} style:background={couleur(v)}></div>
               </div>
-              <span class="val chiffres petit">{nombre(v, 1)}</span>
+              <span class="val chiffres petit">{nombre(v, 0)}</span>
             </div>
           {/each}
         </div>
@@ -197,6 +213,9 @@
     font-weight: 700;
   }
   .legende {
+    margin-top: 10px;
+  }
+  .vue {
     margin-top: 10px;
   }
   .titre-section {

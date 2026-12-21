@@ -6,6 +6,10 @@ import {
   pentePoids,
   recordsAffiches,
   tendance,
+  modeTendance,
+  seriesTexte,
+  changementsModele,
+  appliquerChangements,
   libelleRecord,
   preRemplir,
   records,
@@ -274,6 +278,78 @@ describe('Tendance', () => {
   });
   it('renvoie null sans série de travail', () => {
     expect(tendance([serie(80, 5, { echauffement: true, seanceId: seanceLe(40, '2026-03-02') })], dates)).toBeNull();
+  });
+  it('au-delà de 10 reps : meilleure série (charge puis reps)', () => {
+    const l = [
+      serie(12, 12, { seanceId: seanceLe(50, '2026-02-02') }),
+      serie(12, 14, { seanceId: seanceLe(51, '2026-03-02') }),
+      serie(10, 15, { seanceId: seanceLe(51, '2026-03-02') }),
+    ];
+    expect(modeTendance(l, dates, 'Haltères')).toBe('serie');
+    const t = tendance(l, dates, { materiel: 'Haltères' })!;
+    expect(t.mesure).toBe('serie');
+    expect(t.serie).toEqual({ charge: 12, reps: 14 });
+    expect(t.ecart4).toBe(2); // même charge : écart en reps
+    expect(t.sens).toBe('hausse');
+    // Charge plus lourde : écart en kg, même avec moins de reps.
+    const t2 = tendance([...l, serie(14, 11, { seanceId: seanceLe(52, '2026-03-03') })], dates, { materiel: 'Haltères' })!;
+    expect(t2.serie).toEqual({ charge: 14, reps: 11 });
+    expect(t2.ecart4).toBe(2);
+    expect(t2.sens).toBe('hausse');
+  });
+  it('poids du corps lesté : le lest, sans effacer les reps', () => {
+    const l = [serie(0, 8, { seanceId: seanceLe(60, '2025-06-02') }), serie(5, 6, { seanceId: seanceLe(61, '2026-02-02') }), serie(10, 6, { seanceId: seanceLe(62, '2026-03-02') })];
+    expect(modeTendance(l, dates, 'Poids du corps')).toBe('lest');
+    const t = tendance(l, dates, { materiel: 'Poids du corps' })!;
+    expect(t.actuel).toBe(10);
+    expect(t.ecart4).toBe(5);
+    // Des séries sans lest récentes : on suit les reps.
+    const l2 = [...l, serie(0, 12, { seanceId: seanceLe(63, '2026-03-03') })];
+    expect(modeTendance(l2, dates, 'Poids du corps')).toBe('reps');
+    expect(tendance(l2, dates, { materiel: 'Poids du corps' })!.actuel).toBe(12);
+    expect(modeTendance(l, dates, 'Élastique')).toBe('reps');
+  });
+});
+
+describe('Texte compact des séries', () => {
+  it('regroupe par charge', () => {
+    expect(seriesTexte([{ charge: 80, reps: 8 }, { charge: 80, reps: 8 }, { charge: 80, reps: 7 }, { charge: 82.5, reps: 6 }])).toBe('80 kg × 8, 8, 7 · 82.5 kg × 6');
+  });
+  it('compacte les séries identiques', () => {
+    const l = Array.from({ length: 4 }, () => ({ charge: 78.75, reps: 8 }));
+    expect(seriesTexte(l, (n) => n.toLocaleString('fr-FR'))).toBe('4 × 8 à 78,75 kg');
+    expect(seriesTexte([{ charge: 0, reps: 10 }, { charge: 0, reps: 10 }])).toBe('2 × 10 reps');
+    expect(seriesTexte([{ charge: 0, reps: 10 }, { charge: 0, reps: 9 }])).toBe('10, 9 reps');
+    expect(seriesTexte([{ charge: 0, reps: 1 }])).toBe('1 rep');
+  });
+});
+
+describe('Mise à jour du modèle', () => {
+  const items = [
+    { exerciceId: 1, series: 4 },
+    { exerciceId: 2, series: 3 },
+    { exerciceId: 3, series: 3 },
+  ];
+  it('ignore les exercices sautés et les séries en moins', () => {
+    expect(changementsModele(items, [1, 2, 3], new Map([[1, 2]]))).toEqual([]);
+    expect(changementsModele(items, [1, 2, 3], new Map())).toEqual([]);
+  });
+  it('propose remplacement, ajout, séries en plus et ordre', () => {
+    const ch = changementsModele(items, [3, 9, 1, 7], new Map([[1, 5], [3, 3], [9, 3], [7, 2]]), { 2: 9 });
+    expect(ch).toContainEqual({ type: 'remplacement', ancien: 2, nouveau: 9 });
+    expect(ch).toContainEqual({ type: 'series', exerciceId: 1, avant: 4, apres: 5 });
+    expect(ch).toContainEqual({ type: 'ajout', exerciceId: 7, series: 2, apres: 1 });
+    expect(ch.find((c) => c.type === 'ordre')).toBeTruthy();
+    const res = appliquerChangements(items, ch);
+    expect(res.map((i) => i.exerciceId)).toEqual([3, 9, 1, 7]);
+    expect(res.find((i) => i.exerciceId === 1)?.series).toBe(5);
+    expect(res.find((i) => i.exerciceId === 9)?.series).toBe(3);
+  });
+  it('un exercice sauté garde sa place', () => {
+    // 2 sauté ; 3 fait avant 1 : l'ordre échange 1 et 3, 2 reste au milieu.
+    const ch = changementsModele(items, [3, 1, 2], new Map([[1, 4], [3, 3]]));
+    expect(ch).toEqual([{ type: 'ordre', ordre: [3, 2, 1] }]);
+    expect(appliquerChangements(items, ch).map((i) => i.exerciceId)).toEqual([3, 2, 1]);
   });
 });
 

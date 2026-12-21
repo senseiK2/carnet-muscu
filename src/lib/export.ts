@@ -352,6 +352,13 @@ export async function importerFusionner(f: FichierExport, base: BaseMuscu = db):
         statut: s.statut === 'en_cours' && enCoursLocale > 0 ? 'terminee' : s.statut,
         modeleId: s.modeleId !== undefined ? mapModele.get(s.modeleId) : undefined,
         exercices: s.exercices.filter((e) => mapExo.has(e)).map((e) => mapExo.get(e)!),
+        remplacements: s.remplacements
+          ? Object.fromEntries(
+              Object.entries(s.remplacements)
+                .filter(([a, n]) => mapExo.has(Number(a)) && mapExo.has(n))
+                .map(([a, n]) => [mapExo.get(Number(a))!, mapExo.get(n)!]),
+            )
+          : undefined,
       })) as number;
       mapSeance.set(s.id!, nouvel);
       debutsLocaux.add(s.debut);

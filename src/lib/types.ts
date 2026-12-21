@@ -75,6 +75,8 @@ export interface Seance {
   fin?: number;
   statut: StatutSeance;
   exercices: number[];
+  /** Remplacements faits pendant la séance : exercice du modèle → remplaçant (champ non indexé). */
+  remplacements?: { [ancien: number]: number };
 }
 
 export interface Serie {

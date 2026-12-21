@@ -126,15 +126,12 @@
 <div class="page">
   <header class="entete">
     <button class="btn icone discret" aria-label="Retour" onclick={() => aller('/plus')}><Icone nom="retour" /></button>
-    <h1>Export / import</h1>
+    <h1>Sauvegarde</h1>
   </header>
 
   <div class="bandeau">
-    <strong>L’export est votre seule sauvegarde.</strong>
-    <p class="petit gris">
-      Vos données ne quittent jamais ce téléphone. Exportez chaque semaine et rangez le fichier dans Fichiers, iCloud Drive, Google
-      Drive ou envoyez-le par mail.
-    </p>
+    <strong>Tes séances sont seulement sur ce téléphone.</strong>
+    <p class="petit gris">Fais une copie de temps en temps et range-la dans Fichiers, iCloud Drive ou tes mails.</p>
     <p class="petit">
       Dernière sauvegarde : <strong>{sauvegarde.valeur ? formatDateLongue(dateLocale(sauvegarde.valeur)) : 'jamais'}</strong> ·
       {fmt(compte.valeur.seances)} séances, {fmt(compte.valeur.series)} séries
@@ -142,16 +139,15 @@
   </div>
 
   <section class="carte pile">
-    <h2>Exporter</h2>
-    <button class="btn bloc grand primaire" disabled={occupe} onclick={exporterJson}><Icone nom="partager" /> Sauvegarde complète (JSON)</button>
-    <button class="btn bloc" disabled={occupe} onclick={exporterEnCsv}><Icone nom="telecharger" taille={20} /> Tableur (CSV, une ligne par série)</button>
-    <p class="petit gris">Le JSON contient tout (photos comprises) et peut être réimporté. Le CSV s’ouvre dans Excel, Numbers ou Google Sheets.</p>
+    <button class="btn bloc grand primaire" disabled={occupe} onclick={exporterJson}><Icone nom="partager" /> Faire une copie de mes données</button>
+    <button class="btn bloc" disabled={occupe} onclick={exporterEnCsv}><Icone nom="telecharger" taille={20} /> Tableur (Excel, Numbers…)</button>
   </section>
 
   <section class="carte pile">
-    <h2>Importer une sauvegarde</h2>
+    <h2>Récupérer une copie</h2>
+    <p class="petit gris">Nouveau téléphone, ou après une réinstallation. Inutile au quotidien.</p>
     <label class="btn bloc">
-      <Icone nom="telecharger" taille={20} /> Choisir un fichier .json
+      <Icone nom="telecharger" taille={20} /> Choisir le fichier de copie
       <input class="cache" type="file" accept="application/json,.json" onchange={lireFichier} />
     </label>
 
