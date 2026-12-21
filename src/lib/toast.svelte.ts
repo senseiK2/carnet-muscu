@@ -5,7 +5,7 @@ export interface Toast {
   id: number;
   texte: string;
   type: 'info' | 'record' | 'erreur';
-  annuler?: () => void | Promise<void>;
+  annuler?: () => unknown;
 }
 
 let suivant = 1;

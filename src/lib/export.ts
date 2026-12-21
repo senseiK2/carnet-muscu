@@ -216,7 +216,10 @@ export function validerImport(texte: string): ResultatValidation {
     d[t] = l;
     const ids = new Set<unknown>();
     l.forEach((x, i) => {
-      if (!x || typeof x !== 'object') return erreurs.push(`${t}[${i}] : enregistrement invalide.`);
+      if (!x || typeof x !== 'object') {
+        erreurs.push(`${t}[${i}] : enregistrement invalide.`);
+        return;
+      }
       const champ = VERIFS[t](x as Record<string, unknown>);
       if (champ) erreurs.push(`${t}[${i}] : champ « ${champ} » invalide.`);
       const cle = t === 'reglages' ? (x as Reglage).cle : (x as { id?: number }).id;
