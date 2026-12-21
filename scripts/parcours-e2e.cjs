@@ -1,0 +1,164 @@
+const { chromium } = require('playwright');
+const fs = require('fs');
+// Parcours complet dans Chromium (390×844). Prérequis : npm run build && npx vite preview --port 4173
+const D = require('os').tmpdir() + '/';
+const URL = 'http://localhost:4173/carnet-muscu/';
+const ok = (c, m) => { if (!c) throw new Error('ÉCHEC : ' + m); console.log('✓ ' + m); };
+
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, acceptDownloads: true });
+  const p = await ctx.newPage();
+  const erreurs = [];
+  p.on('pageerror', (e) => erreurs.push('pageerror: ' + e.message));
+  p.on('console', (m) => { if (m.type() === 'error') erreurs.push('console: ' + m.text()); });
+  const nb = (t) => p.evaluate((t) => window.db[t].count(), t);
+  const shot = (n) => p.screenshot({ path: D + n + '.png' });
+
+  await p.goto(URL);
+  await p.waitForSelector('button.modele');
+
+  // 1) Séance passée (hier) Push A : 2 séries au développé couché à 80 kg
+  await p.click('text=Séance passée');
+  await p.selectOption('.passee select', { label: 'Push A' });
+  await p.click('text=Saisir cette séance');
+  await p.waitForSelector('.panneau');
+  const charge = p.locator('.panneau input[aria-label="Charge en kg"]');
+  await charge.fill('80'); await charge.press('Enter'); await p.waitForTimeout(150);
+  const reps = p.locator('.panneau input[aria-label="Répétitions"]');
+  await reps.fill('8'); await reps.press('Enter'); await p.waitForTimeout(150);
+  await p.click('.panneau .btn.primaire'); await p.waitForTimeout(250);
+  await p.click('.panneau .btn.primaire'); await p.waitForTimeout(250);
+  ok((await nb('series')) === 2, 'séance passée : 2 séries enregistrées');
+  ok(await p.locator('.barre').count() === 0, 'pas de minuteur pour une séance passée');
+  await p.click('text=Fermer');
+  await p.waitForSelector('h1:has-text("Historique")');
+  ok(await p.locator('text=Push A').count() >= 1, 'historique liste la séance passée');
+
+  // 2) Séance du jour Push A
+  await p.click('a[href="#/"]');
+  await p.click('button.modele:has-text("Push A")');
+  await p.waitForSelector('.panneau');
+  const derniere = await p.locator('.derniere').first().textContent();
+  ok(/Dernière fois .*80×8 · 80×8/.test(derniere), 'affiche « Dernière fois » : ' + derniere.trim());
+  ok((await charge.inputValue()) === '80', 'charge pré-remplie à 80');
+  // Échauffement : badge É sur la 1re série puis 1 tap pour valider à 40 kg
+  await p.locator('.rangee .num').first().click(); await p.waitForTimeout(100);
+  await charge.fill('40'); await charge.press('Enter'); await p.waitForTimeout(100);
+  await p.locator('.rangee .valider').first().click(); await p.waitForTimeout(300);
+  ok(await p.locator('.barre').count() === 1, 'minuteur de repos lancé après ✓');
+  // Série de travail : +2,5 → 82,5 → record
+  await p.click('.panneau .btn.pas >> nth=1'); await p.waitForTimeout(100);
+  ok((await charge.inputValue()) === '82,5', 'bouton +2,5 kg');
+  await p.click('.panneau .btn.primaire');
+  await p.waitForSelector('.toast.record', { timeout: 3000 });
+  ok(true, 'alerte record : ' + (await p.locator('.toast.record').first().textContent()).trim());
+  await shot('e2e-record');
+  await p.click('text=+15 s');
+  await p.click('.panneau .btn.primaire'); await p.waitForTimeout(300);
+  const s = await p.evaluate(() => window.db.series.toArray());
+  const today = s.filter((x) => x.seanceId !== s[0].seanceId);
+  ok(today.length === 3 && today[0].echauffement && !today[1].echauffement, 'échauffement marqué en base');
+  // Ajuste la série suivante (brouillon) sans valider : doit survivre au rechargement
+  await p.click('.panneau .btn.pas >> nth=3'); await p.waitForTimeout(300); // +1 rep
+
+  // 3) Fermer et rouvrir
+  await p.reload();
+  await p.waitForSelector('.panneau');
+  ok(true, 'rechargement : la séance se rouvre directement');
+  await p.goto(URL); // relance de l'appli installée (start_url = accueil)
+  await p.waitForSelector('text=Reprendre');
+  ok(true, 'accueil propose « Reprendre » après rechargement');
+  ok(await p.locator('.barre').count() === 1, 'minuteur restauré après rechargement');
+  await p.click('text=Reprendre');
+  await p.waitForSelector('.panneau');
+  ok((await p.locator('.rangee.validee').count()) === 3, '3 séries validées retrouvées');
+  ok((await reps.inputValue()) === '9', 'valeur modifiée non validée retrouvée (9 reps)');
+  // Réordonner : descend le 1er exercice
+  await p.locator('[aria-label="Options de l’exercice"]').first().click();
+  await p.click('[aria-label="Descendre"]');
+  await p.waitForTimeout(200);
+  ok((await p.locator('h2.nom').first().textContent()).includes('incliné'), 'exercice déplacé vers le bas');
+  // Ajout d'un exercice via la recherche tolérante
+  await p.click('text=Ajouter un exercice');
+  await p.fill('input[type=search]', 'curl marto');
+  await p.waitForTimeout(150);
+  ok((await p.locator('.resultats .element').first().textContent()).includes('Curl marteau'), 'recherche « curl marto » → Curl marteau');
+  await p.locator('.resultats .element').first().click();
+  await p.waitForTimeout(200);
+  ok((await p.locator('h2.nom').last().textContent()).includes('Curl marteau'), 'exercice ajouté en cours de séance');
+  await shot('e2e-seance');
+
+  // 4) Terminer
+  await p.click('header >> text=Terminer');
+  await p.waitForSelector('h1:has-text("Résumé")');
+  const resume = await p.locator('.page').textContent();
+  ok(/Record/.test(resume) && /82,5/.test(resume), 'résumé : records battus');
+  ok(/Par rapport au/.test(resume), 'résumé : écart avec la dernière séance du même modèle');
+  await shot('e2e-resume');
+
+  // 5) Progression
+  await p.click('a[href="#/progression"]');
+  await p.waitForSelector('text=Séries effectives par muscle');
+  await shot('e2e-progression');
+  await p.click('.exos .element >> text=Développé couché barre');
+  await p.waitForSelector('canvas');
+  ok(true, 'courbe uPlot affichée');
+  await p.click('text=Mois'); await p.waitForTimeout(200);
+  await shot('e2e-courbe');
+
+  // 6) Corps
+  await p.click('a[href="#/corps"]');
+  await p.click('text=+0,1');
+  await p.click('.saisie .btn.primaire');
+  await p.waitForTimeout(200);
+  ok((await nb('poids')) === 1, 'poids enregistré');
+
+  // 7) Export puis réimport
+  const avant = { seances: await nb('seances'), series: await nb('series'), poids: await nb('poids') };
+  await p.goto(URL + '#/donnees');
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('text=Sauvegarde complète')]);
+  const chemin = D + 'export.json';
+  await dl.saveAs(chemin);
+  const json = JSON.parse(fs.readFileSync(chemin, 'utf8'));
+  ok(json.application === 'carnet-muscu' && json.version === 1, 'export JSON versionné téléchargé');
+  const [dlcsv] = await Promise.all([p.waitForEvent('download'), p.click('text=Tableur (CSV')]);
+  await dlcsv.saveAs(D + 'export.csv');
+  ok(fs.readFileSync(D + 'export.csv', 'utf8').split('\r\n').length >= 7, 'export CSV');
+  // Efface tout, puis réimporte
+  await p.evaluate(async () => { await window.db.series.clear(); await window.db.seances.clear(); await window.db.poids.clear(); });
+  await p.setInputFiles('input[type=file]', chemin);
+  await p.waitForSelector('text=Remplacer toutes mes données');
+  ok(true, 'aperçu : ' + (await p.locator('.gros').textContent()).trim());
+  await p.click('text=Remplacer toutes mes données');
+  await p.waitForTimeout(500);
+  const apres = { seances: await nb('seances'), series: await nb('series'), poids: await nb('poids') };
+  ok(JSON.stringify(avant) === JSON.stringify(apres), 'réimport identique : ' + JSON.stringify(apres));
+  // Fusion du même fichier : aucun doublon
+  await p.setInputFiles('input[type=file]', chemin);
+  await p.click('text=Fusionner avec mes données');
+  await p.waitForTimeout(500);
+  ok((await nb('series')) === avant.series, 'fusion sans doublon');
+
+  // Visite de tous les écrans
+  for (const r of ['corps', 'plus', 'modeles', 'modele/1', 'exercices', 'exercice/1', 'exercice/nouveau', 'reglages', 'aide', 'historique', 'progression', 'resume/2']) {
+    await p.goto(URL + '#/' + r); await p.waitForTimeout(350);
+    await shot('ecran-' + r.replace('/', '-'));
+  }
+  ok(true, 'tous les écrans visités');
+
+  // 8) Hors-ligne
+  await p.evaluate(() => navigator.serviceWorker.ready);
+  await p.waitForTimeout(1500);
+  await ctx.setOffline(true);
+  await p.goto(URL);
+  await p.waitForSelector('button.modele', { timeout: 5000 });
+  const img = await p.evaluate(async () => (await fetch('exercices/barbell-bench-press-medium-grip.webp')).ok);
+  ok(img, 'hors-ligne : appli et images servies par le service worker');
+  await p.goto(URL + '#/historique'); await p.waitForTimeout(300);
+  await shot('e2e-historique');
+  await ctx.setOffline(false);
+
+  console.log(erreurs.length ? 'ERREURS NAVIGATEUR :\n' + erreurs.join('\n') : '✓ aucune erreur dans la console');
+  await b.close();
+})().catch(async (e) => { console.error(e.message); process.exit(1); });
