@@ -1,2 +1,102 @@
-<script lang="ts"></script>
-<div class="page"><h1>Reglages</h1></div>
+<script lang="ts">
+  import { ecrireReglage, ecrireReglages, lireReglage, lireReglages, REGLAGES_DEFAUT, type Reglages } from '../lib/reglages';
+  import { bip, deverrouillerAudio, vibrer } from '../lib/son';
+  import { nombre } from '../lib/format';
+  import { aller } from '../lib/router.svelte';
+  import Icone from '../components/Icone.svelte';
+
+  let r = $state<Reglages>({ ...REGLAGES_DEFAUT });
+  let theme = $state('sombre');
+
+  $effect(() => {
+    void lireReglages().then((x) => (r = x));
+    void lireReglage('theme', 'sombre').then((t) => (theme = t));
+  });
+
+  async function maj(m: Partial<Reglages>) {
+    r = { ...r, ...m };
+    await ecrireReglages(m);
+  }
+
+  async function changerTheme(t: string) {
+    theme = t;
+    document.documentElement.classList.toggle('clair', t === 'clair');
+    await ecrireReglage('theme', t);
+  }
+
+  function tester() {
+    deverrouillerAudio();
+    setTimeout(() => {
+      if (r.son) bip();
+      if (r.vibration) vibrer();
+    }, 50);
+  }
+
+  const peutVibrer = typeof navigator.vibrate === 'function';
+</script>
+
+<div class="page">
+  <header class="entete">
+    <button class="btn icone discret" aria-label="Retour" onclick={() => aller('/plus')}><Icone nom="retour" /></button>
+    <h1>Réglages</h1>
+  </header>
+
+  <section class="carte">
+    <h2>Boutons ± de la séance</h2>
+    <div class="champ">
+      <span>Pas de charge</span>
+      <div class="puces">
+        {#each [0.5, 1, 1.25, 2, 2.5, 5] as p (p)}
+          <button class={['puce', { actif: r.pasCharge === p }]} onclick={() => maj({ pasCharge: p })}>{nombre(p, 2)} kg</button>
+        {/each}
+      </div>
+    </div>
+    <div class="champ">
+      <span>Pas de répétitions</span>
+      <div class="puces">
+        {#each [1, 2, 5] as p (p)}
+          <button class={['puce', { actif: r.pasReps === p }]} onclick={() => maj({ pasReps: p })}>{p} rep{p > 1 ? 's' : ''}</button>
+        {/each}
+      </div>
+    </div>
+  </section>
+
+  <section class="carte">
+    <h2>Fin du repos</h2>
+    <label class="interrupteur">
+      <span class="flex1">Son</span>
+      <input type="checkbox" checked={r.son} onchange={(e) => maj({ son: e.currentTarget.checked })} />
+    </label>
+    <label class="interrupteur">
+      <span class="flex1">Vibration{peutVibrer ? '' : ' (non disponible ici : l’iPhone ne vibre pas)'}</span>
+      <input type="checkbox" checked={r.vibration} disabled={!peutVibrer} onchange={(e) => maj({ vibration: e.currentTarget.checked })} />
+    </label>
+    <p class="petit gris">L’écran clignote toujours. La durée de repos se règle par exercice (menu ⋯ en séance, ou fiche de l’exercice).</p>
+    <button class="btn bloc" onclick={tester}>Tester l’alerte</button>
+  </section>
+
+  <section class="carte">
+    <h2>Affichage</h2>
+    <div class="segment">
+      <button class={{ actif: theme === 'sombre' }} onclick={() => changerTheme('sombre')}>Sombre</button>
+      <button class={{ actif: theme === 'clair' }} onclick={() => changerTheme('clair')}>Clair</button>
+    </div>
+  </section>
+</div>
+
+<style>
+  h2 {
+    margin-bottom: 10px;
+  }
+  .interrupteur {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 52px;
+  }
+  .interrupteur input {
+    width: 28px;
+    height: 28px;
+    accent-color: var(--accent);
+  }
+</style>
