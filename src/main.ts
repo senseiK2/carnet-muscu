@@ -5,6 +5,8 @@ import { db, initialiserBase } from './lib/db';
 import { minuteur } from './lib/minuteur.svelte';
 import { lireReglage, ecrireReglage } from './lib/reglages';
 import { initialiserPwa } from './lib/pwa.svelte';
+import { seanceEnCours } from './lib/seance';
+import { aller } from './lib/router.svelte';
 
 async function demarrer() {
   try {
@@ -27,6 +29,11 @@ async function demarrer() {
     await ecrireReglage('persistDemande', true);
   }
   await minuteur.restaurer();
+  // Lancement de l'appli avec une séance en cours : on la rouvre directement.
+  if (location.hash === '' || location.hash === '#' || location.hash === '#/') {
+    const enCours = await seanceEnCours();
+    if (enCours) aller(`/seance/${enCours.id}`, true);
+  }
   mount(App, { target: document.getElementById('app')! });
   initialiserPwa();
 }

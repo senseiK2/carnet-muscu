@@ -13,6 +13,9 @@ import {
   terminerSeance,
   validerSerie,
   changerDateSeance,
+  remplacerExercice,
+  annulerRemplacement,
+  mettreAJourModele,
 } from '../src/lib/seance';
 import { resumeSeance, seriesParMuscleSemaines } from '../src/lib/stats';
 
@@ -59,6 +62,8 @@ describe('Déroulé d’une séance', () => {
 
     // Séance 2 (aujourd'hui)
     const s2 = await demarrerSeance({ modeleId: push.id }, base);
+    // L'échauffement de la dernière fois s'ajoute aux séries du modèle.
+    expect((await lireBrouillon(s2, base)).nb[bench]).toBe(push.items[0].series + 1);
     const df = await derniereFois(bench, Date.now() + 1, s2, base);
     expect(df.date).toBe('2025-01-06');
     expect(df.series.map((s) => `${s.charge}x${s.reps}`)).toEqual(['40x10', '80x8', '80x8', '80x7']);
@@ -137,5 +142,39 @@ describe('Déroulé d’une séance', () => {
     const semaines = await seriesParMuscleSemaines(2, base);
     expect(semaines[0].muscles.get('Pectoraux')).toBe(2);
     expect(semaines[0].muscles.get('Triceps')).toBe(1);
+  });
+
+  it('remplacer un exercice (machine prise) puis annuler', async () => {
+    const push = (await base.modeles.toArray())[0];
+    const id = await demarrerSeance({ modeleId: push.id }, base);
+    const [a, b] = push.items.map((x) => x.exerciceId);
+    const autre = (await base.exercices.toArray()).find((e) => !push.items.some((i) => i.exerciceId === e.id))!.id!;
+    const annul = await remplacerExercice(id, a, autre, base);
+    let s = await base.seances.get(id);
+    expect(s?.exercices.slice(0, 2)).toEqual([autre, b]);
+    expect((await lireBrouillon(id, base)).nb[autre]).toBe(4);
+    await annulerRemplacement(annul, base);
+    s = await base.seances.get(id);
+    expect(s?.exercices.slice(0, 2)).toEqual([a, b]);
+    // Avec des séries déjà faites : l'ancien reste, le nouveau vient juste après.
+    await validerSerie(id, a, tr(80, 8), base);
+    await remplacerExercice(id, a, autre, base);
+    s = await base.seances.get(id);
+    expect(s?.exercices.slice(0, 3)).toEqual([a, autre, b]);
+    expect((await lireBrouillon(id, base)).nb[autre]).toBe(3);
+  });
+
+  it('mettre à jour le modèle depuis la séance', async () => {
+    const push = (await base.modeles.toArray())[0];
+    const id = await demarrerSeance({ modeleId: push.id }, base);
+    const a = push.items[0].exerciceId;
+    await validerSerie(id, a, ech(40, 10), base);
+    for (let k = 0; k < 5; k++) await validerSerie(id, a, tr(80, 8), base);
+    await terminerSeance(id, base);
+    const avant = await mettreAJourModele(id, base);
+    expect(avant?.items).toHaveLength(6);
+    const m = await base.modeles.get(push.id!);
+    expect(m?.items).toEqual([{ exerciceId: a, series: 5 }]);
+    expect(await mettreAJourModele(id, base)).toBeNull(); // plus rien à changer
   });
 });

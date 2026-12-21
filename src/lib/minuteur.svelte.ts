@@ -52,9 +52,12 @@ class Minuteur {
     this.demarrerTic();
   }
 
+  /** Ajoute (ou retire, si négatif) du temps au repos en cours. */
   async ajouter(sec: number) {
     if (!this.etat) return;
-    this.etat = { ...this.etat, fin: this.etat.fin + sec * 1000, duree: this.etat.duree + sec * 1000 };
+    const fin = this.etat.fin + sec * 1000;
+    if (fin <= Date.now() + 1000) return this.passer();
+    this.etat = { ...this.etat, fin, duree: Math.max(1000, this.etat.duree + sec * 1000) };
     await db.reglages.put({ cle: CLE, valeur: { ...this.etat } });
   }
 

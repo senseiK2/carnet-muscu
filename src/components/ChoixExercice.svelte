@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { db } from '../lib/db';
   import { live } from '../lib/live.svelte';
   import { rechercher } from '../lib/recherche';
@@ -9,20 +10,44 @@
   let {
     titre = 'Choisir un exercice',
     exclus = [],
+    muscleInitial = '',
+    sousTitre = '',
     onchoisir,
     onfermer,
-  }: { titre?: string; exclus?: number[]; onchoisir: (id: number) => void; onfermer: () => void } = $props();
+  }: {
+    titre?: string;
+    exclus?: number[];
+    /** Filtre muscle pré-sélectionné (ex. remplacer un exercice par un autre du même muscle). */
+    muscleInitial?: Muscle | '';
+    sousTitre?: string;
+    onchoisir: (id: number) => void;
+    onfermer: () => void;
+  } = $props();
 
   const tous = live(() => () => db.exercices.toArray(), [] as Exercice[]);
+  // Exercices faits récemment (les 10 derniers distincts) : proposés en premier.
+  const recents = live(
+    () => async () => {
+      const ids: number[] = [];
+      const l = await db.series.toArray();
+      for (const s of l.sort((a, b) => b.faiteA - a.faiteA)) {
+        if (!ids.includes(s.exerciceId)) ids.push(s.exerciceId);
+        if (ids.length >= 10) break;
+      }
+      return ids;
+    },
+    [] as number[],
+  );
   let requete = $state('');
-  let muscle = $state<Muscle | ''>('');
+  let muscle = $state<Muscle | ''>(untrack(() => muscleInitial));
   let materiel = $state<Materiel | ''>('');
 
   const resultats = $derived.by(() => {
     let l = tous.valeur.filter((e) => !e.masque);
     if (muscle) l = l.filter((e) => e.musclesPrincipaux.includes(muscle as Muscle) || e.musclesSecondaires.includes(muscle as Muscle));
     if (materiel) l = l.filter((e) => e.materiel === materiel);
-    l = [...l].sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+    const rang = new Map(recents.valeur.map((id, i) => [id, i]));
+    l = [...l].sort((a, b) => (rang.get(a.id!) ?? 99) - (rang.get(b.id!) ?? 99) || a.nom.localeCompare(b.nom, 'fr'));
     // Les muscles principaux comptent aussi dans la recherche (« pec » trouve les pectoraux).
     return rechercher(l, requete, (e) => `${e.nom} ${e.musclesPrincipaux.join(' ')}`);
   });
@@ -52,7 +77,10 @@
 <div class="fond" role="dialog" aria-modal="true" aria-label={titre}>
   <div class="tete">
     <div class="ligne">
-      <h2 class="flex1">{titre}</h2>
+      <div class="flex1">
+        <h2>{titre}</h2>
+        {#if sousTitre}<div class="petit gris">{sousTitre}</div>{/if}
+      </div>
       <button class="btn icone" aria-label="Fermer" onclick={onfermer}><Icone nom="fermer" /></button>
     </div>
     <div class="recherche">
@@ -79,11 +107,16 @@
           <Vignette exercice={e} />
           <span class="flex1">
             <span class="gras">{e.nom}</span>
-            <span class="petit gris" style="display:block">{e.musclesPrincipaux.join(', ') || '—'} · {e.materiel}{deja ? ' · déjà dans la liste' : ''}</span>
+            <span class="petit gris" style="display:block">
+              {#if !requete && recents.valeur.includes(e.id!)}<span class="recent">Récent</span> · {/if}{e.musclesPrincipaux.join(', ') || '—'} · {e.materiel}{deja ? ' · déjà dans la liste' : ''}
+            </span>
           </span>
         </button>
       </li>
     {/each}
+    {#if requete.trim() && resultats.length === 0}
+      <li class="vide">Aucun exercice trouvé pour « {requete.trim()} ».</li>
+    {/if}
     {#if requete.trim()}
       <li>
         <button class="element" onclick={creer}>
@@ -151,6 +184,10 @@
   }
   .element:disabled {
     opacity: 0.45;
+  }
+  .recent {
+    color: var(--bleu);
+    font-weight: 700;
   }
   .plus {
     display: flex;

@@ -7,9 +7,11 @@ import {
   recordsDeSeance,
   seriesParMuscleParSemaine,
   seriesTravail,
+  tendance,
   unRM,
   volume,
   type Granularite,
+  type Tendance,
 } from './calculs';
 import { ajouterJours, dateLocale, debutSemaine } from './dates';
 import type { Exercice, Muscle, Serie } from './types';
@@ -40,7 +42,7 @@ export interface ResumeSeance {
   ecarts: EcartExercice[];
 }
 
-/** Meilleure série (1RM estimé, puis charge) d'une liste. */
+/** Meilleure série (max estimé, puis charge) d'une liste. */
 function meilleureSerie(series: Serie[]) {
   let best: Serie | undefined;
   let score = -1;
@@ -120,7 +122,13 @@ export async function seriesParMuscleSemaines(n = 8, base: BaseMuscu = db) {
   return semaines.map((s) => ({ semaine: s, muscles: parSemaine.get(s) ?? new Map<Muscle, number>() }));
 }
 
-/** Exercices clés : les plus pratiqués sur 90 jours, avec leur meilleur 1RM estimé récent. */
+/** Pas de max estimé pour les élastiques (la « charge » n'y a pas de sens) : on suit les reps. */
+export const sansMaxEstime = (e?: Pick<Exercice, 'materiel'>) => e?.materiel === 'Élastique';
+
+/**
+ * Exercices clés : les plus pratiqués sur 90 jours, avec leur tendance
+ * (max estimé actuel, écart sur 4 et 12 semaines, mini-courbe).
+ */
 export async function exercicesCles(n = 4, base: BaseMuscu = db) {
   const depuis = Date.now() - 90 * 86_400_000;
   const series = seriesTravail(await base.series.filter((s) => s.faiteA >= depuis).toArray());
@@ -128,13 +136,13 @@ export async function exercicesCles(n = 4, base: BaseMuscu = db) {
   for (const s of series) compte.set(s.exerciceId, (compte.get(s.exerciceId) ?? 0) + 1);
   const top = [...compte.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(([id]) => id);
   const exos = await carteExercices(base);
-  const res = [];
+  const dates = await datesDesSeances(base);
+  const res: { exercice: Exercice; tendance: Tendance }[] = [];
   for (const id of top) {
-    const toutes = await base.series.where('exerciceId').equals(id).toArray();
-    const r = records(toutes);
-    const derniere = seriesTravail(toutes).sort((a, b) => b.faiteA - a.faiteA)[0];
     const e = exos.get(id);
-    if (e) res.push({ exercice: e, unRM: r.get('unrm')?.valeur, derniere });
+    if (!e) continue;
+    const t = tendance(await base.series.where('exerciceId').equals(id).toArray(), dates, { reps: sansMaxEstime(e) });
+    if (t) res.push({ exercice: e, tendance: t });
   }
   return res;
 }

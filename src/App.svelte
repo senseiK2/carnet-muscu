@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { routeur } from './lib/router.svelte';
+  import { toasts } from './lib/toast.svelte';
   import Nav from './components/Nav.svelte';
   import Toasts from './components/Toasts.svelte';
   import BarreRepos from './components/BarreRepos.svelte';
@@ -19,6 +21,12 @@
   import Reglages from './routes/Reglages.svelte';
   import Aide from './routes/Aide.svelte';
   import Plus from './routes/Plus.svelte';
+
+  // Changement d'écran : les vieux messages disparaissent (sauf « Annuler »).
+  $effect(() => {
+    void routeur.segments.join('/');
+    untrack(() => toasts.nettoyer());
+  });
 
   const id = $derived(routeur.param !== undefined && /^\d+$/.test(routeur.param) ? Number(routeur.param) : undefined);
 </script>

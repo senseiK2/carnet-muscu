@@ -1,19 +1,25 @@
 <script lang="ts">
   import { db } from '../lib/db';
   import { live } from '../lib/live.svelte';
-  import { seriesParMuscleSemaines } from '../lib/stats';
-  import { CIBLE_MAX, CIBLE_MIN, records, seriesTravail } from '../lib/calculs';
+  import { sansMaxEstime, seriesParMuscleSemaines } from '../lib/stats';
+  import { CIBLE_MAX, CIBLE_MIN, tendance, type Tendance } from '../lib/calculs';
   import { ajouterJours, formatDateCourte } from '../lib/dates';
-  import { kg, nombre } from '../lib/format';
+  import { nombre } from '../lib/format';
   import { rechercher } from '../lib/recherche';
   import { MUSCLES, type Exercice, type Muscle } from '../lib/types';
-  import Vignette from '../components/Vignette.svelte';
   import Icone from '../components/Icone.svelte';
+  import LigneTendance from '../components/LigneTendance.svelte';
 
-  const NB_SEMAINES = 12;
+  // Un an d'historique de séries par muscle.
+  const NB_SEMAINES = 52;
   const semaines = live(() => () => seriesParMuscleSemaines(NB_SEMAINES), [] as Awaited<ReturnType<typeof seriesParMuscleSemaines>>);
-  let indexSemaine = $state(0);
+  // Semaine affichée : la courante si elle a déjà des séries, sinon la précédente (complète).
+  let indexChoisi = $state<number | null>(null);
+  const indexSemaine = $derived(indexChoisi ?? ((semaines.valeur[0]?.muscles.size ?? 0) > 0 ? 0 : 1));
   const semaine = $derived(semaines.valeur[indexSemaine]);
+  const toutAZero = $derived(semaines.valeur.length > 0 && semaines.valeur.every((x) => x.muscles.size === 0));
+  let ouvert = $state(false);
+  let aide = $state(false);
 
   // Muscles affichés : les grands groupes, plus tout muscle travaillé cette semaine.
   const PRINCIPAUX: Muscle[] = ['Pectoraux', 'Épaules', 'Triceps', 'Dorsaux', 'Haut du dos', 'Biceps', 'Quadriceps', 'Ischios', 'Fessiers', 'Mollets', 'Abdos'];
@@ -22,22 +28,24 @@
 
   const exercices = live(
     () => async () => {
-      const [series, exos] = await Promise.all([db.series.toArray(), db.exercices.toArray()]);
+      const [series, exos, seances] = await Promise.all([db.series.toArray(), db.exercices.toArray(), db.seances.toArray()]);
+      const dates = new Map(seances.map((x) => [x.id!, x.date]));
       const parExo = new Map<number, typeof series>();
-      for (const s of seriesTravail(series)) {
+      for (const s of series) {
         const l = parExo.get(s.exerciceId) ?? [];
         l.push(s);
         parExo.set(s.exerciceId, l);
       }
-      return exos
-        .filter((e) => parExo.has(e.id!))
-        .map((e) => {
-          const l = parExo.get(e.id!)!;
-          return { exercice: e, nb: l.length, unRM: records(l).get('unrm')?.valeur, derniere: Math.max(...l.map((s) => s.faiteA)) };
-        })
-        .sort((a, b) => b.derniere - a.derniere);
+      const res: { exercice: Exercice; tendance: Tendance }[] = [];
+      for (const e of exos) {
+        const l = parExo.get(e.id!);
+        if (!l) continue;
+        const t = tendance(l, dates, { reps: sansMaxEstime(e) });
+        if (t) res.push({ exercice: e, tendance: t });
+      }
+      return res.sort((a, b) => (a.tendance.derniere < b.tendance.derniere ? 1 : a.tendance.derniere > b.tendance.derniere ? -1 : 0));
     },
-    [] as { exercice: Exercice; nb: number; unRM?: number; derniere: number }[],
+    [] as { exercice: Exercice; tendance: Tendance }[],
   );
   let requete = $state('');
   const filtres = $derived(rechercher(exercices.valeur, requete, (x) => x.exercice.nom));
@@ -50,65 +58,99 @@
 <div class="page">
   <header class="entete"><h1>Progrès</h1></header>
 
-  <section class="carte">
-    <div class="ligne">
-      <button class="btn icone" aria-label="Semaine précédente" disabled={indexSemaine >= NB_SEMAINES - 1} onclick={() => indexSemaine++}><Icone nom="retour" /></button>
-      <div class="flex1 centre">
-        <div class="gras">Séries effectives par muscle</div>
-        {#if semaine}
-          <div class="petit gris">
-            {indexSemaine === 0 ? 'Cette semaine' : indexSemaine === 1 ? 'Semaine dernière' : `Semaine du ${formatDateCourte(semaine.semaine)}`}
-            · {formatDateCourte(semaine.semaine)} → {formatDateCourte(ajouterJours(semaine.semaine, 6))}
-          </div>
-        {/if}
-      </div>
-      <button class="btn icone" aria-label="Semaine suivante" disabled={indexSemaine === 0} onclick={() => indexSemaine--}><span class="miroir"><Icone nom="retour" /></span></button>
-    </div>
-
-    {#if semaine}
-      <div class="barres">
-        {#each muscles as m (m)}
-          {const v = $derived(semaine.muscles.get(m) ?? 0)}
-          <div class="barre">
-            <span class="nom petit">{m}</span>
-            <div class="piste">
-              <div class="cible" style:left={`${(CIBLE_MIN / ECHELLE) * 100}%`} style:width={`${((CIBLE_MAX - CIBLE_MIN) / ECHELLE) * 100}%`}></div>
-              <div class="rempli" style:width={`${Math.min(100, (v / ECHELLE) * 100)}%`} style:background={couleur(v)}></div>
-            </div>
-            <span class="val chiffres petit">{nombre(v, 1)}</span>
-          </div>
-        {/each}
-      </div>
-      <p class="petit gris legende">
-        Zone cible : {CIBLE_MIN} à {CIBLE_MAX} séries par semaine (bande claire). 1 série par muscle principal, ½ par muscle secondaire,
-        échauffements exclus.
-      </p>
-    {/if}
-  </section>
-
-  <h2 class="titre-section">Par exercice</h2>
+  <h2 class="titre-section">Tendances par exercice</h2>
+  <p class="petit gris intro">Meilleure performance des 4 dernières semaines, comparée aux 4 semaines d’avant.</p>
   {#if exercices.valeur.length > 6}
     <input type="search" placeholder="Rechercher un exercice" bind:value={requete} />
   {/if}
   <ul class="liste carte exos">
     {#each filtres as x (x.exercice.id)}
-      <li>
-        <a class="element" href={`#/progression/${x.exercice.id}`}>
-          <Vignette exercice={x.exercice} taille={44} />
-          <span class="flex1">
-            <span class="gras">{x.exercice.nom}</span>
-            <span class="petit gris" style="display:block">{x.nb} série{x.nb > 1 ? 's' : ''} de travail</span>
-          </span>
-          {#if x.unRM}<span class="chiffres gras">{kg(Math.round(x.unRM * 10) / 10)} <span class="petit gris">1RM</span></span>{/if}
-        </a>
-      </li>
+      <li><LigneTendance exercice={x.exercice} tendance={x.tendance} /></li>
     {:else}
-      <li class="vide">Les courbes apparaîtront après vos premières séries.</li>
+      <li class="vide">{requete ? 'Aucun exercice trouvé.' : 'Les tendances apparaîtront après tes premières séries.'}</li>
     {/each}
   </ul>
+
+  <h2 class="titre-section">Séries par muscle</h2>
+  <section class="carte">
+    {#if toutAZero && !ouvert}
+      <button class="btn bloc discret" onclick={() => (ouvert = true)}>Aucune série sur l’année : afficher quand même</button>
+    {:else}
+      <div class="ligne">
+        <button class="btn icone" aria-label="Semaine précédente" disabled={indexSemaine >= NB_SEMAINES - 1} onclick={() => (indexChoisi = indexSemaine + 1)}><Icone nom="retour" /></button>
+        <div class="flex1 centre">
+          <div class="gras">
+            Séries effectives
+            <button class="aide-btn" aria-label="Qu’est-ce qu’une série effective ?" aria-expanded={aide} onclick={() => (aide = !aide)}>?</button>
+          </div>
+          {#if semaine}
+            <div class="petit gris">
+              {indexSemaine === 0 ? 'Cette semaine' : indexSemaine === 1 ? 'Semaine dernière' : `Semaine du ${formatDateCourte(semaine.semaine)}`}
+              · {formatDateCourte(semaine.semaine)} → {formatDateCourte(ajouterJours(semaine.semaine, 6))}
+            </div>
+          {/if}
+        </div>
+        <button class="btn icone" aria-label="Semaine suivante" disabled={indexSemaine === 0} onclick={() => (indexChoisi = indexSemaine - 1)}><span class="miroir"><Icone nom="retour" /></span></button>
+      </div>
+      {#if aide}
+        <p class="petit explication">
+          Une série compte pour 1 pour chaque muscle <strong>principal</strong> de l’exercice et pour ½ pour chaque muscle <strong>secondaire</strong>.
+          Exemple : une série de développé couché = 1 pour les pectoraux, ½ pour les triceps et les épaules. Les échauffements ne comptent pas.
+          Repère courant : 10 à 20 séries par muscle et par semaine.
+        </p>
+      {/if}
+
+      {#if semaine}
+        <div class="barres">
+          {#each muscles as m (m)}
+            {const v = $derived(semaine.muscles.get(m) ?? 0)}
+            <div class="barre">
+              <span class="nom petit">{m}</span>
+              <div class="piste">
+                <div class="cible" style:left={`${(CIBLE_MIN / ECHELLE) * 100}%`} style:width={`${((CIBLE_MAX - CIBLE_MIN) / ECHELLE) * 100}%`}></div>
+                <div class="rempli" style:width={`${Math.min(100, (v / ECHELLE) * 100)}%`} style:background={couleur(v)}></div>
+              </div>
+              <span class="val chiffres petit">{nombre(v, 1)}</span>
+            </div>
+          {/each}
+        </div>
+        <p class="petit gris legende">Bande claire : zone cible de {CIBLE_MIN} à {CIBLE_MAX} séries par semaine.</p>
+      {/if}
+    {/if}
+  </section>
 </div>
 
 <style>
+  .intro {
+    margin: -4px 0 8px;
+  }
+  .aide-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    margin-left: 4px;
+    border-radius: 50%;
+    border: 1px solid var(--bord);
+    background: var(--fond-2);
+    color: var(--texte-2);
+    font-weight: 800;
+    vertical-align: middle;
+    position: relative;
+  }
+  .aide-btn::after {
+    content: '';
+    position: absolute;
+    inset: -11px;
+  }
+  .explication {
+    margin: 10px 0 0;
+    padding: 10px;
+    border-radius: 10px;
+    background: var(--fond-2);
+    color: var(--texte-2);
+  }
   .miroir {
     display: inline-flex;
     transform: scaleX(-1);

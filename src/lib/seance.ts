@@ -4,7 +4,7 @@
 import { db, type BaseMuscu } from './db';
 import { dateLocale, horodatage, versDate } from './dates';
 import { recordsBattus, type RecordBattu } from './calculs';
-import type { Cardio, Seance, Serie, SerieProposee } from './types';
+import type { Cardio, ItemModele, Seance, Serie, SerieProposee } from './types';
 
 /** Brouillon d'une séance : séries prévues et valeurs saisies pas encore validées. */
 export interface Brouillon {
@@ -39,7 +39,7 @@ export async function demarrerSeance(
   opts: { modeleId?: number; date?: string } = {},
   base: BaseMuscu = db,
 ): Promise<number> {
-  return base.transaction('rw', base.seances, base.modeles, base.reglages, async () => {
+  return base.transaction('rw', base.seances, base.modeles, base.reglages, base.series, async () => {
     const passee = opts.date !== undefined && opts.date !== dateLocale();
     if (!passee) {
       const enCours = await seanceEnCours(base);
@@ -55,8 +55,13 @@ export async function demarrerSeance(
       statut: passee ? 'terminee' : 'en_cours',
       exercices: modele ? modele.items.map((i) => i.exerciceId) : [],
     })) as number;
+    // Les échauffements de la dernière fois s'AJOUTENT aux séries de travail du
+    // modèle (sinon un modèle à 4 séries n'en propose plus que 2 de travail).
     const b: Brouillon = { nb: {}, val: {} };
-    for (const it of modele?.items ?? []) b.nb[it.exerciceId] = it.series;
+    for (const it of modele?.items ?? []) {
+      const d = await derniereFois(it.exerciceId, debut, id, base);
+      b.nb[it.exerciceId] = it.series + d.series.filter((x) => x.echauffement).length;
+    }
     await ecrireBrouillon(id, b, base);
     return id;
   });
@@ -195,6 +200,19 @@ export async function deplacerExercice(seanceId: number, exerciceId: number, sen
   });
 }
 
+/** Remplace l'ordre des exercices (glisser-déposer) ; renvoie l'ancien ordre. */
+export async function ordonnerExercices(seanceId: number, ordre: number[], base: BaseMuscu = db): Promise<number[] | undefined> {
+  return base.transaction('rw', base.seances, async () => {
+    const s = await base.seances.get(seanceId);
+    if (!s) return undefined;
+    // Sécurité : on ne garde que des exercices de la séance, sans en perdre.
+    const l = ordre.filter((e) => s.exercices.includes(e));
+    for (const e of s.exercices) if (!l.includes(e)) l.push(e);
+    await base.seances.update(seanceId, { exercices: l });
+    return s.exercices;
+  });
+}
+
 /**
  * Termine la séance. Les exercices sans aucune série sont retirés de la liste.
  * Une séance totalement vide (ni série ni cardio) est supprimée : renvoie false.
@@ -266,6 +284,92 @@ export async function changerDateSeance(seanceId: number, date: string, base: Ba
     const series = await base.series.where('seanceId').equals(seanceId).toArray();
     await base.series.bulkPut(series.map((x) => ({ ...x, faiteA: x.faiteA + delta })));
     await base.cardio.where('seanceId').equals(seanceId).modify({ date });
+  });
+}
+
+export interface AnnulationRemplacement {
+  seanceId: number;
+  exercices: number[];
+  brouillon: unknown;
+}
+
+/**
+ * Remplace un exercice par un autre (machine prise…). Si l'ancien a déjà des
+ * séries validées, il reste et le nouveau est inséré juste après ; sinon il est
+ * remplacé à sa place, avec le même nombre de séries prévues.
+ */
+export async function remplacerExercice(
+  seanceId: number,
+  ancienId: number,
+  nouveauId: number,
+  base: BaseMuscu = db,
+): Promise<AnnulationRemplacement> {
+  return base.transaction('rw', base.seances, base.series, base.reglages, async () => {
+    const s = await base.seances.get(seanceId);
+    if (!s) throw new Error('Séance introuvable');
+    const brouillonAvant = (await base.reglages.get(cleBrouillon(seanceId)))?.valeur;
+    const b = await lireBrouillon(seanceId, base);
+    const nbFaites = await base.series.where('seanceId').equals(seanceId).filter((x) => x.exerciceId === ancienId).count();
+    const l = s.exercices.filter((e) => e !== nouveauId);
+    const i = l.indexOf(ancienId);
+    if (nbFaites > 0) l.splice(i + 1, 0, nouveauId);
+    else l.splice(i, 1, nouveauId);
+    if (b.nb[ancienId] !== undefined) {
+      const restantes = Math.max(1, b.nb[ancienId] - nbFaites);
+      b.nb[nouveauId] = restantes;
+      if (nbFaites > 0) b.nb[ancienId] = nbFaites;
+      else delete b.nb[ancienId];
+    }
+    delete b.val[ancienId];
+    delete b.val[nouveauId];
+    await base.seances.update(seanceId, { exercices: l });
+    await ecrireBrouillon(seanceId, b, base);
+    return { seanceId, exercices: s.exercices, brouillon: brouillonAvant };
+  });
+}
+
+export async function annulerRemplacement(a: AnnulationRemplacement, base: BaseMuscu = db) {
+  await base.transaction('rw', base.seances, base.reglages, async () => {
+    await base.seances.update(a.seanceId, { exercices: a.exercices });
+    if (a.brouillon !== undefined) await base.reglages.put({ cle: cleBrouillon(a.seanceId), valeur: a.brouillon });
+  });
+}
+
+/**
+ * Items de modèle correspondant à ce qui a été fait pendant une séance : les
+ * exercices dans l'ordre de la séance, avec leur nombre de séries de travail.
+ * Le repos réglé dans le modèle est conservé. Null si rien ne change.
+ */
+export async function modeleDepuisSeance(seanceId: number, base: BaseMuscu = db): Promise<ItemModele[] | null> {
+  const s = await base.seances.get(seanceId);
+  if (!s || s.modeleId === undefined) return null;
+  const m = await base.modeles.get(s.modeleId);
+  if (!m) return null;
+  const series = await base.series.where('seanceId').equals(seanceId).toArray();
+  const anciens = new Map(m.items.map((i) => [i.exerciceId, i]));
+  const items: ItemModele[] = [];
+  for (const exId of s.exercices) {
+    const nb = series.filter((x) => x.exerciceId === exId && !x.echauffement).length;
+    if (nb === 0) continue;
+    const ancien = anciens.get(exId);
+    items.push(ancien?.reposSec !== undefined ? { exerciceId: exId, series: nb, reposSec: ancien.reposSec } : { exerciceId: exId, series: nb });
+  }
+  if (items.length === 0) return null;
+  const identique =
+    items.length === m.items.length && items.every((it, i) => it.exerciceId === m.items[i].exerciceId && it.series === m.items[i].series);
+  return identique ? null : items;
+}
+
+/** Met à jour le modèle de la séance ; renvoie les anciens items (pour « Annuler »). */
+export async function mettreAJourModele(seanceId: number, base: BaseMuscu = db): Promise<{ modeleId: number; items: ItemModele[] } | null> {
+  return base.transaction('rw', base.seances, base.series, base.modeles, async () => {
+    const items = await modeleDepuisSeance(seanceId, base);
+    const s = await base.seances.get(seanceId);
+    if (!items || s?.modeleId === undefined) return null;
+    const m = await base.modeles.get(s.modeleId);
+    if (!m) return null;
+    await base.modeles.update(m.id!, { items });
+    return { modeleId: m.id!, items: m.items };
   });
 }
 

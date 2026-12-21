@@ -3,6 +3,10 @@ import {
   courbesExercice,
   maxParPeriode,
   moyenneMobile7j,
+  pentePoids,
+  recordsAffiches,
+  tendance,
+  libelleRecord,
   preRemplir,
   records,
   recordsBattus,
@@ -192,5 +196,97 @@ describe('Courbes par période', () => {
     const c = courbesExercice([serie(60, 5), serie(150, 5, { echauffement: true })], dates, 'semaine');
     expect(c.chargeMax[0].valeur).toBe(60);
     expect(c.unRM[0].valeur).toBeCloseTo(70);
+  });
+});
+
+describe('Libellés en clair', () => {
+  it('accorde « rep » au singulier', () => {
+    expect(libelleRecord('rm1')).toBe('Meilleure charge à 1 rep');
+    expect(libelleRecord('rm8')).toBe('Meilleure charge à 8 reps');
+    expect(libelleRecord('unrm')).toBe('Max estimé (1 rep)');
+  });
+});
+
+describe('Courbes : poids du corps', () => {
+  it('trace les reps max au lieu de 0 kg', () => {
+    const dates = new Map([[1, '2026-03-02'], [2, '2026-03-09']]);
+    const c = courbesExercice([serie(0, 8, { seanceId: 1 }), serie(0, 11, { seanceId: 2 }), serie(0, 9, { seanceId: 2 })], dates, 'semaine');
+    expect(c.chargeMax).toEqual([]);
+    expect(c.repsMax.map((p) => p.valeur)).toEqual([8, 11]);
+  });
+});
+
+describe('Records affichés (dédoublonnés)', () => {
+  it('masque les valeurs répétées et donne le record précédent', () => {
+    const l = [
+      serie(70, 8, { seanceId: 1, faiteA: 1000 }),
+      serie(80, 5, { seanceId: 2, faiteA: 2000 }),
+      serie(80, 3, { seanceId: 2, faiteA: 2001 }),
+    ];
+    const r = recordsAffiches(l);
+    const types = r.map((x) => x.type);
+    // rm1 = charge max, rm3 = rm5 = charge max (série de 5 reps) : masqués.
+    expect(types).toEqual(['charge', 'unrm', 'rm8']);
+    const charge = r.find((x) => x.type === 'charge')!;
+    expect(charge.valeur).toBe(80);
+    expect(charge.precedent).toBe(70);
+    expect(r.find((x) => x.type === 'rm8')!.precedent).toBeUndefined();
+  });
+  it('masque le max estimé égal à la charge max (série d’une rep)', () => {
+    const r = recordsAffiches([serie(100, 1)]);
+    expect(r.map((x) => x.type)).toEqual(['charge']);
+  });
+});
+
+describe('Tendance', () => {
+  const dates = new Map<number, string>();
+  function seanceLe(id: number, date: string) {
+    dates.set(id, date);
+    return id;
+  }
+  it('compare les 4 dernières semaines aux 4 précédentes', () => {
+    const l = [
+      serie(80, 5, { seanceId: seanceLe(10, '2026-01-05') }),
+      serie(85, 5, { seanceId: seanceLe(11, '2026-03-02') }),
+      serie(90, 5, { seanceId: seanceLe(12, '2026-03-30') }),
+    ];
+    const t = tendance(l, dates)!;
+    expect(t.mesure).toBe('unrm');
+    expect(t.actuel).toBeCloseTo(90 * (1 + 5 / 30));
+    expect(t.ecart4).toBeCloseTo(5 * (1 + 5 / 30));
+    expect(t.ecart12).toBeCloseTo(10 * (1 + 5 / 30));
+    expect(t.sens).toBe('hausse');
+    expect(t.points).toHaveLength(12);
+    expect(t.points[11]).toBeCloseTo(105);
+    expect(t.derniere).toBe('2026-03-30');
+  });
+  it('est stable sous 1 % et sans comparaison possible', () => {
+    const l = [serie(100, 5, { seanceId: seanceLe(20, '2026-02-02') }), serie(100.5, 5, { seanceId: seanceLe(21, '2026-03-02') })];
+    expect(tendance(l, dates)!.sens).toBe('stable');
+    expect(tendance([serie(60, 5, { seanceId: seanceLe(22, '2026-03-02') })], dates)!.ecart4).toBeUndefined();
+  });
+  it('mesure les reps pour le poids du corps', () => {
+    const l = [serie(0, 8, { seanceId: seanceLe(30, '2026-02-02') }), serie(0, 10, { seanceId: seanceLe(31, '2026-03-02') })];
+    const t = tendance(l, dates)!;
+    expect(t.mesure).toBe('reps');
+    expect(t.ecart4).toBe(2);
+    expect(t.sens).toBe('hausse');
+  });
+  it('renvoie null sans série de travail', () => {
+    expect(tendance([serie(80, 5, { echauffement: true, seanceId: seanceLe(40, '2026-03-02') })], dates)).toBeNull();
+  });
+});
+
+describe('Pente du poids', () => {
+  it('donne des kg par semaine', () => {
+    const p = [
+      { date: '2026-03-01', valeur: 80 },
+      { date: '2026-03-15', valeur: 79 },
+      { date: '2026-03-29', valeur: 78 },
+    ];
+    expect(pentePoids(p, '2026-03-30')!).toBeCloseTo(-0.5);
+  });
+  it('null avec trop peu de pesées', () => {
+    expect(pentePoids([{ date: '2026-03-29', valeur: 80 }], '2026-03-30')).toBeNull();
   });
 });

@@ -4,14 +4,22 @@ import { db, type BaseMuscu } from './db';
 
 export interface Reglages {
   pasCharge: number;
+  /** Pas de charge pour les haltères et kettlebells (souvent par 1 ou 2 kg). */
+  pasHalteres: number;
   pasReps: number;
+  /** Repos après une série d'échauffement (0 : pas de minuteur). */
+  reposEchauffement: number;
+  /** Objectif de poids de corps facultatif (kg). */
+  objectifPoids?: number;
   son: boolean;
   vibration: boolean;
 }
 
 export const REGLAGES_DEFAUT: Reglages = {
   pasCharge: 2.5,
+  pasHalteres: 1,
   pasReps: 1,
+  reposEchauffement: 45,
   son: true,
   vibration: true,
 };
@@ -33,4 +41,9 @@ export async function lireReglages(base: BaseMuscu = db): Promise<Reglages> {
 export async function ecrireReglages(modif: Partial<Reglages>, base: BaseMuscu = db): Promise<void> {
   const actuel = await lireReglages(base);
   await base.reglages.put({ cle: 'preferences', valeur: { ...actuel, ...modif } });
+}
+
+/** Pas de charge selon le matériel de l'exercice. */
+export function pasPourMateriel(r: Reglages, materiel?: string): number {
+  return materiel === 'Haltères' || materiel === 'Kettlebell' ? r.pasHalteres : r.pasCharge;
 }

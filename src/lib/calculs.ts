@@ -2,7 +2,7 @@
 // Règle d'or : les séries d'échauffement sont exclues de TOUS les calculs.
 
 import type { Exercice, Muscle, Serie, SerieProposee } from './types';
-import { ajouterJours, debutAnnee, debutMois, debutSemaine } from './dates';
+import { ajouterJours, debutAnnee, debutMois, debutSemaine, ecartJours } from './dates';
 
 /** Séries de travail uniquement (échauffements exclus). */
 export function seriesTravail<T extends Pick<Serie, 'echauffement'>>(series: T[]): T[] {
@@ -37,9 +37,10 @@ export interface Record {
 
 export function libelleRecord(type: TypeRecord): string {
   if (type === 'charge') return 'Charge max';
-  if (type === 'unrm') return '1RM estimé';
-  if (type === 'reps') return 'Reps max au poids du corps';
-  return `Meilleure charge à ${type.slice(2)} reps`;
+  if (type === 'unrm') return 'Max estimé (1 rep)';
+  if (type === 'reps') return 'Reps max (poids du corps)';
+  const n = Number(type.slice(2));
+  return `Meilleure charge à ${n} rep${n > 1 ? 's' : ''}`;
 }
 
 /**
@@ -238,18 +239,157 @@ export function maxParPeriode(points: PointDate[], g: Granularite): PointDate[] 
 }
 
 /**
- * Courbes d'un exercice : charge max et meilleur 1RM estimé par période.
+ * Courbes d'un exercice : charge max et meilleur 1RM estimé par période, plus
+ * les répétitions max des séries au poids du corps (charge 0), pour que les
+ * tractions ou les dips ne tracent pas une ligne plate à 0 kg.
  * `dateDeSeance` donne la date locale de chaque séance.
  */
 export function courbesExercice(series: Serie[], dateDeSeance: Map<number, string>, g: Granularite) {
   const charges: PointDate[] = [];
   const unrms: PointDate[] = [];
+  const reps: PointDate[] = [];
   for (const s of seriesTravail(series)) {
     const date = dateDeSeance.get(s.seanceId);
     if (!date || s.reps <= 0) continue;
-    charges.push({ date, valeur: s.charge });
+    if (s.charge > 0) charges.push({ date, valeur: s.charge });
+    else reps.push({ date, valeur: s.reps });
     const e = unRM(s.charge, s.reps);
     if (e !== null) unrms.push({ date, valeur: e });
   }
-  return { chargeMax: maxParPeriode(charges, g), unRM: maxParPeriode(unrms, g) };
+  return { chargeMax: maxParPeriode(charges, g), unRM: maxParPeriode(unrms, g), repsMax: maxParPeriode(reps, g) };
 }
+
+// ——— Records affichés (dédoublonnés) ———
+
+export interface RecordAffiche extends Record {
+  /** Valeur du record précédent (avant la séance qui détient le record). */
+  precedent?: number;
+}
+
+/**
+ * Records à afficher pour un exercice, sans doublons :
+ * - « charge à 1 rep » est toujours égale à la charge max : jamais affichée ;
+ * - « charge à N reps » est masquée si une valeur à plus de reps est identique
+ *   (82,5 kg à 8 reps implique 82,5 kg à 5 reps) ou si la série de la charge max
+ *   comptait déjà au moins N reps ;
+ * - le max estimé est masqué s'il vaut la charge max (série d'une seule rep).
+ * Chaque record porte la valeur précédente (records des séances antérieures).
+ */
+export function recordsAffiches(series: Serie[]): RecordAffiche[] {
+  const tous = records(series);
+  const res: RecordAffiche[] = [];
+  const charge = tous.get('charge');
+  const reps = tous.get('reps');
+  if (charge) res.push(charge);
+  const unrm = tous.get('unrm');
+  if (unrm && !(charge && Math.abs(unrm.valeur - charge.valeur) < 1e-9)) res.push(unrm);
+  let plusGrand: number | undefined;
+  const rms: Record[] = [];
+  for (const n of [...REPS_RECORDS].reverse()) {
+    if (n === 1) continue;
+    const r = tous.get(`rm${n}`);
+    if (!r) continue;
+    const doublon =
+      (plusGrand !== undefined && Math.abs(plusGrand - r.valeur) < 1e-9) ||
+      (charge !== undefined && Math.abs(charge.valeur - r.valeur) < 1e-9 && charge.serie.reps >= n);
+    plusGrand = r.valeur;
+    if (!doublon) rms.push(r);
+  }
+  res.push(...rms.reverse());
+  if (reps) res.push(reps);
+  for (const r of res) {
+    const avant = records(series.filter((s) => s.faiteA < r.serie.faiteA && s.seanceId !== r.serie.seanceId)).get(r.type);
+    if (avant) (r as RecordAffiche).precedent = avant.valeur;
+  }
+  return res;
+}
+
+// ——— Tendance d'un exercice ———
+
+export type MesureTendance = 'unrm' | 'charge' | 'reps';
+
+export interface Tendance {
+  /** Ce qui est mesuré : max estimé, charge max (séries > 10 reps) ou reps (poids du corps). */
+  mesure: MesureTendance;
+  /** Meilleure valeur des 4 dernières semaines (jusqu'à la dernière séance de l'exercice). */
+  actuel: number;
+  /** Écart avec les 4 semaines précédentes (undefined s'il n'y a rien à comparer). */
+  ecart4?: number;
+  /** Écart avec la même fenêtre 12 semaines plus tôt. */
+  ecart12?: number;
+  sens: 'hausse' | 'baisse' | 'stable';
+  /** Meilleure valeur par semaine sur 12 semaines (null : semaine sans séance). */
+  points: (number | null)[];
+  /** Date (AAAA-MM-JJ) de la dernière séance de l'exercice. */
+  derniere: string;
+}
+
+/**
+ * Tendance d'un exercice, façon « Tendances » d'Apple Forme : on compare la
+ * meilleure performance des 4 dernières semaines à celle des 4 semaines
+ * d'avant (et de 12 semaines avant). Une variation de moins de 1 % est « stable ».
+ */
+export function tendance(series: Serie[], dateDeSeance: Map<number, string>, opts: { reps?: boolean } = {}): Tendance | null {
+  const travail = seriesTravail(series).filter((s) => s.reps > 0 && dateDeSeance.has(s.seanceId));
+  if (travail.length === 0) return null;
+  const avecCharge = travail.filter((s) => s.charge > 0);
+  const avecUnRM = avecCharge.filter((s) => unRM(s.charge, s.reps) !== null);
+  const mesure: MesureTendance = opts.reps ? 'reps' : avecUnRM.length ? 'unrm' : avecCharge.length ? 'charge' : 'reps';
+  const points: PointDate[] = [];
+  for (const s of travail) {
+    const date = dateDeSeance.get(s.seanceId)!;
+    const v = mesure === 'unrm' ? unRM(s.charge, s.reps) : mesure === 'charge' ? (s.charge > 0 ? s.charge : null) : s.charge === 0 || opts.reps ? s.reps : null;
+    if (v !== null) points.push({ date, valeur: v });
+  }
+  if (points.length === 0) return null;
+  const derniere = points.reduce((m, p) => (p.date > m ? p.date : m), points[0].date);
+  const meilleur = (finIncluse: string): number | undefined => {
+    const debut = ajouterJours(finIncluse, -27);
+    let m: number | undefined;
+    for (const p of points) if (p.date >= debut && p.date <= finIncluse) m = Math.max(m ?? -Infinity, p.valeur);
+    return m;
+  };
+  const actuel = meilleur(derniere)!;
+  const a4 = meilleur(ajouterJours(derniere, -28));
+  const a12 = meilleur(ajouterJours(derniere, -84));
+  const ecart4 = a4 === undefined ? undefined : actuel - a4;
+  const ecart12 = a12 === undefined ? undefined : actuel - a12;
+  const ref = ecart4 ?? ecart12;
+  const seuil = mesure === 'reps' ? 0.5 : Math.max(0.01 * actuel, 0.25);
+  const sens = ref === undefined || Math.abs(ref) < seuil ? 'stable' : ref > 0 ? 'hausse' : 'baisse';
+  const lundi = debutSemaine(derniere);
+  const hebdo: (number | null)[] = [];
+  for (let i = 11; i >= 0; i--) {
+    const debut = ajouterJours(lundi, -7 * i);
+    const fin = ajouterJours(debut, 6);
+    let m: number | null = null;
+    for (const p of points) if (p.date >= debut && p.date <= fin) m = Math.max(m ?? -Infinity, p.valeur);
+    hebdo.push(m);
+  }
+  return { mesure, actuel, ecart4, ecart12, sens, points: hebdo, derniere };
+}
+
+// ——— Tendance du poids de corps ———
+
+/**
+ * Pente du poids (kg par semaine) sur les `jours` derniers jours, par régression
+ * linéaire sur les pesées. Null s'il y a moins de 2 pesées sur 7 jours d'écart.
+ */
+export function pentePoids(points: PointDate[], aujourdhui: string, jours = 30): number | null {
+  const debut = ajouterJours(aujourdhui, -(jours - 1));
+  const l = points.filter((p) => p.date >= debut && p.date <= aujourdhui);
+  if (l.length < 2) return null;
+  const x = l.map((p) => ecartJours(debut, p.date));
+  const etendue = Math.max(...x) - Math.min(...x);
+  if (etendue < 7) return null;
+  const mx = x.reduce((a, b) => a + b, 0) / x.length;
+  const my = l.reduce((a, p) => a + p.valeur, 0) / l.length;
+  let num = 0;
+  let den = 0;
+  l.forEach((p, i) => {
+    num += (x[i] - mx) * (p.valeur - my);
+    den += (x[i] - mx) ** 2;
+  });
+  return den === 0 ? null : (num / den) * 7;
+}
+

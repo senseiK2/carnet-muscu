@@ -6,6 +6,7 @@ export interface Toast {
   texte: string;
   type: 'info' | 'record' | 'erreur';
   annuler?: () => unknown;
+  cree: number;
 }
 
 let suivant = 1;
@@ -14,10 +15,19 @@ class Toasts {
   liste = $state<Toast[]>([]);
 
   afficher(texte: string, opts: { annuler?: Toast['annuler']; type?: Toast['type']; duree?: number } = {}) {
-    const t: Toast = { id: suivant++, texte, type: opts.type ?? 'info', annuler: opts.annuler };
+    const t: Toast = { id: suivant++, texte, type: opts.type ?? 'info', annuler: opts.annuler, cree: Date.now() };
     this.liste = [...this.liste.slice(-2), t];
     setTimeout(() => this.fermer(t.id), opts.duree ?? (opts.annuler ? 6000 : 3500));
     return t.id;
+  }
+
+  /**
+   * Changement d'écran : on retire les messages déjà anciens, sauf ceux qui
+   * proposent « Annuler » (on doit pouvoir revenir sur une suppression).
+   */
+  nettoyer() {
+    const limite = Date.now() - 600;
+    this.liste = this.liste.filter((t) => t.annuler || t.cree > limite);
   }
 
   fermer(id: number) {

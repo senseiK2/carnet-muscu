@@ -1,6 +1,12 @@
 <script lang="ts">
   import { minuteur } from '../lib/minuteur.svelte';
   import { formatChrono } from '../lib/dates';
+  import { ui } from '../lib/ui.svelte';
+
+  function allerEnsuite() {
+    const c = ui.ensuite?.cible;
+    if (c) document.getElementById(c)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
 </script>
 
 {#if minuteur.termine}
@@ -8,19 +14,24 @@
 {/if}
 
 {#if minuteur.etat}
-  <div class="barre" role="timer" aria-label="Repos restant">
+  <div class={['barre', { plein: ui.pleinEcran }]} role="timer" aria-label="Repos restant">
     <div class="progres" style:transform={`scaleX(${minuteur.progression})`}></div>
     <div class="contenu">
-      <div class="flex1">
-        <div class="petit gris">Repos</div>
+      <div class="flex1 gauche">
         <div class="temps chiffres">{formatChrono(minuteur.restantSec)}</div>
+        {#if ui.ensuite}
+          <button class="ensuite" onclick={allerEnsuite}>Ensuite : {ui.ensuite.texte}</button>
+        {:else}
+          <div class="petit gris">Repos</div>
+        {/if}
       </div>
-      <button class="btn" onclick={() => minuteur.ajouter(15)}>+15 s</button>
+      <button class="btn reglage" aria-label="Retirer 15 secondes" onclick={() => minuteur.ajouter(-15)}>−15</button>
+      <button class="btn reglage" aria-label="Ajouter 15 secondes" onclick={() => minuteur.ajouter(15)}>+15</button>
       <button class="btn" onclick={() => minuteur.passer()}>Passer</button>
     </div>
   </div>
 {:else if minuteur.termine}
-  <div class="barre fini">
+  <div class={['barre fini', { plein: ui.pleinEcran }]}>
     <div class="contenu"><div class="temps">Repos terminé — c’est parti !</div></div>
   </div>
 {/if}
@@ -40,6 +51,29 @@
     max-width: 704px;
     margin: 0 auto;
   }
+  .barre.plein {
+    bottom: calc(var(--bas) + 8px);
+  }
+  .gauche {
+    min-width: 0;
+  }
+  .ensuite {
+    display: block;
+    max-width: 100%;
+    padding: 2px 0;
+    border: 0;
+    background: none;
+    color: var(--texte-2);
+    font-size: 0.85rem;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .reglage {
+    padding: 0 10px;
+    min-width: 52px;
+  }
   .barre.fini {
     border-color: var(--accent);
   }
@@ -54,8 +88,8 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 8px 8px 8px 16px;
-    min-height: 68px;
+    padding: 8px 8px 8px 14px;
+    min-height: 72px;
   }
   .temps {
     font-size: 1.7rem;

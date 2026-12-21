@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icone from './Icone.svelte';
   import { routeur } from '../lib/router.svelte';
+  import { ui } from '../lib/ui.svelte';
 
   const ONGLETS = [
     { chemin: '', libelle: 'Accueil', icone: 'accueil', pages: ['', 'seance', 'resume'] },
@@ -11,6 +12,7 @@
   ];
 </script>
 
+{#if !ui.pleinEcran}
 <nav class="nav" aria-label="Navigation principale">
   {#each ONGLETS as o (o.chemin)}
     <a class={{ actif: o.pages.includes(routeur.page) }} href={'#/' + o.chemin} aria-current={o.pages.includes(routeur.page) ? 'page' : undefined}>
@@ -19,6 +21,7 @@
     </a>
   {/each}
 </nav>
+{/if}
 
 <style>
   .nav {
@@ -44,8 +47,8 @@
     height: var(--nav);
     color: var(--gris);
     text-decoration: none;
-    font-size: 0.72rem;
-    font-weight: 600;
+    font-size: 0.78rem;
+    font-weight: 700;
   }
   a.actif {
     color: var(--accent);

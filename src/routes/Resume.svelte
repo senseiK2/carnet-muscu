@@ -5,6 +5,9 @@
   import { formatDateCourte, formatDateLongue, formatDuree } from '../lib/dates';
   import { kg, nombre, serieTexte } from '../lib/format';
   import { aller } from '../lib/router.svelte';
+  import { unRM } from '../lib/calculs';
+  import { mettreAJourModele, modeleDepuisSeance } from '../lib/seance';
+  import { toasts } from '../lib/toast.svelte';
   import type { Exercice } from '../lib/types';
   import Icone from '../components/Icone.svelte';
 
@@ -31,11 +34,44 @@
     return [...m.entries()];
   });
 
-  const deltaVolume = $derived.by(() => {
-    const r = resume.valeur;
-    if (!r?.precedente || r.precedente.volume === 0) return undefined;
-    return ((r.volume - r.precedente.volume) / r.precedente.volume) * 100;
+  /** Score d'une série pour comparer : max estimé, sinon charge puis reps. */
+  function score(x: { charge: number; reps: number }) {
+    return unRM(x.charge, x.reps) ?? x.charge * 1000 + x.reps;
+  }
+  const comparaison = $derived.by(() => {
+    const l = (resume.valeur?.ecarts ?? []).map((e) => {
+      const etat: 'progres' | 'egal' | 'moins' | 'saute' | 'nouveau' = !e.maintenant
+        ? 'saute'
+        : !e.avant
+          ? 'nouveau'
+          : score(e.maintenant) > score(e.avant) + 1e-9
+            ? 'progres'
+            : Math.abs(score(e.maintenant) - score(e.avant)) <= 1e-9
+              ? 'egal'
+              : 'moins';
+      return { ...e, etat };
+    });
+    // Les exercices faits d'abord ; les exercices sautés en dernier, grisés.
+    return [...l.filter((x) => x.etat !== 'saute'), ...l.filter((x) => x.etat === 'saute')];
   });
+  const nbProgres = $derived(comparaison.filter((x) => x.etat === 'progres').length);
+  const nbSeancesFinies = live(() => () => db.seances.where('statut').equals('terminee').count(), 0);
+
+  // Proposer de mettre à jour le modèle si la séance a différé (exercices, ordre, séries).
+  const nouveauxItems = live(
+    () => {
+      void resume.valeur;
+      return () => modeleDepuisSeance(id);
+    },
+    null as Awaited<ReturnType<typeof modeleDepuisSeance>>,
+  );
+  async function majModele() {
+    const avant = await mettreAJourModele(id);
+    if (!avant) return;
+    toasts.afficher(`Modèle « ${modele.valeur?.nom ?? ''} » mis à jour`, {
+      annuler: () => db.modeles.update(avant.modeleId, { items: avant.items }),
+    });
+  }
 </script>
 
 <div class="page">
@@ -46,16 +82,23 @@
 
   {#if resume.valeur && seance.valeur}
     {const r = $derived(resume.valeur)}
-    <p class="gris">{modele.valeur?.nom ?? 'Séance libre'} · {formatDateLongue(seance.valeur.date)}</p>
+    <div class="bravo">
+      <div class="coche-ok" aria-hidden="true"><Icone nom="ok" taille={30} /></div>
+      <div>
+        <div class="gras grand-titre">{nbSeancesFinies.valeur === 1 ? 'Première séance enregistrée !' : 'Séance enregistrée !'}</div>
+        <div class="gris">{modele.valeur?.nom ?? 'Séance libre'} · {formatDateLongue(seance.valeur.date)}</div>
+      </div>
+    </div>
 
     <div class="grille2 stats">
       <div class="stat"><div class="valeur">{r.dureeMs !== undefined ? formatDuree(r.dureeMs) : '—'}</div><div class="libelle">Durée</div></div>
       <div class="stat"><div class="valeur">{r.nbSeries}</div><div class="libelle">Séries de travail{r.nbEchauffements ? ` (+${r.nbEchauffements} échauff.)` : ''}</div></div>
-      <div class="stat"><div class="valeur">{nombre(r.volume, 0)} kg</div><div class="libelle">Volume</div></div>
-      <div class="stat">
-        <div class="valeur">{parExercice.length}</div>
-        <div class="libelle">Exercice{parExercice.length > 1 ? 's' : ''} en record</div>
-      </div>
+      {#if nbProgres > 0}
+        <div class="stat"><div class="valeur vert">{nbProgres}</div><div class="libelle">Exercice{nbProgres > 1 ? 's' : ''} en progrès</div></div>
+      {/if}
+      {#if parExercice.length > 0}
+        <div class="stat"><div class="valeur or">{parExercice.length}</div><div class="libelle">Exercice{parExercice.length > 1 ? 's' : ''} avec un record</div></div>
+      {/if}
     </div>
 
     {#if r.records.length}
@@ -67,11 +110,11 @@
             <li class="rec">
               <div class="gras">{nomExo(exId)}</div>
               <div class="petit">
-                {principal.libelle} : <strong class="or">{principal.type === 'reps' ? principal.valeur : `${kg(principal.valeur)} kg`}</strong>
-                <span class="gris">(avant {principal.type === 'reps' ? principal.ancien : kg(principal.ancien)})</span>
+                {principal.libelle} : <strong class="or">{principal.type === 'reps' ? `${principal.valeur} reps` : `${kg(Math.round(principal.valeur * 10) / 10)} kg`}</strong>
+                <span class="gris">(avant : {principal.type === 'reps' ? principal.ancien : kg(Math.round(principal.ancien * 10) / 10)})</span>
               </div>
               {#if recs.length > 1}
-                <div class="petit gris">Aussi : {recs.slice(1).map((x) => `${x.libelle.toLowerCase()} ${x.type === 'reps' ? x.valeur : kg(x.valeur) + ' kg'}`).join(' · ')}</div>
+                <div class="petit gris">Aussi : {recs.slice(1).map((x) => `${x.libelle.toLowerCase()} ${x.type === 'reps' ? x.valeur : kg(Math.round(x.valeur * 10) / 10) + ' kg'}`).join(' · ')}</div>
               {/if}
             </li>
           {/each}
@@ -82,26 +125,40 @@
     {#if r.precedente}
       <section class="carte">
         <h2>Par rapport au {formatDateCourte(r.precedente.date)}</h2>
-        <p class="gris petit">
-          Volume {nombre(r.precedente.volume, 0)} → {nombre(r.volume, 0)} kg
-          {#if deltaVolume !== undefined}<strong class={{ plus: deltaVolume >= 0, moins: deltaVolume < 0 }}>({deltaVolume >= 0 ? '+' : ''}{nombre(deltaVolume, 0)} %)</strong>{/if}
-          · séries {r.precedente.nbSeries} → {r.nbSeries}
-        </p>
         <ul class="liste">
-          {#each r.ecarts as e (e.exerciceId)}
-            <li class="ecart">
+          {#each comparaison as e (e.exerciceId)}
+            <li class={['ecart', e.etat]}>
               <span class="flex1">{nomExo(e.exerciceId)}</span>
-              <span class="chiffres gris">{e.avant ? serieTexte(e.avant.charge, e.avant.reps) : '—'}</span>
-              <span class="gris">→</span>
-              <span class="chiffres gras">{e.maintenant ? serieTexte(e.maintenant.charge, e.maintenant.reps) : '—'}</span>
+              {#if e.etat === 'saute'}
+                <span class="petit">pas fait cette fois</span>
+              {:else}
+                <span class="chiffres gris">{e.avant ? serieTexte(e.avant.charge, e.avant.reps) : 'nouveau'}</span>
+                <span class="gris">→</span>
+                <span class="chiffres gras maintenant">{e.maintenant ? serieTexte(e.maintenant.charge, e.maintenant.reps) : '—'}</span>
+                {#if e.etat === 'progres'}<span class="fleche" aria-label="En progrès">↑</span>{/if}
+              {/if}
             </li>
           {/each}
         </ul>
-        <p class="petit gris">Meilleure série de chaque exercice (1RM estimé).</p>
+        <p class="petit gris">Meilleure série de chaque exercice.</p>
       </section>
     {:else if seance.valeur.modeleId !== undefined}
       <p class="gris petit">Première séance de ce modèle : la comparaison apparaîtra la prochaine fois.</p>
     {/if}
+
+    {#if nouveauxItems.valeur && modele.valeur}
+      <section class="carte maj">
+        <div class="gras">Mettre à jour le modèle « {modele.valeur.nom} » ?</div>
+        <p class="petit gris">
+          Cette séance diffère du modèle (exercices, ordre ou nombre de séries). Le modèle reprendra : {nouveauxItems.valeur
+            .map((it) => `${nomExo(it.exerciceId)} ×${it.series}`)
+            .join(', ')}.
+        </p>
+        <button class="btn bloc" onclick={majModele}>Mettre à jour le modèle</button>
+      </section>
+    {/if}
+
+    <p class="petit gris total">Total soulevé : {nombre(r.volume, 0)} kg{r.precedente ? ` (la dernière fois : ${nombre(r.precedente.volume, 0)} kg)` : ''}</p>
 
     <div class="pile">
       <button class="btn bloc grand primaire" onclick={() => aller('/')}>Retour à l’accueil</button>
@@ -134,10 +191,43 @@
   .or {
     color: var(--or);
   }
-  .plus {
+  .vert {
     color: var(--accent);
   }
-  .moins {
-    color: var(--rouge);
+  .bravo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 4px 0 12px;
+  }
+  .coche-ok {
+    width: 52px;
+    height: 52px;
+    flex: none;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--accent);
+    color: var(--accent-texte);
+  }
+  .grand-titre {
+    font-size: 1.3rem;
+  }
+  .ecart.progres .maintenant,
+  .fleche {
+    color: var(--accent);
+  }
+  .fleche {
+    font-weight: 800;
+  }
+  .ecart.saute {
+    color: var(--gris);
+  }
+  .maj {
+    border-color: var(--bleu);
+  }
+  .total {
+    margin: 8px 0 14px;
   }
 </style>

@@ -63,7 +63,8 @@ export function formatDateCourte(s: string): string {
 
 /** Durée en « 1 h 05 » ou « 42 min ». */
 export function formatDuree(ms: number): string {
-  const min = Math.max(0, Math.round(ms / 60_000));
+  if (ms < 60_000) return '< 1 min';
+  const min = Math.round(ms / 60_000);
   if (min < 60) return `${min} min`;
   return `${Math.floor(min / 60)} h ${deux(min % 60)}`;
 }

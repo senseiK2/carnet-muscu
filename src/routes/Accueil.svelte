@@ -5,11 +5,10 @@
   import { demarrerSeance } from '../lib/seance';
   import { exercicesCles } from '../lib/stats';
   import { dateLocale, ecartJours, formatDateCourte, formatDateLongue, formatDuree } from '../lib/dates';
-  import { kg, serieTexte } from '../lib/format';
   import { toasts } from '../lib/toast.svelte';
-  import type { Modele, Seance } from '../lib/types';
+  import type { Exercice, Modele, Muscle, Seance } from '../lib/types';
   import Icone from '../components/Icone.svelte';
-  import Vignette from '../components/Vignette.svelte';
+  import LigneTendance from '../components/LigneTendance.svelte';
 
   const enCours = live(() => () => db.seances.where('statut').equals('en_cours').first(), undefined as Seance | undefined);
   const modeles = live(() => () => db.modeles.toArray(), [] as Modele[]);
@@ -35,6 +34,7 @@
   );
   const nbSeances = live(() => () => db.seances.count(), 0);
   const sauvegarde = live(() => () => db.reglages.get('derniereSauvegarde').then((r) => r?.valeur as number | undefined), undefined as number | undefined);
+  const exos = live(() => () => db.exercices.toArray(), [] as Exercice[]);
   const cles = live(() => () => exercicesCles(4), [] as Awaited<ReturnType<typeof exercicesCles>>);
 
   let passee = $state(false);
@@ -43,7 +43,8 @@
 
   const aujourdhui = dateLocale();
   const joursDepuisSauvegarde = $derived(sauvegarde.valeur ? ecartJours(dateLocale(sauvegarde.valeur), aujourdhui) : undefined);
-  const rappelExport = $derived(nbSeances.valeur > 0 && (joursDepuisSauvegarde === undefined || joursDepuisSauvegarde >= 7));
+  // Pas de rappel de sauvegarde pendant une séance (on a autre chose à faire).
+  const rappelExport = $derived(!enCours.valeur && nbSeances.valeur > 0 && (joursDepuisSauvegarde === undefined || joursDepuisSauvegarde >= 7));
   const installee = window.matchMedia?.('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
   async function lancer(modeleId?: number) {
@@ -60,6 +61,19 @@
     if (!/^\d{4}-\d{2}-\d{2}$/.test(datePassee)) return;
     const id = await demarrerSeance({ modeleId: modelePasse === '' ? undefined : modelePasse, date: datePassee });
     aller(`/seance/${id}`);
+  }
+
+  /** Sous-titre d'un modèle : ses 3 muscles principaux les plus travaillés. */
+  const carteExos = $derived(new Map(exos.valeur.map((e) => [e.id!, e])));
+  function musclesDe(m: Modele): string {
+    const poids = new Map<Muscle, number>();
+    for (const it of m.items) {
+      for (const mu of carteExos.get(it.exerciceId)?.musclesPrincipaux ?? []) poids.set(mu, (poids.get(mu) ?? 0) + it.series);
+    }
+    const top = [...poids.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([mu]) => mu.toLowerCase());
+    if (top.length === 0) return '';
+    const t = top.join(', ');
+    return t.charAt(0).toUpperCase() + t.slice(1);
   }
 
   function ilYA(date: string) {
@@ -88,6 +102,14 @@
     </a>
   {/if}
 
+  {#if nbSeances.pret && nbSeances.valeur === 0 && !enCours.valeur}
+    <div class="carte bienvenue">
+      <h2>Crée ta première séance</h2>
+      <p>Touche un modèle ci-dessous (Push, Pull ou Legs) pour démarrer, ou pars d’une séance vide.</p>
+      <p class="petit gris">Pendant la séance, règle la charge et les répétitions avec − et +, puis valide chaque série avec ✓. La prochaine fois, tes valeurs seront pré-remplies.</p>
+    </div>
+  {/if}
+
   {#if rappelExport}
     <div class="bandeau alerte ligne">
       <div class="flex1">
@@ -105,14 +127,15 @@
         {const d = $derived(derniereParModele.valeur.get(m.id!))}
         <button class="carte modele" onclick={() => lancer(m.id)} disabled={!!enCours.valeur && enCours.valeur.modeleId !== m.id}>
           <span class="nom">{m.nom}</span>
-          <span class="petit gris">{m.items.length} exercice{m.items.length > 1 ? 's' : ''}{d ? ` · ${ilYA(d)}` : ''}</span>
+          <span class="petit gris">{musclesDe(m) || `${m.items.length} exercice${m.items.length > 1 ? 's' : ''}`}</span>
+          <span class="petit gris">{m.items.length} exo{m.items.length > 1 ? 's' : ''}{d ? ` · ${ilYA(d)}` : ' · jamais fait'}</span>
           <span class="jouer"><Icone nom="jouer" taille={20} /></span>
         </button>
       {/each}
     </div>
     <div class="grille2">
       <button class="btn" onclick={() => lancer()} disabled={!!enCours.valeur}><Icone nom="plus" taille={20} /> Séance vide</button>
-      <button class={['btn', { actif: passee }]} onclick={() => (passee = !passee)}><Icone nom="historique" taille={20} /> Séance passée</button>
+      <button class={['btn', { actif: passee }]} onclick={() => (passee = !passee)}><Icone nom="historique" taille={20} /> Autre date</button>
     </div>
     {#if passee}
       <div class="carte passee">
@@ -132,27 +155,15 @@
 
   {#if cles.valeur.length}
     <section>
-      <h2 class="titre-section">Exercices clés</h2>
+      <h2 class="titre-section">Tes tendances</h2>
       <div class="carte">
         <ul class="liste">
           {#each cles.valeur as c (c.exercice.id)}
-            <li>
-              <a class="element" href={`#/progression/${c.exercice.id}`}>
-                <Vignette exercice={c.exercice} taille={44} />
-                <span class="flex1">
-                  <span class="gras">{c.exercice.nom}</span>
-                  <span class="petit gris" style="display:block">
-                    {c.derniere ? `Dernière : ${serieTexte(c.derniere.charge, c.derniere.reps)}` : ''}
-                  </span>
-                </span>
-                {#if c.unRM}
-                  <span class="rm"><span class="chiffres gras">{kg(Math.round(c.unRM * 10) / 10)}</span><span class="petit gris">1RM est.</span></span>
-                {/if}
-              </a>
-            </li>
+            <li><LigneTendance exercice={c.exercice} tendance={c.tendance} /></li>
           {/each}
         </ul>
       </div>
+      <a class="lien" href="#/progression">Tous les progrès</a>
     </section>
   {/if}
 
@@ -212,6 +223,18 @@
     font-size: 1.25rem;
     font-weight: 800;
   }
+  .modele .petit {
+    padding-right: 26px;
+  }
+  .bienvenue {
+    border-color: var(--accent);
+  }
+  .bienvenue h2 {
+    margin-bottom: 6px;
+  }
+  .bienvenue p {
+    margin: 0 0 6px;
+  }
   .jouer {
     position: absolute;
     right: 12px;
@@ -224,11 +247,6 @@
   .lien {
     display: inline-block;
     padding: 14px 0;
-  }
-  .rm {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
   }
   .pied {
     margin-top: 16px;

@@ -1,8 +1,16 @@
 <script lang="ts">
   import { toasts } from '../lib/toast.svelte';
+  import { minuteur } from '../lib/minuteur.svelte';
+  import { ui } from '../lib/ui.svelte';
+
+  // Messages en bas d'écran (zone du pouce), au-dessus de la barre d'onglets
+  // et du minuteur de repos quand ils sont affichés.
+  const bas = $derived(
+    `calc(${ui.pleinEcran ? '0px' : 'var(--nav)'} + var(--bas) + ${minuteur.etat || minuteur.termine ? 88 : 8}px)`,
+  );
 </script>
 
-<div class="zone" aria-live="polite">
+<div class="zone" aria-live="polite" style:bottom={bas}>
   {#each toasts.liste as t (t.id)}
     <div class={['toast', { record: t.type === 'record', erreur: t.type === 'erreur' }]}>
       <span class="flex1">{t.texte}</span>
@@ -20,10 +28,9 @@
     position: fixed;
     left: 8px;
     right: 8px;
-    top: calc(var(--haut) + 8px);
     z-index: 60;
     display: flex;
-    flex-direction: column;
+    flex-direction: column-reverse;
     gap: 8px;
     pointer-events: none;
     max-width: 600px;
@@ -43,11 +50,9 @@
     animation: entree 0.18s ease-out;
   }
   .toast.record {
-    background: #3a3010;
+    background: var(--fond-record);
     border-color: var(--or);
-    color: var(--or);
-    font-size: 1.05rem;
-    padding: 12px 8px 12px 16px;
+    color: var(--texte-record);
   }
   .toast.erreur {
     border-color: var(--rouge);
@@ -57,7 +62,7 @@
   }
   @keyframes entree {
     from {
-      transform: translateY(-12px);
+      transform: translateY(12px);
       opacity: 0;
     }
   }

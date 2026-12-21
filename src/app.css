@@ -8,7 +8,7 @@
   --bord: #2f3542;
   --texte: #f2f4f8;
   --texte-2: #a3acbd;
-  --gris: #7d879a;
+  --gris: #8b95a8;
   --accent: #4fd17a;
   --accent-fonce: #1f6f3c;
   --accent-texte: #06210f;
@@ -16,6 +16,8 @@
   --orange: #ffb547;
   --rouge: #ff6b6b;
   --or: #ffd54a;
+  --fond-record: #3a3010;
+  --texte-record: #ffd54a;
   --rayon: 14px;
   --cible: 52px; /* cible tactile minimale (> 48 px) */
   --haut: env(safe-area-inset-top, 0px);
@@ -42,8 +44,15 @@
   --texte: #12151b;
   --texte-2: #4b5466;
   --gris: #6b7487;
-  --accent: #1f9d4c;
+  --accent: #177a3a;
+  --accent-fonce: #cdebd7;
   --accent-texte: #ffffff;
+  --bleu: #1a63c4;
+  --orange: #9a5b00;
+  --rouge: #c62828;
+  --or: #8a6500;
+  --fond-record: #fff4cc;
+  --texte-record: #5c4300;
   color-scheme: light;
 }
 
@@ -266,7 +275,7 @@ textarea:focus {
 }
 .puce {
   flex: none;
-  min-height: 44px;
+  min-height: 48px;
   padding: 0 14px;
   border-radius: 22px;
   border: 1px solid var(--bord);
@@ -322,7 +331,7 @@ textarea:focus {
 }
 .segment button {
   flex: 1;
-  min-height: 46px;
+  min-height: 48px;
   border: 0;
   border-radius: 10px;
   background: transparent;
