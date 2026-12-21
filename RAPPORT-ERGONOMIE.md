@@ -21,6 +21,10 @@ Quatre testeurs simulés ont manipulé l'appli dans un iPhone émulé :
 
 - **Modèles impossibles à modifier** dès qu'ils contenaient un exercice (ajout, ± séries, repos, réordonner). Les objets lus en base devenaient des proxys Svelte qu'IndexedDB ne sait pas copier. Corrigé dans `src/lib/live.svelte.ts` et ajouté au script de parcours.
 
+## État (décembre 2026)
+
+Les 27 propositions des 4 lots ci-dessous sont implémentées. Les choix de détail sont notés dans `DECISIONS.md` ; le script `scripts/parcours-e2e.cjs` vérifie les principaux nouveaux comportements (plein écran, repos court après échauffement, record sur la ligne, « Ensuite », Remplacer, mise à jour du modèle, balayage dans l'historique, ouverture directe de la séance en cours).
+
 ## Propositions classées
 
 Effort : S = petit, M = moyen, L = gros.

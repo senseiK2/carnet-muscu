@@ -49,8 +49,11 @@
       <li><strong>100 % hors-ligne</strong> : une fois ouverte une première fois, l’appli fonctionne sans réseau.</li>
       <li><strong>Chaque tap est enregistré</strong> immédiatement sur le téléphone. Si l’appli se ferme, la séance reprend où vous en étiez.</li>
       <li><strong>Sauvegarde</strong> : exportez régulièrement (Plus → Export / import). Supprimer l’appli ou les données du navigateur efface tout.</li>
-      <li><strong>É</strong> marque une série d’échauffement : elle n’entre dans aucune statistique.</li>
+      <li><strong>Échauff.</strong> (dans le panneau de la série) marque une série d’échauffement, notée « É » : elle n’entre dans aucune statistique et le repos qui suit est court.</li>
       <li>Touchez une série pour la modifier ; touchez la valeur pour la saisir au clavier si besoin.</li>
+      <li>Menu <strong>⋯</strong> d’un exercice : <strong>Remplacer</strong> (machine prise), réordonner, régler le repos, retirer.</li>
+      <li><strong>Max estimé</strong> : la charge que vous pourriez soulever une seule fois, calculée à partir d’une série de 1 à 10 reps (formule d’Epley).</li>
+      <li><strong>Historique</strong> : balayez une séance vers la gauche pour la supprimer.</li>
     </ul>
   </section>
 </div>

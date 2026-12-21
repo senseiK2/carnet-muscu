@@ -166,10 +166,23 @@ const ok = (c, m) => { if (!c) throw new Error('ÉCHEC : ' + m); console.log('�
   await p.click('[aria-label="Plus de séries"] >> nth=0'); await p.waitForTimeout(300);
   ok((await p.evaluate(() => window.db.modeles.get(1).then((m) => m.items[0].series))) === n0 + 1, 'modèle : +1 série enregistrée');
 
+  // Historique : balayer une séance vers la gauche la supprime, « Annuler » la restaure
+  await p.goto(URL + '#/historique'); await p.waitForSelector('.balayable');
+  const n1 = await nb('seances');
+  const box = await p.locator('.balayable').first().boundingBox();
+  await p.mouse.move(box.x + box.width - 20, box.y + box.height / 2);
+  await p.mouse.down();
+  for (let i = 1; i <= 10; i++) await p.mouse.move(box.x + box.width - 20 - i * 25, box.y + box.height / 2);
+  await p.mouse.up(); await p.waitForTimeout(500);
+  ok((await nb('seances')) === n1 - 1, 'historique : balayage = suppression');
+  await p.click('.toast:has-text("Séance supprimée") >> text=Annuler'); await p.waitForTimeout(300);
+  ok((await nb('seances')) === n1, 'historique : suppression annulée');
+  ok(p.url().endsWith('#/historique'), 'balayage : la séance ne s’ouvre pas');
+
   // Visite de tous les écrans
-  for (const r of ['corps', 'plus', 'modeles', 'modele/1', 'exercices', 'exercice/1', 'exercice/nouveau', 'reglages', 'aide', 'historique', 'progression', 'resume/2']) {
+  for (const r of ['', 'corps', 'plus', 'modeles', 'modele/1', 'exercices', 'exercice/1', 'exercice/nouveau', 'reglages', 'aide', 'historique', 'progression', 'resume/2']) {
     await p.goto(URL + '#/' + r); await p.waitForTimeout(350);
-    await shot('ecran-' + r.replace('/', '-'));
+    await shot('ecran-' + (r.replace('/', '-') || 'accueil'));
   }
   ok(true, 'tous les écrans visités');
 

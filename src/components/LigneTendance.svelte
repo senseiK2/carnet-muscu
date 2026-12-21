@@ -32,7 +32,7 @@
     <span class="gras nom">{exercice.nom}</span>
     <span class={['ecart', tendance.sens]}>{texteEcart}</span>
   </span>
-  <span class={['courbe', tendance.sens]}><MiniCourbe points={tendance.points} /></span>
+  <span class={['courbe', tendance.sens]}><MiniCourbe points={tendance.points} largeur={56} /></span>
   <span class="valeur">
     <span class="chiffres gras">{nombre(tendance.actuel, tendance.mesure === 'reps' ? 0 : 1)}</span>
     <span class="petit gris">{libelle}</span>
@@ -47,10 +47,12 @@
     min-width: 0;
   }
   .nom {
-    display: block;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.25;
   }
   .ecart {
     display: block;
@@ -73,7 +75,7 @@
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    min-width: 64px;
+    min-width: 58px;
     text-align: right;
   }
   .valeur .chiffres {

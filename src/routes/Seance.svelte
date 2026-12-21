@@ -663,7 +663,7 @@
 <style>
   .seance.direct {
     /* Pas de barre d'onglets : place pour le minuteur en bas. */
-    padding-bottom: calc(var(--bas) + 110px);
+    padding-bottom: calc(var(--bas) + 140px);
   }
   .collant {
     position: sticky;
@@ -671,9 +671,7 @@
     z-index: 20;
     margin: calc(-12px - var(--haut)) -12px 10px;
     padding: calc(var(--haut) + 6px) 12px 6px;
-    background: color-mix(in srgb, var(--fond) 94%, transparent);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    background: var(--fond);
     border-bottom: 1px solid var(--bord);
   }
   .collant .entete {
@@ -681,6 +679,11 @@
   }
   .titre {
     min-width: 0;
+  }
+  .titre .petit {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .seance h1 {
     font-size: 1.25rem;

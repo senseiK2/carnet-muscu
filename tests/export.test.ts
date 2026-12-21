@@ -54,6 +54,17 @@ describe('Export / import', () => {
     expect(f2.donnees).toEqual(f1.donnees);
   });
 
+  it('l’import complet garde la date de dernière sauvegarde de l’appareil', async () => {
+    const a = await baseRemplie('sauvegarde-a');
+    await a.reglages.put({ cle: 'derniereSauvegarde', valeur: 1000 });
+    const f = await exporterDonnees(a);
+    const b = new BaseMuscu('sauvegarde-b');
+    await initialiserBase(b);
+    await b.reglages.put({ cle: 'derniereSauvegarde', valeur: 5000 });
+    await importerRemplacer(f, b);
+    expect((await b.reglages.get('derniereSauvegarde'))?.valeur).toBe(5000);
+  });
+
   it('fusion : pas de doublon en réimportant le même fichier', async () => {
     const a = await baseRemplie('fusion-a');
     const f = await exporterDonnees(a);

@@ -79,6 +79,14 @@
           // Un seul point : on élargit l'axe de ±15 jours pour garder des dates lisibles.
           range: bornesX(),
         },
+        // Axe vertical serré autour des valeurs (une seule pesée ne doit pas donner 50 → 150 kg).
+        y: {
+          range: (_u, min, max) => {
+            if (min == null || max == null) return [0, 1];
+            const marge = Math.max((max - min) * 0.15, Math.abs(max) * 0.02, 1);
+            return [Math.max(0, min - marge), max + marge];
+          },
+        },
       },
       axes: [
         {

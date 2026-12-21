@@ -18,17 +18,16 @@
     <div class="progres" style:transform={`scaleX(${minuteur.progression})`}></div>
     <div class="contenu">
       <div class="flex1 gauche">
+        <div class="petit gris">Repos</div>
         <div class="temps chiffres">{formatChrono(minuteur.restantSec)}</div>
-        {#if ui.ensuite}
-          <button class="ensuite" onclick={allerEnsuite}>Ensuite : {ui.ensuite.texte}</button>
-        {:else}
-          <div class="petit gris">Repos</div>
-        {/if}
       </div>
       <button class="btn reglage" aria-label="Retirer 15 secondes" onclick={() => minuteur.ajouter(-15)}>−15</button>
       <button class="btn reglage" aria-label="Ajouter 15 secondes" onclick={() => minuteur.ajouter(15)}>+15</button>
       <button class="btn" onclick={() => minuteur.passer()}>Passer</button>
     </div>
+    {#if ui.ensuite}
+      <button class="ensuite" onclick={allerEnsuite}>Ensuite : <strong>{ui.ensuite.texte}</strong></button>
+    {/if}
   </div>
 {:else if minuteur.termine}
   <div class={['barre fini', { plein: ui.pleinEcran }]}>
@@ -58,13 +57,16 @@
     min-width: 0;
   }
   .ensuite {
+    position: relative;
     display: block;
-    max-width: 100%;
-    padding: 2px 0;
+    width: 100%;
+    min-height: 36px;
+    padding: 0 14px 8px;
+    margin-top: -4px;
     border: 0;
     background: none;
     color: var(--texte-2);
-    font-size: 0.85rem;
+    font-size: 0.9rem;
     text-align: left;
     white-space: nowrap;
     overflow: hidden;
@@ -89,7 +91,7 @@
     align-items: center;
     gap: 8px;
     padding: 8px 8px 8px 14px;
-    min-height: 72px;
+    min-height: 68px;
   }
   .temps {
     font-size: 1.7rem;

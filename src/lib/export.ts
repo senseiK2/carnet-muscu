@@ -268,6 +268,9 @@ export async function importerRemplacer(f: FichierExport, base: BaseMuscu = db):
   const d = f.donnees;
   const exercices = d.exercices.map(versExercice);
   await base.transaction('rw', TABLES.map((t) => base.table(t)), async () => {
+    // La date de dernière sauvegarde est propre à cet appareil : on la garde
+    // (sinon importer un vieux fichier relancerait le rappel de sauvegarde).
+    const sauvegarde = await base.reglages.get('derniereSauvegarde');
     for (const t of TABLES) await base.table(t).clear();
     await base.exercices.bulkPut(exercices);
     await base.modeles.bulkPut(d.modeles);
@@ -275,7 +278,8 @@ export async function importerRemplacer(f: FichierExport, base: BaseMuscu = db):
     await base.series.bulkPut(d.series);
     await base.poids.bulkPut(d.poids);
     await base.cardio.bulkPut(d.cardio);
-    await base.reglages.bulkPut(d.reglages);
+    await base.reglages.bulkPut(d.reglages.filter((r) => r.cle !== 'derniereSauvegarde'));
+    if (sauvegarde) await base.reglages.put(sauvegarde);
   });
 }
 

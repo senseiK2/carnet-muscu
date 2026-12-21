@@ -8,7 +8,7 @@ Web app installable (PWA) de suivi de séances de musculation : 100 % hors-ligne
 - « Dernière fois : 80×8 · 80×8 · 80×7 » et valeurs pré-remplies ; série validée en 1 tap ; boutons ±2,5 kg / ±1 rep ; bouton « É » (échauffement exclu des stats).
 - Minuteur de repos automatique par exercice (+15 s, Passer), son, clignotement, vibration ; écran maintenu allumé.
 - Records détectés en direct, résumé de fin de séance, historique corrigeable (suppression avec « Annuler »).
-- Courbes par exercice (charge max, 1RM estimé) par semaine / mois / année ; séries effectives par muscle et par semaine (cible 10–20).
+- Tendance par exercice (max estimé, écart sur 4 et 12 semaines, mini-courbe) ; courbes par exercice (charge max, max estimé, ou reps au poids du corps) par semaine / mois / année ; séries effectives par muscle et par semaine (cible 10–20).
 - Poids de corps (moyenne mobile 7 jours) et cardio.
 - Bibliothèque FR illustrée de 84 exercices, recherche tolérante (« dev couche »), exercices perso avec photo.
 - Export JSON versionné, CSV, import avec aperçu, fusion ou remplacement ; partage via la feuille de partage du téléphone.

@@ -166,8 +166,8 @@
       <span>Photo (facultatif)</span>
       <div class="ligne">
         <label class="btn flex1">
-          <Icone nom="photo" taille={20} /> {photo ? 'Changer la photo' : 'Prendre une photo'}
-          <input class="cache" type="file" accept="image/*" capture="environment" onchange={choisirPhoto} />
+          <Icone nom="photo" taille={20} /> {photo ? 'Changer la photo' : 'Ajouter une photo'}
+          <input class="cache" type="file" accept="image/*" onchange={choisirPhoto} />
         </label>
         {#if photo}
           <button class="btn danger" onclick={() => (photo = undefined)}>Retirer</button>

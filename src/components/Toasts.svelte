@@ -6,7 +6,7 @@
   // Messages en bas d'écran (zone du pouce), au-dessus de la barre d'onglets
   // et du minuteur de repos quand ils sont affichés.
   const bas = $derived(
-    `calc(${ui.pleinEcran ? '0px' : 'var(--nav)'} + var(--bas) + ${minuteur.etat || minuteur.termine ? 88 : 8}px)`,
+    `calc(${ui.pleinEcran ? '0px' : 'var(--nav)'} + var(--bas) + ${minuteur.etat ? (ui.ensuite ? 120 : 86) : minuteur.termine ? 86 : 8}px)`,
   );
 </script>
 
