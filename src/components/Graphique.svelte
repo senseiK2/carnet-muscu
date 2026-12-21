@@ -30,6 +30,16 @@
     return `${d.getDate()} ${MOIS[d.getMonth()]}`;
   }
 
+  // Bornes de l'axe des dates, calculées à partir des données (avec une marge) :
+  // un seul point donnerait sinon un axe de plusieurs décennies.
+  function bornesX(): [number, number] {
+    const min = Math.min(...x);
+    const max = Math.max(...x);
+    if (!Number.isFinite(min)) return [0, 1];
+    const marge = max === min ? 15 * 86400 : (max - min) * 0.04;
+    return [min - marge, max + marge];
+  }
+
   $effect(() => {
     const el = conteneur;
     if (!el) return;
@@ -43,7 +53,13 @@
       padding: [12, 8, 0, 0],
       cursor: { drag: { x: false, y: false }, points: { size: 8 } },
       legend: { show: true, live: true },
-      scales: { x: { time: false } },
+      scales: {
+        x: {
+          time: false,
+          // Un seul point : on élargit l'axe de ±15 jours pour garder des dates lisibles.
+          range: bornesX(),
+        },
+      },
       axes: [
         {
           ...axe,

@@ -62,6 +62,12 @@ describe('Records', () => {
     expect(battus.map((b) => b.type)).toContain('unrm');
     expect(battus[0].type).toBe('unrm');
     expect(battus.find((b) => b.type === 'charge')?.ancien).toBe(80);
+    // Seul le record de reps pertinent (8) est annoncé, pas ceux à 1, 3 et 5 reps.
+    expect(battus.map((b) => b.type).sort()).toEqual(['charge', 'rm8', 'unrm']);
+  });
+  it('record à 5 reps pour une série de 6', () => {
+    const battus = recordsBattus(serie(100, 6), [serie(95, 5)]);
+    expect(battus.map((b) => b.type)).toContain('rm5');
   });
   it('un échauffement ne bat jamais de record', () => {
     expect(recordsBattus(serie(300, 5, { echauffement: true }), [serie(80, 5)])).toEqual([]);

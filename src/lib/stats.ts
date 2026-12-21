@@ -83,11 +83,9 @@ export async function resumeSeance(seanceId: number, base: BaseMuscu = db): Prom
       precedente = { id: p.id!, date: p.date, volume: volume(sp), nbSeries: seriesTravail(sp).length };
       const tous = [...new Set([...seance.exercices, ...exoIds, ...p.exercices])];
       for (const id of tous) {
-        ecarts.push({
-          exerciceId: id,
-          avant: meilleureSerie(sp.filter((s) => s.exerciceId === id)),
-          maintenant: meilleureSerie(series.filter((s) => s.exerciceId === id)),
-        });
+        const avant = meilleureSerie(sp.filter((s) => s.exerciceId === id));
+        const maintenant = meilleureSerie(series.filter((s) => s.exerciceId === id));
+        if (avant || maintenant) ecarts.push({ exerciceId: id, avant, maintenant });
       }
     }
   }

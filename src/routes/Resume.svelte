@@ -22,6 +22,15 @@
   );
   const nomExo = (i: number) => exos.valeur.find((e) => e.id === i)?.nom ?? '—';
 
+  // Records regroupés par exercice, le plus marquant en premier.
+  const parExercice = $derived.by(() => {
+    const m = new Map<number, NonNullable<typeof resume.valeur>['records']>();
+    const rang = (t: string) => (t === 'unrm' ? 0 : t === 'charge' ? 1 : t === 'reps' ? 2 : 3);
+    for (const r of resume.valeur?.records ?? []) m.set(r.exerciceId, [...(m.get(r.exerciceId) ?? []), r]);
+    for (const l of m.values()) l.sort((a, b) => rang(a.type) - rang(b.type));
+    return [...m.entries()];
+  });
+
   const deltaVolume = $derived.by(() => {
     const r = resume.valeur;
     if (!r?.precedente || r.precedente.volume === 0) return undefined;
@@ -44,8 +53,8 @@
       <div class="stat"><div class="valeur">{r.nbSeries}</div><div class="libelle">Séries de travail{r.nbEchauffements ? ` (+${r.nbEchauffements} échauff.)` : ''}</div></div>
       <div class="stat"><div class="valeur">{nombre(r.volume, 0)} kg</div><div class="libelle">Volume</div></div>
       <div class="stat">
-        <div class="valeur">{r.records.length}</div>
-        <div class="libelle">Record{r.records.length > 1 ? 's' : ''} battu{r.records.length > 1 ? 's' : ''}</div>
+        <div class="valeur">{parExercice.length}</div>
+        <div class="libelle">Exercice{parExercice.length > 1 ? 's' : ''} en record</div>
       </div>
     </div>
 
@@ -53,10 +62,17 @@
       <section class="carte">
         <h2><Icone nom="trophee" taille={20} /> Records</h2>
         <ul class="liste">
-          {#each r.records as rec (rec.exerciceId + rec.type)}
+          {#each parExercice as [exId, recs] (exId)}
+            {const principal = $derived(recs[0])}
             <li class="rec">
-              <div class="gras">{nomExo(rec.exerciceId)}</div>
-              <div class="petit">{rec.libelle} : <strong class="or">{rec.type === 'reps' ? rec.valeur : `${kg(rec.valeur)} kg`}</strong> <span class="gris">(avant {rec.type === 'reps' ? rec.ancien : kg(rec.ancien)})</span></div>
+              <div class="gras">{nomExo(exId)}</div>
+              <div class="petit">
+                {principal.libelle} : <strong class="or">{principal.type === 'reps' ? principal.valeur : `${kg(principal.valeur)} kg`}</strong>
+                <span class="gris">(avant {principal.type === 'reps' ? principal.ancien : kg(principal.ancien)})</span>
+              </div>
+              {#if recs.length > 1}
+                <div class="petit gris">Aussi : {recs.slice(1).map((x) => `${x.libelle.toLowerCase()} ${x.type === 'reps' ? x.valeur : kg(x.valeur) + ' kg'}`).join(' · ')}</div>
+              {/if}
             </li>
           {/each}
         </ul>

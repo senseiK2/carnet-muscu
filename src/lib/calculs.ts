@@ -89,7 +89,11 @@ export function recordsBattus(nouvelle: Serie, historique: Serie[]): RecordBattu
   const avant = records(historique);
   const apres = records([nouvelle]);
   const res: RecordBattu[] = [];
+  // Pour les records « charge à N reps », seul le N le plus proche (≤ reps) est
+  // signalé : 82,5×8 bat le record à 8 reps, inutile d'annoncer aussi 1, 3 et 5.
+  const nPertinent = Math.max(0, ...REPS_RECORDS.filter((n) => n <= nouvelle.reps));
   for (const [type, r] of apres) {
+    if (type.startsWith('rm') && Number(type.slice(2)) !== nPertinent) continue;
     const ancien = avant.get(type);
     if (ancien && r.valeur > ancien.valeur + 1e-9) {
       res.push({ type, libelle: r.libelle, valeur: r.valeur, ancien: ancien.valeur });
