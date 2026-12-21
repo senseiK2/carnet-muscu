@@ -13,13 +13,21 @@
   let materiel = $state<Materiel | ''>('');
   let masques = $state(false);
 
-  const liste = $derived.by(() => {
+  // Filtre muscle : seulement les exercices où il est PRINCIPAL. Ceux où il n'est
+  // que secondaire (ex. développé couché pour les triceps) sont proposés à part.
+  function filtrer(principal: boolean) {
     let l = tous.valeur.filter((e) => e.masque === masques);
-    if (muscle) l = l.filter((e) => e.musclesPrincipaux.includes(muscle as Muscle) || e.musclesSecondaires.includes(muscle as Muscle));
+    if (muscle) {
+      const m = muscle as Muscle;
+      l = l.filter((e) => (principal ? e.musclesPrincipaux.includes(m) : !e.musclesPrincipaux.includes(m) && e.musclesSecondaires.includes(m)));
+    } else if (!principal) return [];
     if (materiel) l = l.filter((e) => e.materiel === materiel);
     l = [...l].sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
     return rechercher(l, requete, (e) => `${e.nom} ${e.musclesPrincipaux.join(' ')}`);
-  });
+  }
+  const liste = $derived(filtrer(true));
+  const secondaires = $derived(filtrer(false));
+  let voirSecondaires = $state(false);
   const nbMasques = $derived(tous.valeur.filter((e) => e.masque).length);
 </script>
 
@@ -33,9 +41,9 @@
   <div class="pile filtres">
     <input type="search" placeholder="Rechercher (ex. « dev couche »)" bind:value={requete} />
     <div class="puces">
-      <button class={['puce', { actif: muscle === '' }]} onclick={() => (muscle = '')}>Tous</button>
+      <button class={['puce', { actif: muscle === '' }]} onclick={() => ((muscle = ''), (voirSecondaires = false))}>Tous</button>
       {#each MUSCLES as m (m)}
-        <button class={['puce', { actif: muscle === m }]} onclick={() => (muscle = muscle === m ? '' : m)}>{m}</button>
+        <button class={['puce', { actif: muscle === m }]} onclick={() => ((muscle = muscle === m ? '' : m), (voirSecondaires = false))}>{m}</button>
       {/each}
     </div>
     <div class="ligne">
@@ -65,6 +73,28 @@
       <li class="vide">Aucun exercice.</li>
     {/each}
   </ul>
+  {#if muscle && secondaires.length}
+    {#if voirSecondaires}
+      <p class="petit gris secondaire">Sollicitent aussi les {muscle.toLowerCase()} (muscle secondaire) :</p>
+      <ul class="liste carte">
+        {#each secondaires as e (e.id)}
+          <li>
+            <a class="element" href={`#/exercice/${e.id}`}>
+              <Vignette exercice={e} />
+              <span class="flex1">
+                <span class="gras">{e.nom}</span>
+                <span class="petit gris" style="display:block">{e.musclesPrincipaux.join(', ') || '—'} · {e.materiel}</span>
+              </span>
+            </a>
+          </li>
+        {/each}
+      </ul>
+    {:else}
+      <button class="btn bloc discret secondaire" onclick={() => (voirSecondaires = true)}>
+        + {secondaires.length} exercice{secondaires.length > 1 ? 's' : ''} qui sollicite{secondaires.length > 1 ? 'nt' : ''} aussi les {muscle.toLowerCase()}
+      </button>
+    {/if}
+  {/if}
 </div>
 
 <style>
@@ -73,5 +103,8 @@
   }
   .liste.carte {
     padding: 0 10px;
+  }
+  .secondaire {
+    margin-top: 12px;
   }
 </style>

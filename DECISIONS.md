@@ -63,6 +63,7 @@ Ce fichier liste les choix faits sans consigne explicite, avec l'option la plus 
 - **Lancement avec une séance en cours** : l'appli l'ouvre directement (au lieu de l'accueil).
 - **Vocabulaire** : « Max estimé (1 rep) » au lieu de « 1RM estimé », « poids du corps » au lieu de « PDC » (une série au poids du corps s'écrit « 8 reps »), « Total soulevé » au lieu de « volume », « à 1 rep » au singulier.
 - **Historique** : recherche (modèle ou exercice), filtre par modèle, en-têtes de mois collants, suppression par balayage vers la gauche (au-delà d'un tiers de la largeur) avec « Annuler ».
+- **Filtre par muscle** (bibliothèque et sélecteur) : seulement les exercices où le muscle est principal ; ceux où il n'est que secondaire (ex. développé couché pour les triceps) sont derrière un bouton « + N exercices qui sollicitent aussi… » en fin de liste.
 - **Pas de charge selon le matériel** : un réglage pour barre / machine / poulie… (2,5 kg par défaut) et un pour haltères et kettlebells (1 kg par défaut).
 - **Photo d'exercice** : sans attribut `capture`, l'iPhone propose Photothèque ou Appareil photo.
 - **Contrastes** : thème clair renforcé (vert, bleu, orange, rouge plus foncés), gris du thème sombre éclairci ; puces et segments à 48 px ; libellés de la barre d'onglets à 0,78 rem.

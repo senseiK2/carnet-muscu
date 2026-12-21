@@ -42,15 +42,23 @@
   let muscle = $state<Muscle | ''>(untrack(() => muscleInitial));
   let materiel = $state<Materiel | ''>('');
 
-  const resultats = $derived.by(() => {
+  // Filtre muscle : seulement les exercices où il est PRINCIPAL ; ceux où il n'est
+  // que secondaire sont proposés à part, en fin de liste.
+  function filtrer(principal: boolean) {
     let l = tous.valeur.filter((e) => !e.masque);
-    if (muscle) l = l.filter((e) => e.musclesPrincipaux.includes(muscle as Muscle) || e.musclesSecondaires.includes(muscle as Muscle));
+    if (muscle) {
+      const m = muscle as Muscle;
+      l = l.filter((e) => (principal ? e.musclesPrincipaux.includes(m) : !e.musclesPrincipaux.includes(m) && e.musclesSecondaires.includes(m)));
+    } else if (!principal) return [];
     if (materiel) l = l.filter((e) => e.materiel === materiel);
     const rang = new Map(recents.valeur.map((id, i) => [id, i]));
     l = [...l].sort((a, b) => (rang.get(a.id!) ?? 99) - (rang.get(b.id!) ?? 99) || a.nom.localeCompare(b.nom, 'fr'));
     // Les muscles principaux comptent aussi dans la recherche (« pec » trouve les pectoraux).
     return rechercher(l, requete, (e) => `${e.nom} ${e.musclesPrincipaux.join(' ')}`);
-  });
+  }
+  const resultats = $derived(filtrer(true));
+  const secondaires = $derived(filtrer(false));
+  let voirSecondaires = $state(false);
 
   async function creer() {
     const nom = requete.trim();
@@ -88,9 +96,9 @@
       <input type="search" placeholder="Rechercher (ex. « dev couche »)" bind:value={requete} autocomplete="off" enterkeyhint="search" />
     </div>
     <div class="puces">
-      <button class={['puce', { actif: muscle === '' }]} onclick={() => (muscle = '')}>Tous</button>
+      <button class={['puce', { actif: muscle === '' }]} onclick={() => ((muscle = ''), (voirSecondaires = false))}>Tous</button>
       {#each MUSCLES as m (m)}
-        <button class={['puce', { actif: muscle === m }]} onclick={() => (muscle = muscle === m ? '' : m)}>{m}</button>
+        <button class={['puce', { actif: muscle === m }]} onclick={() => ((muscle = muscle === m ? '' : m), (voirSecondaires = false))}>{m}</button>
       {/each}
     </div>
     <select bind:value={materiel} aria-label="Matériel">
@@ -114,6 +122,29 @@
         </button>
       </li>
     {/each}
+    {#if muscle && secondaires.length}
+      {#if voirSecondaires}
+        <li class="petit gris intertitre">Sollicitent aussi les {muscle.toLowerCase()} (muscle secondaire) :</li>
+        {#each secondaires as e (e.id)}
+          {const deja = $derived(exclus.includes(e.id!))}
+          <li>
+            <button class="element" disabled={deja} onclick={() => onchoisir(e.id!)}>
+              <Vignette exercice={e} />
+              <span class="flex1">
+                <span class="gras">{e.nom}</span>
+                <span class="petit gris" style="display:block">{e.musclesPrincipaux.join(', ') || '—'} · {e.materiel}{deja ? ' · déjà dans la liste' : ''}</span>
+              </span>
+            </button>
+          </li>
+        {/each}
+      {:else}
+        <li>
+          <button class="btn bloc discret" onclick={() => (voirSecondaires = true)}>
+            + {secondaires.length} exercice{secondaires.length > 1 ? 's' : ''} qui sollicite{secondaires.length > 1 ? 'nt' : ''} aussi les {muscle.toLowerCase()}
+          </button>
+        </li>
+      {/if}
+    {/if}
     {#if requete.trim() && resultats.length === 0}
       <li class="vide">Aucun exercice trouvé pour « {requete.trim()} ».</li>
     {/if}
@@ -184,6 +215,9 @@
   }
   .element:disabled {
     opacity: 0.45;
+  }
+  .intertitre {
+    padding: 14px 0 4px;
   }
   .recent {
     color: var(--bleu);
