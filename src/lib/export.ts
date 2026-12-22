@@ -54,28 +54,37 @@ export function dataUrlVersBlob(url: string): Blob {
 // ——— Export ———
 
 export async function exporterDonnees(base: BaseMuscu = db): Promise<FichierExport> {
-  return base.transaction('r', TABLES.map((t) => base.table(t)), async () => {
-    const exercices: ExerciceExporte[] = [];
-    for (const e of await base.exercices.toArray()) {
-      const { photo, ...reste } = e;
-      exercices.push(photo instanceof Blob ? { ...reste, photo: await blobVersDataUrl(photo) } : reste);
-    }
-    return {
-      application: FORMAT_APPLICATION,
-      version: VERSION_FORMAT,
-      schemaBase: base.verno,
-      exporteLe: new Date().toISOString(),
-      donnees: {
-        exercices,
-        modeles: await base.modeles.toArray(),
-        seances: await base.seances.toArray(),
-        series: await base.series.toArray(),
-        poids: await base.poids.toArray(),
-        cardio: await base.cardio.toArray(),
-        reglages: await base.reglages.toArray(),
-      },
-    };
-  });
+  // Lecture des tables dans une seule transaction ; les photos sont converties APRÈS :
+  // attendre autre chose que la base (ici un Blob) referme la transaction dans un vrai navigateur.
+  const [exercices, modeles, seances, series, poids, cardio, reglages] = await base.transaction('r', TABLES.map((t) => base.table(t)), () =>
+    Promise.all([
+      base.exercices.toArray(),
+      base.modeles.toArray(),
+      base.seances.toArray(),
+      base.series.toArray(),
+      base.poids.toArray(),
+      base.cardio.toArray(),
+      base.reglages.toArray(),
+    ]),
+  );
+  return {
+    application: FORMAT_APPLICATION,
+    version: VERSION_FORMAT,
+    schemaBase: base.verno,
+    exporteLe: new Date().toISOString(),
+    donnees: { exercices: await Promise.all(exercices.map(exerciceExporte)), modeles, seances, series, poids, cardio, reglages },
+  };
+}
+
+/** Une photo illisible ne doit pas empêcher la sauvegarde du reste. */
+async function exerciceExporte({ photo, ...reste }: Exercice): Promise<ExerciceExporte> {
+  if (!(photo instanceof Blob)) return reste;
+  try {
+    return { ...reste, photo: await blobVersDataUrl(photo) };
+  } catch (e) {
+    console.error('Photo illisible', reste.nom, e);
+    return reste;
+  }
 }
 
 const csvCellule = (v: string) => (/[;"\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
