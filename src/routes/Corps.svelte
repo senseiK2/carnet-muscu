@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { aller } from '../lib/router.svelte';
   import { db } from '../lib/db';
   import { live } from '../lib/live.svelte';
   import { moyenneMobile7j, pentePoids } from '../lib/calculs';
@@ -131,7 +132,10 @@
 </script>
 
 <div class="page">
-  <header class="entete"><h1>Corps</h1></header>
+  <header class="entete">
+    <button class="btn icone discret" aria-label="Retour" onclick={() => aller('/plus')}><Icone nom="retour" /></button>
+    <h1>Corps</h1>
+  </header>
 
   <div class="segment">
     <button class={{ actif: onglet === 'poids' }} onclick={() => (onglet = 'poids')}>Poids de corps</button>

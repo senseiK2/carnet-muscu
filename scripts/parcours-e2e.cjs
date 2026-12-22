@@ -47,7 +47,12 @@ const ok = (c, m) => { if (!c) throw new Error('ÉCHEC : ' + m); console.log('�
 
   // 2) Séance du jour Push A
   await p.click('a[href="#/"]');
+  await p.waitForTimeout(300);
+  ok((await p.locator('h1').textContent()) === 'Pull A', 'accueil : après Push A, propose Pull A');
   await p.click('button.modele:has-text("Push A")');
+  await p.waitForTimeout(300);
+  ok((await p.locator('h1').textContent()) === 'Push A' && /80 × 8/.test(await p.locator('.programme').textContent()), 'accueil : autre modèle choisi, avec ses charges prévues');
+  await p.click('text=Commencer');
   await p.waitForSelector('.panneau');
   const derniere = await p.locator('.rangee .avant').allTextContents();
   ok(derniere[0] === '80 × 8' && derniere[1] === '80 × 8', 'affiche la dernière fois sous chaque série : ' + derniere.join(' | '));
@@ -168,6 +173,7 @@ const ok = (c, m) => { if (!c) throw new Error('ÉCHEC : ' + m); console.log('�
   await shot('e2e-courbe');
 
   // 6) Corps
+  await p.click('a[href="#/plus"]');
   await p.click('a[href="#/corps"]');
   await p.click('text=+0,1');
   await p.click('.saisie .btn.primaire');

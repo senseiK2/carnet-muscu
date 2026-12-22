@@ -14,6 +14,7 @@ import {
   preRemplir,
   records,
   erreurSaisie,
+  modeleSuivant,
   recordsBattus,
   recordsDeSeance,
   seriesParMuscle,
@@ -385,5 +386,26 @@ describe('erreurSaisie', () => {
     expect(erreurSaisie('reps', 0)).not.toBeNull();
     expect(erreurSaisie('reps', 120, 'Barre')).not.toBeNull();
     expect(erreurSaisie('reps', 120, 'Poids du corps')).toBeNull(); // gainage : secondes
+  });
+});
+
+describe('modeleSuivant', () => {
+  const [push, pull, legs] = [1, 2, 3];
+  const m = [push, pull, legs];
+  it('suit la liste tant qu’il n’y a pas d’habitude', () => {
+    expect(modeleSuivant(m, [])).toBe(push);
+    expect(modeleSuivant(m, [push])).toBe(pull);
+    expect(modeleSuivant(m, [push, pull, legs])).toBe(push);
+    expect(modeleSuivant([], [])).toBeUndefined();
+  });
+  it('suit l’habitude, même différente de la liste', () => {
+    expect(modeleSuivant(m, [push, legs, pull, push])).toBe(legs);
+  });
+  it('une répétition exceptionnelle ne bloque pas la suite', () => {
+    expect(modeleSuivant(m, [push, pull, legs, push, push])).toBe(pull);
+    expect(modeleSuivant(m, [push, push, push])).toBe(push);
+  });
+  it('ignore les modèles supprimés', () => {
+    expect(modeleSuivant(m, [push, 99])).toBe(pull);
   });
 });

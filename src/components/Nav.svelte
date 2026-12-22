@@ -1,14 +1,12 @@
 <script lang="ts">
-  import Icone from './Icone.svelte';
   import { routeur } from '../lib/router.svelte';
   import { ui } from '../lib/ui.svelte';
 
   const ONGLETS = [
-    { chemin: '', libelle: 'Accueil', icone: 'accueil', pages: ['', 'seance', 'resume'] },
-    { chemin: 'historique', libelle: 'Historique', icone: 'historique', pages: ['historique'] },
-    { chemin: 'progression', libelle: 'Progrès', icone: 'progression', pages: ['progression'] },
-    { chemin: 'corps', libelle: 'Corps', icone: 'corps', pages: ['corps'] },
-    { chemin: 'plus', libelle: 'Plus', icone: 'menu', pages: ['plus', 'modeles', 'modele', 'exercices', 'exercice', 'donnees', 'reglages', 'aide'] },
+    { chemin: '', libelle: 'Séance', pages: ['', 'seance', 'resume'] },
+    { chemin: 'historique', libelle: 'Historique', pages: ['historique'] },
+    { chemin: 'progression', libelle: 'Progrès', pages: ['progression'] },
+    { chemin: 'plus', libelle: 'Plus', pages: ['plus', 'corps', 'modeles', 'modele', 'exercices', 'exercice', 'donnees', 'reglages', 'aide'] },
   ];
 </script>
 
@@ -16,7 +14,6 @@
 <nav class="nav" aria-label="Navigation principale">
   {#each ONGLETS as o (o.chemin)}
     <a class={{ actif: o.pages.includes(routeur.page) }} href={'#/' + o.chemin} aria-current={o.pages.includes(routeur.page) ? 'page' : undefined}>
-      <Icone nom={o.icone} />
       <span>{o.libelle}</span>
     </a>
   {/each}
@@ -41,12 +38,12 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 2px;
     height: var(--nav);
     color: var(--gris);
     text-decoration: none;
-    font-size: 0.78rem;
-    font-weight: 700;
+    font-family: var(--police-titre);
+    font-size: 1.35rem;
+    font-weight: 600;
   }
   a.actif {
     color: var(--accent);

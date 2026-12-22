@@ -32,7 +32,7 @@
     if (!ecart) return 'Nouveau';
     if (tendance.sens === 'stable') return `Stable sur ${ecart.periode}`;
     const signe = ecart.v > 0 ? '+' : '−';
-    return `${tendance.sens === 'hausse' ? '↑' : '↓'} ${signe}${nombre(Math.abs(ecart.v), unite === 'reps' ? 0 : 2)} ${unite} sur ${ecart.periode}`;
+    return `${tendance.sens === 'hausse' ? '↑' : '↓'} ${signe}${nombre(Math.abs(ecart.v), unite === 'reps' ? 0 : tendance.mesure === 'unrm' ? 1 : 2)} ${unite} sur ${ecart.periode}`;
   });
 </script>
 

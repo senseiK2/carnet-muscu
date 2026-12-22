@@ -2,12 +2,15 @@
   import { db } from '../lib/db';
   import { live } from '../lib/live.svelte';
   import { aller } from '../lib/router.svelte';
-  import { demarrerSeance } from '../lib/seance';
+  import { demarrerSeance, derniereFois } from '../lib/seance';
+  import { modeleSuivant, preRemplir } from '../lib/calculs';
+  import { poidsBarre } from '../lib/disques';
+  import { kg } from '../lib/format';
+  import Charge from '../components/Charge.svelte';
   import { exercicesCles } from '../lib/stats';
-  import { dateLocale, ecartJours, formatDateCourte, formatDateLongue, formatDuree } from '../lib/dates';
+  import { dateLocale, ecartJours, formatDateLongue, formatDuree } from '../lib/dates';
   import { toasts } from '../lib/toast.svelte';
   import type { Exercice, Modele, Muscle, Seance } from '../lib/types';
-  import Icone from '../components/Icone.svelte';
   import LigneTendance from '../components/LigneTendance.svelte';
 
   const enCours = live(() => () => db.seances.where('statut').equals('en_cours').first(), undefined as Seance | undefined);
@@ -19,23 +22,59 @@
     },
     undefined as string | undefined,
   );
-  const derniereParModele = live(
-    () => () =>
-      db.seances
-        .where('statut')
-        .equals('terminee')
-        .toArray()
-        .then((l) => {
-          const m = new Map<number, string>();
-          for (const s of l) if (s.modeleId !== undefined && (m.get(s.modeleId) ?? '') < s.date) m.set(s.modeleId, s.date);
-          return m;
-        }),
-    new Map<number, string>(),
+  /** Séances terminées, de la plus ancienne à la plus récente. */
+  const faites = live(
+    () => () => db.seances.where('statut').equals('terminee').toArray().then((l) => l.sort((a, b) => a.debut - b.debut)),
+    [] as Seance[],
   );
   const nbSeances = live(() => () => db.seances.count(), 0);
   const sauvegarde = live(() => () => db.reglages.get('derniereSauvegarde').then((r) => r?.valeur as number | undefined), undefined as number | undefined);
   const exos = live(() => () => db.exercices.toArray(), [] as Exercice[]);
   const cles = live(() => () => exercicesCles(4), [] as Awaited<ReturnType<typeof exercicesCles>>);
+
+  /** Modèle choisi à la main ; sinon celui de la séance en cours, sinon le suivant dans l'habitude. */
+  let choisi = $state<number | null>(null);
+  const propose = $derived(
+    modeleSuivant(
+      modeles.valeur.map((m) => m.id!),
+      faites.valeur.flatMap((s) => (s.modeleId === undefined ? [] : [s.modeleId])),
+    ),
+  );
+  const modele = $derived(modeles.valeur.find((m) => m.id === (enCours.valeur ? enCours.valeur.modeleId : (choisi ?? propose))));
+  const faitesDuModele = $derived(modele ? faites.valeur.filter((s) => s.modeleId === modele.id) : []);
+  const derniereDate = $derived(faitesDuModele.at(-1)?.date);
+  /** Durée habituelle : moyenne des 3 dernières séances de ce modèle, hors durées aberrantes. */
+  const duree = $derived.by(() => {
+    const l = faitesDuModele.map((s) => (s.fin ?? s.debut) - s.debut).filter((d) => d > 10 * 60_000 && d < 4 * 3_600_000).slice(-3);
+    return l.length ? l.reduce((a, b) => a + b, 0) / l.length : null;
+  });
+  const faitAujourdhui = $derived.by(() => {
+    const s = faites.valeur.findLast((x) => x.date === aujourdhui);
+    return s ? (modeles.valeur.find((m) => m.id === s.modeleId)?.nom ?? 'Séance libre') : null;
+  });
+
+  /** Exercices du modèle, avec la première série de travail prévue. */
+  const programme = live(
+    () => {
+      const items = modele?.items ?? [];
+      return async () => {
+        const res: { exercice: Exercice; charge: number; reps: number }[] = [];
+        for (const it of items) {
+          const e = await db.exercices.get(it.exerciceId);
+          if (!e) continue;
+          const d = await derniereFois(it.exerciceId, Date.now() + 60_000);
+          const v = preRemplir(d.series.filter((x) => !x.echauffement), 0, e.materiel);
+          res.push({ exercice: e, charge: v.charge, reps: v.reps });
+        }
+        return res;
+      };
+    },
+    [] as { exercice: Exercice; charge: number; reps: number }[],
+  );
+  /** Charge dessinée : la barre la plus lourde de la séance, sinon le premier exercice. */
+  const vedette = $derived(
+    programme.valeur.filter((x) => poidsBarre(x.exercice.materiel) !== undefined).sort((a, b) => b.charge - a.charge)[0] ?? programme.valeur[0],
+  );
 
   let passee = $state(false);
   let datePassee = $state(dateLocale(Date.now() - 86_400_000));
@@ -78,64 +117,62 @@
 
   function ilYA(date: string) {
     const n = ecartJours(date, aujourdhui);
-    return n === 0 ? 'aujourd’hui' : n === 1 ? 'hier' : `il y a ${n} j`;
+    return n === 0 ? 'aujourd’hui' : n === 1 ? 'hier' : `il y a ${n} jours`;
   }
 </script>
 
-<div class="page">
-  <header class="entete">
-    <div class="flex1">
-      <h1>Carnet Muscu</h1>
-      <div class="gris petit">{formatDateLongue(aujourdhui)}</div>
-    </div>
-    <a class="btn icone discret" href="#/reglages" aria-label="Réglages"><Icone nom="reglages" /></a>
+<div class="page accueil">
+  <header>
+    <div class="jour">{formatDateLongue(aujourdhui)}{faitAujourdhui && !enCours.valeur ? `. ${faitAujourdhui} fait, la suite :` : ''}</div>
+    <h1>{enCours.valeur ? (nomEnCours.valeur ?? 'Séance libre') : (modele?.nom ?? 'Séance libre')}</h1>
+    <p class="infos">
+      {#if enCours.valeur}
+        Commencée il y a {formatDuree(Date.now() - enCours.valeur.debut)}
+      {:else if modele}
+        {musclesDe(modele) || 'Aucun exercice'}{duree ? `, environ ${formatDuree(duree)}` : ''}. {derniereDate ? `Dernière fois ${ilYA(derniereDate)}.` : 'Jamais fait.'}
+      {:else}
+        Aucun modèle : ajoute tes exercices au fur et à mesure.
+      {/if}
+    </p>
   </header>
 
-  {#if enCours.valeur}
-    <a class="carte reprendre" href={`#/seance/${enCours.valeur.id}`}>
-      <div class="flex1">
-        <div class="petit">Séance en cours</div>
-        <div class="titre">{nomEnCours.valeur ?? 'Séance libre'}</div>
-        <div class="petit">Commencée il y a {formatDuree(Date.now() - enCours.valeur.debut)}</div>
-      </div>
-      <span class="btn primaire">Reprendre</span>
-    </a>
+  {#if vedette}
+    <div class="dessin"><Charge charge={vedette.charge} reps={vedette.reps} materiel={vedette.exercice.materiel} entiere /></div>
   {/if}
 
-  {#if nbSeances.pret && nbSeances.valeur === 0 && !enCours.valeur}
-    <div class="carte bienvenue">
-      <h2>Bienvenue !</h2>
-      <p>Touche un modèle ci-dessous pour démarrer ta première séance.</p>
-      <p class="petit gris">Push = pecs, épaules, triceps · Pull = dos, biceps · Legs = jambes. Alterne-les au fil de la semaine.</p>
-    </div>
+  {#if enCours.valeur}
+    <a class="btn primaire bloc commencer" href={`#/seance/${enCours.valeur.id}`}>Reprendre</a>
+  {:else}
+    <button class="btn primaire bloc commencer" onclick={() => lancer(modele?.id)}>Commencer</button>
+  {/if}
+
+  {#if nbSeances.pret && nbSeances.valeur === 0}
+    <p class="infos">Push = pecs, épaules, triceps. Pull = dos, biceps. Legs = jambes. Alterne-les au fil de la semaine.</p>
+  {/if}
+
+  {#if programme.valeur.length}
+    <ul class="programme">
+      {#each programme.valeur as x (x.exercice.id)}
+        <li><span>{x.exercice.nom}</span><strong>{x.charge === 0 ? `${x.reps} reps` : `${kg(x.charge)} × ${x.reps}`}</strong></li>
+      {/each}
+    </ul>
   {/if}
 
   {#if rappelExport}
-    <div class="bandeau alerte ligne">
-      <div class="flex1">
-        <strong>Fais une copie de tes données</strong>
-        <div class="petit gris">Tes séances sont seulement sur ce téléphone. Dernière copie : {joursDepuisSauvegarde === undefined ? 'jamais' : `il y a ${joursDepuisSauvegarde} jours`}.</div>
-      </div>
-      <a class="btn" href="#/donnees">Copier</a>
-    </div>
+    <a class="rappel" href="#/donnees"
+      ><span>Tes séances ne sont que sur ce téléphone. {joursDepuisSauvegarde === undefined ? 'Aucune copie faite.' : `Dernière copie il y a ${joursDepuisSauvegarde} jours.`}</span><strong>Copier</strong></a
+    >
   {/if}
 
+  {#if !enCours.valeur}
   <section>
-    <h2 class="titre-section">Lancer une séance</h2>
-    <div class="modeles">
+    <h2>Autre séance</h2>
+    <div class="choix">
       {#each modeles.valeur as m (m.id)}
-        {const d = $derived(derniereParModele.valeur.get(m.id!))}
-        <button class="carte modele" onclick={() => lancer(m.id)} disabled={!!enCours.valeur && enCours.valeur.modeleId !== m.id}>
-          <span class="nom">{m.nom}</span>
-          <span class="petit gris">{musclesDe(m) || `${m.items.length} exercice${m.items.length > 1 ? 's' : ''}`}</span>
-          <span class="petit gris">{m.items.length} exo{m.items.length > 1 ? 's' : ''}{d ? ` · ${ilYA(d)}` : ' · jamais fait'}</span>
-          <span class="jouer"><Icone nom="jouer" taille={20} /></span>
-        </button>
+        <button class={['btn modele', { choisi: m.id === modele?.id }]} aria-pressed={m.id === modele?.id} onclick={() => ((choisi = m.id!), window.scrollTo({ top: 0, behavior: 'smooth' }))}>{m.nom}</button>
       {/each}
-    </div>
-    <div class="grille2">
-      <button class="btn" onclick={() => lancer()} disabled={!!enCours.valeur}><Icone nom="plus" taille={20} /> Séance vide</button>
-      <button class={['btn', { actif: passee }]} onclick={() => (passee = !passee)}><Icone nom="historique" taille={20} /> Autre date</button>
+      <button class="btn" onclick={() => lancer()}>Séance vide</button>
+      <button class="btn" aria-expanded={passee} onclick={() => (passee = !passee)}>Autre date</button>
     </div>
     {#if passee}
       <div class="carte passee">
@@ -152,104 +189,113 @@
     {/if}
     <a class="lien" href="#/modeles">Gérer les modèles</a>
   </section>
+  {/if}
 
   {#if cles.valeur.length}
     <section>
-      <h2 class="titre-section">Tes tendances</h2>
-      <div class="carte">
+      <h2>Tes tendances</h2>
         <ul class="liste">
           {#each cles.valeur as c (c.exercice.id)}
             <li><LigneTendance exercice={c.exercice} tendance={c.tendance} /></li>
           {/each}
         </ul>
-      </div>
       <a class="lien" href="#/progression">Tous les progrès</a>
     </section>
   {/if}
 
-  <section class="pied petit gris">
-    <p>Dernière copie : {sauvegarde.valeur ? formatDateCourte(dateLocale(sauvegarde.valeur)) : 'jamais'} · <a class="lien-pied" href="#/donnees">Sauvegarde</a></p>
-    {#if !installee}
-      <p><a class="lien-pied" href="#/aide">Installer l’appli sur l’écran d’accueil</a></p>
-    {/if}
-  </section>
+  {#if !installee}
+    <p><a class="lien" href="#/aide">Installer l’appli sur l’écran d’accueil</a></p>
+  {/if}
 </div>
 
 <style>
-  .reprendre {
+  .accueil {
+    font-family: var(--police-titre);
+    font-size: 1.35rem;
+    line-height: 1.25;
+    padding-top: 16px;
+    padding-bottom: calc(var(--nav) + var(--bas) + 24px);
+  }
+  h1 {
+    font-size: 5.4rem;
+    font-weight: 800;
+    line-height: 1;
+    overflow-wrap: anywhere;
+  }
+  .infos {
+    margin: 0;
+    color: var(--gris);
+  }
+  .dessin {
+    margin-top: 12px;
+  }
+  .commencer {
+    display: flex;
+    min-height: 68px;
+    margin: 14px 0;
+    font-size: 1.9rem;
+    font-weight: 700;
+  }
+  .programme {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .programme li {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 3px 0;
+  }
+  .programme span {
+    min-width: 0;
+  }
+  .programme strong {
+    flex: none;
+  }
+  .rappel {
     display: flex;
     align-items: center;
-    gap: 12px;
-    border-color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 14%, var(--carte));
-    color: var(--texte);
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 56px;
+    margin-top: 14px;
+    padding: 10px 0;
+    border-block: 1px solid var(--bord);
+    color: var(--texte-2);
     text-decoration: none;
   }
-  .reprendre .titre {
-    font-size: 1.3rem;
-    font-weight: 800;
+  .rappel strong {
+    color: var(--accent);
   }
-  .titre-section {
-    margin: 18px 0 8px;
-    font-size: 1rem;
-    color: var(--texte-2);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+  section {
+    margin-top: 24px;
   }
-  .modeles {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 10px;
-    margin-bottom: 10px;
+  h2 {
+    margin-bottom: 8px;
   }
-  .modele {
-    position: relative;
+  .choix {
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-    min-height: 92px;
-    margin: 0;
-    text-align: left;
-    color: var(--texte);
+    flex-wrap: wrap;
+    gap: 8px;
   }
-  .modele:disabled {
-    opacity: 0.5;
+  .choix .btn {
+    flex: 1 0 auto;
   }
-  .modele:active {
-    transform: scale(0.97);
-  }
-  .modele .nom {
-    font-size: 1.25rem;
-    font-weight: 800;
-  }
-  .modele .petit {
-    padding-right: 26px;
-  }
-  .bienvenue {
-    border-color: var(--bleu);
-  }
-  .bienvenue h2 {
-    margin-bottom: 6px;
-  }
-  .bienvenue p {
-    margin: 0 0 6px;
-  }
-  .jouer {
-    position: absolute;
-    right: 12px;
-    bottom: 12px;
-    color: var(--texte-2);
+  .choisi {
+    border-color: var(--accent);
+    color: var(--accent);
   }
   .passee {
     margin-top: 10px;
   }
-  .lien,
-  .lien-pied {
+  .liste {
+    font-family: system-ui, sans-serif;
+    font-size: 1rem;
+  }
+  .lien {
     display: inline-block;
     padding: 12px 0;
-  }
-  .pied {
-    margin-top: 16px;
+    color: var(--texte-2);
   }
 </style>

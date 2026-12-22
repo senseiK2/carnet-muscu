@@ -2,6 +2,7 @@
   import Icone from '../components/Icone.svelte';
 
   const LIENS = [
+    { href: '#/corps', icone: 'corps', titre: 'Corps', sous: 'Poids et cardio' },
     { href: '#/modeles', icone: 'modeles', titre: 'Modèles de séance', sous: 'Push A, Pull A, Legs A…' },
     { href: '#/exercices', icone: 'halteres', titre: 'Exercices', sous: 'Bibliothèque et exercices perso' },
     { href: '#/donnees', icone: 'partager', titre: 'Sauvegarde', sous: 'Copie de tes données, nouveau téléphone' },

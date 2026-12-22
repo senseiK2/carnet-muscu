@@ -62,6 +62,9 @@ Ce fichier liste les choix faits sans consigne explicite, avec l'option la plus 
 - **Police** : Saira Extra Condensed (licence OFL), embarquée dans l'appli pour rester hors-ligne ; titres partout, tous les textes en séance et au repos.
 - **Exercice actif en grand** : dessin de la charge, poids et reps en grands chiffres (toujours modifiables au clavier), séries du jour face à la dernière fois. Les autres exercices tiennent sur une ligne à toucher ; les pastilles d'en-tête disparaissent. La photo de l'exercice est dans le menu ⋯.
 - **Dessin selon le matériel** : barre (20 kg) et barre EZ (10 kg) avec les disques de chaque côté, haltère, kettlebell, pile de plaques (machine, poulie), lest suspendu ; sans charge, un bâton de craie par rep (60 au plus). Les crans de la pile sont indicatifs. Disques supposés : 25, 20, 15, 10, 5, 2,5 et 1,25 kg ; ce qui ne tombe pas juste est signalé.
+- **Accueil** : une seule séance mise en avant, avec sa barre la plus lourde, « Commencer » puis les exercices et la première série prévue. La séance proposée est celle qui a suivi, la dernière fois, le modèle qu'on vient de faire (à défaut, la suivante dans la liste). Toucher un autre modèle le met en avant sans le lancer : deux taps au lieu d'un, mais on voit ce qui est prévu et on ne lance rien par erreur.
+- **Rappel de sauvegarde** : sous les exercices, plus en tête d'écran.
+- **Onglets** : Séance, Historique, Progrès, Plus. « Corps » (poids et cardio) passe dans « Plus ».
 - **Repos** : le minuteur est un disque rouge qui se vide ; réduit, il tient sur une ligne pour ne pas cacher « Valider ».
 - **Saisies refusées** : charge au-delà de 700 kg, 0 rep, plus de 100 reps (600 au poids du corps, pour le gainage en secondes). L'ancienne valeur revient, avec un message.
 - **Premier record** : la première séance d'un exercice fixe la référence ; un type de record n'est battu que s'il existait dans une séance précédente.

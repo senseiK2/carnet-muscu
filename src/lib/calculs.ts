@@ -460,6 +460,24 @@ export function tendance(
   };
 }
 
+// ——— Prochaine séance ———
+
+/**
+ * Modèle à proposer sur l'accueil, d'après l'habitude : celui qui a suivi, la
+ * dernière fois, le modèle qu'on vient de faire. Sans précédent, le suivant dans
+ * la liste (Push → Pull → Legs → Push). Un même modèle répété sans exception reste proposé.
+ * - `modeles` : identifiants des modèles, dans l'ordre de la liste ;
+ * - `faits` : modèles des séances terminées, de la plus ancienne à la plus récente.
+ */
+export function modeleSuivant(modeles: number[], faits: number[]): number | undefined {
+  const h = faits.filter((id) => modeles.includes(id));
+  const dernier = h.at(-1);
+  if (dernier === undefined) return modeles[0];
+  for (let i = h.length - 2; i >= 0; i--) if (h[i] === dernier && h[i + 1] !== dernier) return h[i + 1];
+  if (h.length >= 3 && h.every((id) => id === dernier)) return dernier;
+  return modeles[(modeles.indexOf(dernier) + 1) % modeles.length];
+}
+
 // ——— Texte compact d'une liste de séries ———
 
 /**

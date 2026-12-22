@@ -818,7 +818,7 @@
     padding-bottom: 20px;
   }
   .panneau {
-    scroll-margin-top: calc(var(--haut) + 66px);
+    scroll-margin-top: calc(var(--haut) + 76px);
   }
   .tete-exo {
     display: flex;

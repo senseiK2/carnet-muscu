@@ -27,7 +27,7 @@
   --bas: env(safe-area-inset-bottom, 0px);
   --gauche: env(safe-area-inset-left, 0px);
   --droite: env(safe-area-inset-right, 0px);
-  --nav: 64px;
+  --nav: 56px;
   color-scheme: dark;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   font-size: 17px;

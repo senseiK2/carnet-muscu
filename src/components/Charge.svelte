@@ -4,12 +4,12 @@
   import { DISQUES, disquesParCote, poidsBarre } from '../lib/disques';
   import { nombre } from '../lib/format';
 
-  let { charge, reps, materiel }: { charge: number; reps: number; materiel?: string } = $props();
+  let { charge, reps, materiel, entiere = false }: { charge: number; reps: number; materiel?: string; /** Barre entière, disques des deux côtés. */ entiere?: boolean } = $props();
 
   const barre = $derived(poidsBarre(materiel));
   const disques = $derived(barre === undefined ? [] : disquesParCote(charge, barre).disques);
   /** Beaucoup de disques : on les amincit pour que la barre tienne à l'écran. */
-  const serrage = $derived(Math.min(1, 270 / Math.max(1, disques.reduce((t, d) => t + d.largeur + 2, 0))));
+  const serrage = $derived(Math.min(1, (entiere ? 100 : 270) / Math.max(1, disques.reduce((t, d) => t + d.largeur + 2, 0))));
 
   /** Pile de plaques : la charge choisie, avec quelques crans autour. */
   const pile = $derived.by(() => {
@@ -23,7 +23,16 @@
 
 <div class="charge" aria-hidden="true">
   {#if barre !== undefined}
-    <div class="barre-dessin">
+    <div class={['barre-dessin', { entiere }]}>
+      {#if entiere}
+        <span class="manchon"></span>
+        {#each disques.toReversed() as d, i (i)}
+          <span class="disque" style:width={`${d.largeur * serrage}px`} style:height={`${d.hauteur}%`} style:background={d.fond} style:color={d.encre}
+            >{d.kg >= 5 && serrage > 0.7 ? d.kg : ''}</span
+          >
+        {/each}
+        <span class="bague"></span>
+      {/if}
       <span class="tige"></span>
       <span class="bague"></span>
       {#each disques as d, i (i)}
@@ -99,6 +108,17 @@
     height: 12px;
     margin-right: -2px;
     background: #a7a39b;
+  }
+  .entiere .tige {
+    flex: 1;
+    margin: 0 -2px;
+  }
+  .entiere .manchon {
+    width: 28px;
+    border-radius: 4px;
+  }
+  .entiere {
+    padding: 0 12px;
   }
   .bague {
     width: 12px;
