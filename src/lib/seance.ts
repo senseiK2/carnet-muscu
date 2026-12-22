@@ -61,7 +61,7 @@ export async function demarrerSeance(
     // modèle (sinon un modèle à 4 séries n'en propose plus que 2 de travail).
     const b: Brouillon = { nb: {}, val: {} };
     for (const it of modele?.items ?? []) {
-      const d = await derniereFois(it.exerciceId, debut, id, base);
+      const d = await derniereFois(it.exerciceId, debut, id, base, modele?.id);
       b.nb[it.exerciceId] = it.series + d.series.filter((x) => x.echauffement).length;
     }
     await ecrireBrouillon(id, b, base);
@@ -72,20 +72,25 @@ export async function demarrerSeance(
 /**
  * Séries de « la dernière fois » pour un exercice : toutes les séries de la
  * dernière séance (antérieure à `avant`, hors séance courante) où il a été fait,
- * quel que soit le modèle, triées par ordre.
+ * triées par ordre. Avec `modeleId`, la dernière séance de ce modèle passe d'abord
+ * (jour lourd et jour léger ne se mélangent pas) ; à défaut, la plus récente.
  */
 export async function derniereFois(
   exerciceId: number,
   avant: number,
   exclureSeanceId?: number,
   base: BaseMuscu = db,
+  modeleId?: number,
 ): Promise<{ series: Serie[]; date?: string }> {
   const candidates = await base.series
     .where('[exerciceId+faiteA]')
     .between([exerciceId, -Infinity], [exerciceId, avant], true, false)
     .reverse()
     .toArray();
-  const derniere = candidates.find((s) => s.seanceId !== exclureSeanceId);
+  const ids = [...new Set(candidates.map((s) => s.seanceId))].filter((x) => x !== exclureSeanceId);
+  const duModele = modeleId === undefined ? undefined : (await base.seances.bulkGet(ids)).find((s) => s?.modeleId === modeleId)?.id;
+  const choisie = duModele ?? ids[0];
+  const derniere = candidates.find((s) => s.seanceId === choisie);
   if (!derniere) return { series: [] };
   const series = candidates.filter((s) => s.seanceId === derniere.seanceId).sort((a, b) => a.ordre - b.ordre);
   const seance = await base.seances.get(derniere.seanceId);

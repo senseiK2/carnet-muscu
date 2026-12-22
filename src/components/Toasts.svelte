@@ -5,18 +5,17 @@
 
   // Messages en bas d'écran (zone du pouce), au-dessus de la barre d'onglets
   // et du minuteur de repos quand ils sont affichés.
-  // En séance : messages en haut (sous l'en-tête collant), pour ne jamais
-  // cacher « Valider » ni « Passer ».
+  // En séance : un seul message à la fois, sur l'en-tête, pour ne jamais cacher
+  // l'exercice, le chrono, « Valider » ni « Passer ».
   const enHaut = $derived(ui.pleinEcran);
-  const haut = $derived(`calc(var(--haut) + ${minuteur.etat && ui.reposPlein ? 56 : 112}px)`);
   const bas = $derived(
     `calc(${ui.pleinEcran ? '0px' : 'var(--nav)'} + var(--bas) + ${minuteur.etat ? (ui.ensuite ? 120 : 86) : minuteur.termine ? 86 : 8}px)`,
   );
 </script>
 
-<div class="zone" aria-live="polite" style:bottom={enHaut ? undefined : bas} style:top={enHaut ? haut : undefined}>
-  {#each toasts.liste as t (t.id)}
-    <div class={['toast', { record: t.type === 'record', erreur: t.type === 'erreur' }]}>
+<div class="zone" aria-live="polite" style:bottom={enHaut ? undefined : bas} style:top={enHaut ? 'calc(var(--haut) + 5px)' : undefined}>
+  {#each enHaut ? toasts.liste.slice(-1) : toasts.liste as t (t.id)}
+    <div class={['toast', { ligne: enHaut && t.type !== 'erreur', record: t.type === 'record', erreur: t.type === 'erreur' }]}>
       <span class="flex1">{t.texte}</span>
       {#if t.annuler}
         <button class="btn discret annuler" onclick={() => toasts.annuler(t)}>Annuler</button>
@@ -54,6 +53,11 @@
     box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
     font-weight: 600;
     animation: entree 0.18s ease-out;
+  }
+  .toast.ligne span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .toast.record {
     background: var(--fond-record);

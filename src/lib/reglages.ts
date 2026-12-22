@@ -43,6 +43,11 @@ export async function ecrireReglages(modif: Partial<Reglages>, base: BaseMuscu =
   await base.reglages.put({ cle: 'preferences', valeur: { ...actuel, ...modif } });
 }
 
+/** Applique le thème enregistré (au lancement, après une restauration). */
+export async function appliquerTheme() {
+  document.documentElement.classList.toggle('clair', (await lireReglage<string>('theme', 'sombre')) === 'clair');
+}
+
 /** Pas de charge selon le matériel de l'exercice. */
 export function pasPourMateriel(r: Reglages, materiel?: string): number {
   return materiel === 'Haltères' || materiel === 'Kettlebell' ? r.pasHalteres : r.pasCharge;

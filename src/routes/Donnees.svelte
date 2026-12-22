@@ -11,7 +11,7 @@
     type Apercu,
     type FichierExport,
   } from '../lib/export';
-  import { ecrireReglage } from '../lib/reglages';
+  import { appliquerTheme, ecrireReglage } from '../lib/reglages';
   import { dateLocale, formatDateLongue } from '../lib/dates';
   import { nombre } from '../lib/format';
   import { aller } from '../lib/router.svelte';
@@ -21,9 +21,12 @@
 
   const sauvegarde = live(() => () => db.reglages.get('derniereSauvegarde').then((r) => r?.valeur as number | undefined), undefined as number | undefined);
   const compte = live(
-    () => async () => ({ seances: await db.seances.count(), series: await db.series.count() }),
-    { seances: 0, series: 0 },
+    () => async () => ({ seances: await db.seances.count(), series: await db.series.count(), poids: await db.poids.count(), cardio: await db.cardio.count() }),
+    { seances: 0, series: 0, poids: 0, cardio: 0 },
   );
+
+  /** Rien de noté sur ce téléphone : on propose de tout récupérer, réglages compris. */
+  const telephoneVide = $derived(compte.pret && compte.valeur.seances + compte.valeur.poids + compte.valeur.cardio === 0);
 
   let occupe = $state(false);
   let apercu = $state<Apercu | null>(null);
@@ -92,7 +95,7 @@
     occupe = true;
     try {
       const b = await importerFusionner(fichier);
-      toasts.afficher(`Fusion terminée : ${fmt(b.seances)} séances et ${fmt(b.series)} séries ajoutées`, { duree: 6000 });
+      toasts.afficher(`Fusion terminée : ${fmt(b.seances)} séances et ${fmt(b.series)} séries${b.poids ? `, ${fmt(b.poids)} pesée${b.poids > 1 ? 's' : ''}` : ''} ajoutées`, { duree: 6000 });
       apercu = null;
       fichier = null;
     } catch (e) {
@@ -108,12 +111,14 @@
     occupe = true;
     try {
       // Copie de sécurité en mémoire pour pouvoir annuler.
+      const vide = telephoneVide;
       const avant = await exporterDonnees();
       await importerRemplacer(fichier);
+      await appliquerTheme();
       await minuteur.passer();
       apercu = null;
       fichier = null;
-      toasts.afficher('Données remplacées', { annuler: () => importerRemplacer(avant), duree: 10000 });
+      toasts.afficher(vide ? 'Tout est récupéré' : 'Données remplacées', { annuler: () => importerRemplacer(avant).then(appliquerTheme), duree: 10000 });
     } catch (e) {
       console.error(e);
       toasts.afficher('Échec de l’import : aucune donnée modifiée', { type: 'erreur' });
@@ -169,10 +174,15 @@
           {#if apercu.exporteLe}<br />Exporté le {new Date(apercu.exporteLe).toLocaleString('fr-FR')}{/if}
         </p>
       </div>
+      {#if telephoneVide}
+        <button class="btn bloc grand primaire" disabled={occupe} onclick={remplacer}>Tout récupérer</button>
+        <p class="lecture gris">Séances, pesées, cardio, modèles et réglages reviennent comme sur la copie.</p>
+      {:else}
       <button class="btn bloc grand primaire" disabled={occupe} onclick={fusionner}>Fusionner avec mes données</button>
-      <p class="lecture gris">Ajoute ce qui manque, sans doublon (une séance déjà présente est ignorée).</p>
+      <p class="lecture gris">Ajoute ce qui manque, sans doublon (une séance déjà présente est ignorée). Les réglages de ce téléphone ne changent pas : thème, sons, objectif de poids.</p>
       <button class="btn bloc danger" disabled={occupe} onclick={remplacer}>Remplacer toutes mes données</button>
       <p class="lecture gris">Efface les données de ce téléphone et les remplace par le fichier (« Annuler » possible juste après).</p>
+      {/if}
     {/if}
   </section>
 

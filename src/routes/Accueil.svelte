@@ -68,12 +68,13 @@
   const programme = live(
     () => {
       const items = modele?.items ?? [];
+      const modeleId = modele?.id;
       return async () => {
         const res: Prevu[] = [];
         for (const it of items) {
           const e = await db.exercices.get(it.exerciceId);
           if (!e) continue;
-          const d = await derniereFois(it.exerciceId, Date.now() + 60_000);
+          const d = await derniereFois(it.exerciceId, Date.now() + 60_000, undefined, db, modeleId);
           const travail = d.series.filter((x) => !x.echauffement);
           const v = preRemplir(travail, 0, e.materiel, it.reps);
           res.push({ exercice: e, series: it.series, visees: it.reps, connu: travail.length > 0, charge: v.charge, reps: v.reps });

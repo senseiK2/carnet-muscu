@@ -108,7 +108,7 @@
     const avant = s.statut === 'en_cours' ? Date.now() + 60_000 : s.debut;
     for (const exId of s.exercices) {
       if (untrack(() => dernieres[exId]) !== undefined) continue;
-      void derniereFois(exId, avant, id).then((d) => (dernieres[exId] = d));
+      void derniereFois(exId, avant, id, db, s.modeleId).then((d) => (dernieres[exId] = d));
     }
   });
 
@@ -274,7 +274,7 @@
   async function sortir(exId: number) {
     outils = null;
     const avant = await sortirDuSuperset(id, exId);
-    if (avant) toasts.afficher(`${exos.get(exId)?.nom ?? 'Exercice'} sorti du superset`, { annuler: () => annulerSuperset(id, avant) });
+    if (avant) toasts.afficher(`Sorti du superset : ${exos.get(exId)?.nom ?? 'exercice'}`, { annuler: () => annulerSuperset(id, avant) });
   }
 
   function sauverBrouillon() {
@@ -543,7 +543,7 @@
     if (ancien === null) return;
     const a = await remplacerExercice(id, ancien, nouveauId);
     brouillon = await lireBrouillon(id);
-    if (dernieres[nouveauId] === undefined) dernieres[nouveauId] = await derniereFois(nouveauId, Date.now() + 60_000, id);
+    if (dernieres[nouveauId] === undefined) dernieres[nouveauId] = await derniereFois(nouveauId, Date.now() + 60_000, id, db, seance?.modeleId);
     choix = null;
     toasts.afficher(`${exos.get(ancien)?.nom ?? 'Exercice'} → ${exos.get(nouveauId)?.nom ?? 'exercice'}`, {
       annuler: async () => {
@@ -555,10 +555,33 @@
     defilerVersFocus(nouveauId);
   }
 
+  /** Exercice écourté : les séries faites restent, les autres sortent du plan. */
+  function arreterLa(exId: number) {
+    outils = null;
+    if (!brouillon) return;
+    const nb = brouillon.nb[exId];
+    const val = $state.snapshot(brouillon.val[exId]);
+    const n = validees(exId).length;
+    const faites = seriesTravail(validees(exId)).length;
+    brouillon.nb[exId] = n;
+    delete brouillon.val[exId];
+    choix = null;
+    sauverBrouillon();
+    toasts.afficher(`Arrêté à ${faites} série${faites > 1 ? 's' : ''} : ${exos.get(exId)?.nom ?? 'exercice'}`, {
+      annuler: () => {
+        if (!brouillon) return;
+        if (nb === undefined) delete brouillon.nb[exId];
+        else brouillon.nb[exId] = nb;
+        if (val) brouillon.val[exId] = val;
+        sauverBrouillon();
+      },
+    });
+  }
+
   async function retirer(exId: number) {
     outils = null;
     const a = await retirerExercice(id, exId);
-    toasts.afficher(`${exos.get(exId)?.nom ?? 'Exercice'} retiré`, { annuler: () => annulerRetrait(a) });
+    toasts.afficher(`Retiré : ${exos.get(exId)?.nom ?? 'exercice'}`, { annuler: () => annulerRetrait(a) });
   }
 
   /** « Terminer » : confirmation s'il reste des séries. */
@@ -682,7 +705,7 @@
 <svelte:window onpointerdown={deverrouillerAudio} />
 
 {#if seance && brouillon}
-  <div class={['page seance', { direct: enDirect }]}>
+  <div class={['page seance', { direct: enDirect, serre: enDirect && !!minuteur.etat && !ui.reposPlein }]}>
     <header class="collant">
       <div class="entete">
         <button class="btn icone discret" aria-label="Retour" onclick={() => (enDirect ? aller('/') : retour('/historique'))}><Icone nom="retour" /></button>
@@ -747,6 +770,7 @@
               <button class="btn" disabled={blocs(seance.exercices, groupes).length < 2} onclick={() => ((outils = null), (reorganiser = true))}>Réordonner</button>
               <button class="btn" onclick={() => ((outils = null), (lierAvec = exId))}>Superset avec…</button>
               {#if g}<button class="btn" onclick={() => sortir(exId)}>Sortir du superset</button>{/if}
+              {#if ls.some((x) => x.serie) && !estTermine(exId)}<button class="btn" onclick={() => arreterLa(exId)}>Je m’arrête là</button>{/if}
               <button class="btn danger" onclick={() => retirer(exId)}>Retirer</button>
               <div class="repos">
                 <span class="gris">Repos</span>
@@ -970,6 +994,10 @@
   .seance.direct {
     /* Pas de barre d'onglets : place pour le minuteur en bas. */
     padding-bottom: calc(var(--bas) + 80px);
+  }
+  /* Repos réduit en barre : le dessin rapetisse pour laisser « Valider » visible. */
+  .serre :global(.charge) {
+    height: 84px;
   }
   .collant {
     position: sticky;
@@ -1332,6 +1360,9 @@
     }
     .valeur.poids.long {
       font-size: 4.2rem;
+    }
+    .serre :global(.charge) {
+      display: none;
     }
     .tableau {
       margin-top: 4px;

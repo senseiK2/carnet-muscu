@@ -30,6 +30,7 @@
   const toutAZero = $derived(semaines.valeur.length > 0 && semaines.valeur.every((x) => x.muscles.size === 0));
   let ouvert = $state(false);
   let aide = $state(false);
+  let aideMax = $state(false);
 
   // Muscles affichés : les grands groupes, plus tout muscle travaillé cette semaine.
   const PRINCIPAUX: Muscle[] = ['Pectoraux', 'Épaules', 'Triceps', 'Dorsaux', 'Haut du dos', 'Biceps', 'Quadriceps', 'Ischios', 'Fessiers', 'Mollets', 'Abdos'];
@@ -69,7 +70,16 @@
   <header class="entete"><h1>Progrès</h1></header>
 
   <h2>Tendances par exercice</h2>
-  <p class="gris intro">Max estimé sauf mention, comparé aux 4 semaines d’avant.</p>
+  <p class="gris intro">
+    Max estimé sauf mention, comparé aux 4 semaines d’avant.
+    <button class="aide-btn" aria-label="Qu’est-ce que le max estimé ?" aria-expanded={aideMax} onclick={() => (aideMax = !aideMax)}>?</button>
+  </p>
+  {#if aideMax}
+    <p class="lecture explication">
+      Le <strong>max estimé</strong> est la charge que tu pourrais soulever une seule fois. L’appli le calcule avec tes séries de 1 à 10 reps, donc il est plus
+      haut que ce que tu as vraiment soulevé : 20 kg × 10 donne environ 26,7 kg. Il permet de comparer des séries différentes. Pas besoin de le tester en salle.
+    </p>
+  {/if}
   {#if exercices.valeur.length > 6}
     <input type="search" placeholder="Rechercher un exercice" bind:value={requete} />
   {/if}
@@ -162,7 +172,7 @@
     inset: -11px;
   }
   .explication {
-    margin: 10px 0 0;
+    margin: 10px 0;
     padding: 10px;
     border-radius: var(--rayon);
     background: var(--fond-2);

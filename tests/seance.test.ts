@@ -273,4 +273,21 @@ describe('Supersets', () => {
     const c = await recule(h);
     expect(c.fin! - c.debut).toBeGreaterThanOrEqual(2 * h);
   });
+
+  it('dernière fois : le même modèle d’abord, sinon la plus récente', async () => {
+    const [push, pull] = await base.modeles.toArray();
+    const bench = push.items[0].exerciceId;
+    const autre = push.items[1].exerciceId;
+    const s1 = await demarrerSeance({ modeleId: push.id, date: '2024-01-06' }, base);
+    await validerSerie(s1, bench, tr(70, 10), base);
+    const s2 = await demarrerSeance({ modeleId: pull.id, date: '2024-01-08' }, base);
+    await validerSerie(s2, bench, tr(90, 3), base);
+    await validerSerie(s2, autre, tr(30, 8), base);
+    const avant = new Date('2024-01-10').getTime();
+    const charge = async (e: number, m?: number) => (await derniereFois(e, avant, undefined, base, m)).series[0]?.charge;
+    expect(await charge(bench, push.id)).toBe(70);
+    expect(await charge(bench, pull.id)).toBe(90);
+    expect(await charge(bench)).toBe(90);
+    expect(await charge(autre, push.id)).toBe(30);
+  });
 });

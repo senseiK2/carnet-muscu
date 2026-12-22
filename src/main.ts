@@ -8,7 +8,7 @@ import App from './App.svelte';
 import { db, initialiserBase } from './lib/db';
 import { ui } from './lib/ui.svelte';
 import { minuteur } from './lib/minuteur.svelte';
-import { lireReglage, ecrireReglage } from './lib/reglages';
+import { appliquerTheme, lireReglage, ecrireReglage } from './lib/reglages';
 import { initialiserPwa } from './lib/pwa.svelte';
 import { seanceEnCours } from './lib/seance';
 import { aller } from './lib/router.svelte';
@@ -20,8 +20,7 @@ async function demarrer() {
     console.error('Initialisation de la base impossible', e);
   }
   // Thème (sombre par défaut).
-  const theme = await lireReglage<string>('theme', 'sombre');
-  document.documentElement.classList.toggle('clair', theme === 'clair');
+  await appliquerTheme();
 
   // Premier lancement : demander un stockage persistant (évite l'effacement par le navigateur).
   if (!(await lireReglage<boolean>('persistDemande', false))) {

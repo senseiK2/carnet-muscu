@@ -29,10 +29,23 @@
   // champ vide à la toute première pesée.
   const proposee = $derived(poids.valeur.find((p) => p.date === jour)?.kg ?? poids.valeur.at(-1)?.kg);
   const affichee = $derived(valeur ?? proposee);
-  const existe = $derived(poids.valeur.some((p) => p.date === jour));
+  const mesureDuJour = $derived(poids.valeur.find((p) => p.date === jour));
+  const existe = $derived(!!mesureDuJour);
+
+  /** Limites d'une pesée plausible, en kg. */
+  const MIN = 20;
+  const MAX = 300;
 
   function ajuster(d: number) {
-    valeur = Math.max(20, arrondi((affichee ?? 75) + d));
+    valeur = Math.min(MAX, Math.max(MIN, arrondi((affichee ?? 75) + d)));
+  }
+
+  let toutesMesures = $state(false);
+  /** Une mesure touchée dans la liste s'ouvre dans le formulaire du haut. */
+  function ouvrirMesure(p: Poids) {
+    jour = p.date;
+    valeur = null;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   /** Passage à un nouveau jour : la date proposée suit, sauf si une autre a été choisie. */
@@ -51,6 +64,10 @@
     }
     const kg = Math.round(affichee * 10) / 10;
     actualiserJour();
+    if (jour > aujourdhui) {
+      toasts.afficher('Cette date n’est pas encore passée', { type: 'erreur' });
+      return;
+    }
     let avant: Poids | undefined;
     await db.transaction('rw', db.poids, async () => {
       const deja = await db.poids.where('date').equals(jour).first();
@@ -66,7 +83,9 @@
 
   async function supprimerPoids(p: Poids) {
     await db.poids.delete(p.id!);
-    toasts.afficher('Mesure supprimée', { annuler: () => db.poids.put(p) });
+    valeur = null;
+    if (jour === p.date) jour = aujourdhui;
+    toasts.afficher('Mesure supprimée', { annuler: () => db.poids.put(p), duree: 10000 });
   }
 
   const visibles = $derived(periode === 0 ? poids.valeur : poids.valeur.filter((p) => p.date >= ajouterJours(dateLocale(), -periode)));
@@ -144,8 +163,18 @@
   }
 
   function lireValeur(e: Event) {
-    const n = Number((e.currentTarget as HTMLInputElement).value.replace(',', '.'));
-    if (Number.isFinite(n) && n > 0) valeur = n;
+    const el = e.currentTarget as HTMLInputElement;
+    const texte = el.value.replace(',', '.').trim();
+    const n = Number(texte);
+    if (texte !== '' && n >= MIN && n <= MAX) {
+      valeur = n;
+      return;
+    }
+    // L'ancienne valeur revient, et on dit pourquoi.
+    el.value = affichee === undefined ? '' : nombre(affichee, 1);
+    if (texte === '') return;
+    const oubli = n / 10 >= MIN && n / 10 <= MAX ? ` Tu voulais dire ${nombre(n / 10, 1)} ?` : '';
+    toasts.afficher(`Le poids doit être entre ${MIN} et ${MAX} kg.${oubli}`, { type: 'erreur', duree: 5000 });
   }
 </script>
 
@@ -187,6 +216,9 @@
         <button class="btn" onclick={() => ajuster(1)}>+1</button>
       </div>
       <button class="btn bloc primaire grand" disabled={affichee === undefined} onclick={enregistrer}>{existe ? 'Mettre à jour' : 'Enregistrer'}</button>
+      {#if mesureDuJour}
+        <button class="btn bloc danger discret" onclick={() => supprimerPoids(mesureDuJour)}>Supprimer cette mesure</button>
+      {/if}
     </section>
 
     <section class="carte">
@@ -246,20 +278,23 @@
 
     {#if poids.valeur.length}
       <section class="carte">
-        <h2>Mesures récentes</h2>
+        <h2>{toutesMesures ? 'Toutes les mesures' : 'Mesures récentes'}</h2>
         <ul class="liste">
-          {#each poids.valeur.slice(-10).reverse() as p (p.id)}
+          {#each (toutesMesures ? poids.valeur : poids.valeur.slice(-10)).toReversed() as p (p.id)}
             <li>
               <LigneBalayable onsupprimer={() => supprimerPoids(p)}>
-                <div class="ligne mesure">
+                <button class="element mesure" onclick={() => ouvrirMesure(p)}>
                   <span class="flex1">{formatDateLongue(p.date)}</span>
                   <span class="chiffres gras">{nombre(p.kg, 1)} kg</span>
-                </div>
+                </button>
               </LigneBalayable>
             </li>
           {/each}
         </ul>
-        <p class="petit gris">Balaie une mesure vers la gauche pour la supprimer.</p>
+        {#if poids.valeur.length > 10 && !toutesMesures}
+          <button class="btn bloc discret" onclick={() => (toutesMesures = true)}>Voir les {poids.valeur.length} mesures</button>
+        {/if}
+        <p class="petit gris">Touche une mesure pour la corriger ou la supprimer.</p>
       </section>
     {/if}
   {:else}

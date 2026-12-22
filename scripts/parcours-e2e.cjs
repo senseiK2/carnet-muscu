@@ -195,9 +195,10 @@ const ok = (c, m) => { if (!c) throw new Error('ÉCHEC : ' + m); console.log('�
   // Efface tout, puis réimporte
   await p.evaluate(async () => { await window.db.series.clear(); await window.db.seances.clear(); await window.db.poids.clear(); });
   await p.setInputFiles('input[type=file]', chemin);
-  await p.waitForSelector('text=Remplacer toutes mes données');
+  const tout = p.locator('button:has-text("Tout récupérer"), button:has-text("Remplacer toutes mes données")');
+  await tout.waitFor();
   ok(true, 'aperçu : ' + (await p.locator('.gros').textContent()).trim());
-  await p.click('text=Remplacer toutes mes données');
+  await tout.click();
   await p.waitForTimeout(500);
   const apres = { seances: await nb('seances'), series: await nb('series'), poids: await nb('poids') };
   ok(JSON.stringify(avant) === JSON.stringify(apres), 'réimport identique : ' + JSON.stringify(apres));
