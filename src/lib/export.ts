@@ -158,7 +158,7 @@ const VERIFS: Record<NomTable, Verif> = {
     !estId(x.id) ? 'id' :
     !estTexte(x.nom) ? 'nom' :
     !Array.isArray(x.items) ||
-    !x.items.every((i: Record<string, unknown>) => i && estNombre(i.exerciceId) && estNombre(i.series) && opt(i.reposSec, estNombre))
+    !x.items.every((i: Record<string, unknown>) => i && estNombre(i.exerciceId) && estNombre(i.series) && opt(i.reposSec, estNombre) && opt(i.reps, estNombre))
       ? 'items' :
     !opt(x.supersets, estSupersets) ? 'supersets' : null,
   seances: (x) =>

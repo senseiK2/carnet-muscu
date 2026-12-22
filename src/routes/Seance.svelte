@@ -175,7 +175,7 @@
   }
 
   function valeurParDefaut(exId: number, index: number): SerieProposee {
-    return preRemplir(dernieres[exId]?.series ?? [], index, exos.get(exId)?.materiel);
+    return preRemplir(dernieres[exId]?.series ?? [], index, exos.get(exId)?.materiel, itemsModele.get(exId)?.reps);
   }
 
   function lignesDe(exId: number): Ligne[] {
@@ -369,7 +369,11 @@
     // Valeurs modifiées par rapport à la dernière fois : on les propage aux séries suivantes.
     // Une valeur déjà notée mais identique à la dernière fois (ajout d'un échauffement) n'est pas un choix.
     const ls = lignes.get(exId) ?? [];
-    const reference = (x: Ligne) => precedente(exId, ls, x) ?? valeurParDefaut(exId, x.index);
+    const visees = itemsModele.get(exId)?.reps;
+    const reference = (x: Ligne) => {
+      const p = precedente(exId, ls, x);
+      return p ? { charge: p.charge, reps: visees ?? p.reps } : valeurParDefaut(exId, x.index);
+    };
     const pareil = (x: SerieProposee, y: { charge: number; reps: number }) => x.charge === y.charge && x.reps === y.reps;
     if (!v.echauffement && !pareil(v, reference(l))) {
       for (const x of ls) {

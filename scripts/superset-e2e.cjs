@@ -29,11 +29,27 @@ async function parcours(b, nom, viewport) {
   await p.locator('[aria-label="Moins de séries"]').nth(4).click(); await pause();
   const m = await p.evaluate(() => window.db.modeles.get(1));
   ok(m.supersets.length === 1 && m.items.slice(4).every((i) => m.supersets[0].includes(i.exerciceId)), 'modèle : deux exercices liés');
+  // Reps visées : 8 au clavier sur le 1er, + sur le 2e, valeur refusée, vidé, repos remis par défaut sans perdre les reps
+  const r = p.locator('[aria-label="Reps par série"]');
+  await r.nth(0).fill('8'); await r.nth(0).press('Enter'); await pause();
+  await p.locator('[aria-label="Plus de reps"]').nth(1).click(); await pause();
+  await p.locator('[aria-label="Plus de reps"]').nth(1).click(); await pause();
+  await r.nth(2).fill('0'); await r.nth(2).press('Enter'); await pause();
+  ok((await r.nth(2).inputValue()) === '' && (await p.locator('.toast.erreur').count()) === 1, 'modèle : 0 rep refusé');
+  await p.locator('[aria-label="Plus de repos"]').nth(0).click(); await pause();
+  await p.click('text=Repos par défaut'); await pause();
+  const it = await p.evaluate(() => window.db.modeles.get(1).then((x) => x.items));
+  ok(it[0].reps === 8 && it[0].reposSec === undefined && it[1].reps === 11 && it[2].reps === undefined, 'modèle : reps visées enregistrées');
+  await p.evaluate(() => scrollTo(0, 0)); await pause(); await shot('modele-reps');
+  await r.nth(1).fill(''); await r.nth(1).press('Enter'); await pause();
+  ok((await p.evaluate(() => window.db.modeles.get(1).then((x) => x.items[1].reps))) === undefined, 'modèle : champ vidé = comme la dernière fois');
   await p.locator('.lien.lie').scrollIntoViewIfNeeded(); await shot('modele');
   await p.goto(URL + '#/'); await p.waitForSelector('.programme .lie');
+  ok((await p.locator('.programme strong').first().textContent()) === '4 × 8 reps', 'accueil : reps du modèle');
   await shot('accueil');
 
   await p.click('text=Commencer'); await p.waitForSelector('.panneau');
+  ok((await p.locator('.rangee .jour').allTextContents()).every((t) => t === '20 × 8'), 'séance : 8 reps proposées à chaque série');
   await p.locator('.resume-exo:has-text("Dips")').click(); await pause(600);
   ok((await legende()).includes('Superset, série 1') && /puis Extension triceps.*sans repos/s.test(await p.locator('.valider').textContent()), 'le bouton annonce l’exercice enchaîné');
   await shot('a1');
@@ -94,6 +110,22 @@ async function parcours(b, nom, viewport) {
   await p.locator('.maj').scrollIntoViewIfNeeded(); await shot('resume');
   await p.click('text=Mettre à jour le modèle'); await pause();
   ok((await p.evaluate(() => window.db.modeles.get(1))).supersets.length === 2, 'modèle mis à jour');
+  // Séance suivante : charges de la dernière fois, reps du modèle ; valider sans rien changer ne touche pas aux suivantes
+  await p.evaluate(async () => {
+    const bench = (await window.db.modeles.get(1)).items[0].exerciceId;
+    const { id, ...b } = await window.db.series.where('exerciceId').equals(bench).first();
+    await window.db.series.update(id, { charge: 80, reps: 12 });
+    await window.db.series.add({ ...b, ordre: 1, charge: 70, reps: 12, faiteA: b.faiteA + 1 });
+  });
+  await p.goto(URL + '#/'); await p.waitForSelector('button.modele');
+  await p.click('button.modele:has-text("Push A")'); await p.click('text=Commencer'); await p.waitForSelector('.panneau'); await pause(400);
+  const jours = () => p.locator('.rangee .jour').allTextContents();
+  ok((await jours()).slice(0, 2).join() === '80 × 8,70 × 8', 'séance suivante : charge de la dernière fois, reps du modèle');
+  await valider(); await pause(900);
+  if (await p.locator('.ecran-repos').count()) await p.click('text=Voir la séance');
+  if (!(await actif()).startsWith('Développé couché')) await p.locator('.resume-exo:has-text("Développé couché")').click();
+  await pause(400);
+  ok((await jours()).slice(0, 2).join() === '80 × 8,70 × 8', 'valider sans rien changer : la série suivante garde sa charge');
   ok(erreurs.length === 0, 'aucune erreur dans la console' + erreurs.join(' / '));
   await ctx.close();
 }

@@ -208,15 +208,16 @@ export function valeursParDefaut(materiel?: string): SerieProposee {
 /**
  * Pré-remplissage : la série n reprend la série n de la dernière fois ; s'il y a
  * plus de séries aujourd'hui, on reprend la dernière série de la dernière fois.
+ * `repsVisees` (réglage du modèle) remplace les reps des séries de travail ; la charge reste celle de la dernière fois.
  * `derniereFois` = séries de la dernière séance où l'exercice a été fait, dans l'ordre.
  */
-export function preRemplir(derniereFois: Pick<Serie, 'charge' | 'reps' | 'echauffement' | 'ordre'>[], index: number, materiel?: string): SerieProposee {
-  if (derniereFois.length === 0) return valeursParDefaut(materiel);
+export function preRemplir(derniereFois: Pick<Serie, 'charge' | 'reps' | 'echauffement' | 'ordre'>[], index: number, materiel?: string, repsVisees?: number): SerieProposee {
+  if (derniereFois.length === 0) return { ...valeursParDefaut(materiel), ...(repsVisees ? { reps: repsVisees } : {}) };
   const tri = [...derniereFois].sort((a, b) => a.ordre - b.ordre);
   const s = tri[Math.min(index, tri.length - 1)];
   // Au-delà des séries de la dernière fois, la série reprise est toujours une série de travail.
   const echauffement = index < tri.length ? s.echauffement : false;
-  return { charge: s.charge, reps: s.reps, echauffement };
+  return { charge: s.charge, reps: (!echauffement && repsVisees) || s.reps, echauffement };
 }
 
 export interface PointDate {
@@ -565,13 +566,13 @@ export function changementsModele(
 }
 
 /** Applique les changements retenus à une liste d'items de modèle. */
-export function appliquerChangements<T extends { exerciceId: number; series: number; reposSec?: number }>(items: T[], changements: Changement[]): T[] {
-  let l: { exerciceId: number; series: number; reposSec?: number }[] = items.map((i) => ({ ...i }));
+export function appliquerChangements<T extends { exerciceId: number; series: number; reps?: number; reposSec?: number }>(items: T[], changements: Changement[]): T[] {
+  let l: { exerciceId: number; series: number; reps?: number; reposSec?: number }[] = items.map((i) => ({ ...i }));
   const ordre = changements.find((c) => c.type === 'ordre');
   if (ordre && ordre.type === 'ordre') l = ordre.ordre.map((id) => l.find((i) => i.exerciceId === id)!).filter(Boolean);
   for (const c of changements) {
     if (c.type === 'series') l = l.map((i) => (i.exerciceId === c.exerciceId ? { ...i, series: c.apres } : i));
-    if (c.type === 'remplacement') l = l.map((i) => (i.exerciceId === c.ancien ? { exerciceId: c.nouveau, series: i.series } : i));
+    if (c.type === 'remplacement') l = l.map((i) => (i.exerciceId === c.ancien ? { exerciceId: c.nouveau, series: i.series, ...(i.reps ? { reps: i.reps } : {}) } : i));
   }
   for (const c of changements) {
     if (c.type !== 'ajout') continue;

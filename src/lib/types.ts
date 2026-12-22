@@ -55,6 +55,8 @@ export interface Exercice {
 export interface ItemModele {
   exerciceId: number;
   series: number;
+  /** Reps visées par série de travail ; absent = comme la dernière fois. */
+  reps?: number;
   reposSec?: number;
 }
 

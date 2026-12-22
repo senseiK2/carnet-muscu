@@ -57,6 +57,7 @@
   interface Prevu {
     exercice: Exercice;
     series: number;
+    visees?: number;
     /** Faux si l'exercice n'a jamais été fait : charge et reps ne sont alors qu'un point de départ. */
     connu: boolean;
     charge: number;
@@ -73,8 +74,8 @@
           if (!e) continue;
           const d = await derniereFois(it.exerciceId, Date.now() + 60_000);
           const travail = d.series.filter((x) => !x.echauffement);
-          const v = preRemplir(travail, 0, e.materiel);
-          res.push({ exercice: e, series: it.series, connu: travail.length > 0, charge: v.charge, reps: v.reps });
+          const v = preRemplir(travail, 0, e.materiel, it.reps);
+          res.push({ exercice: e, series: it.series, visees: it.reps, connu: travail.length > 0, charge: v.charge, reps: v.reps });
         }
         return res;
       };
@@ -169,7 +170,7 @@
       {#each programme.valeur as x (x.exercice.id)}
         {const g = $derived(supersets.find((s) => s.includes(x.exercice.id!)))}
         {#if g?.[0] === x.exercice.id}<li class="infos lie">Superset</li>{/if}
-        <li class={{ lie: !!g, fin: g?.at(-1) === x.exercice.id }}><span>{x.exercice.nom}</span><strong>{!x.connu ? `${x.series} série${x.series > 1 ? 's' : ''}` : x.charge === 0 ? `${x.reps} reps` : `${kg(x.charge)} × ${x.reps}`}</strong></li>
+        <li class={{ lie: !!g, fin: g?.at(-1) === x.exercice.id }}><span>{x.exercice.nom}</span><strong>{!x.connu ? x.visees ? `${x.series} × ${x.visees} reps` : `${x.series} série${x.series > 1 ? 's' : ''}` : x.charge === 0 ? `${x.reps} reps` : `${kg(x.charge)} × ${x.reps}`}</strong></li>
       {/each}
     </ul>
   {/if}

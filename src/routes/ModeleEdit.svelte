@@ -5,6 +5,7 @@
   import { toasts } from '../lib/toast.svelte';
   import { demarrerSeance, seanceEnCours } from '../lib/seance';
   import { couper, deplacer as deplacerDans, lier, normaliser, regrouper } from '../lib/superset';
+  import { erreurSaisie } from '../lib/calculs';
   import { formatChrono } from '../lib/dates';
   import type { Exercice, ItemModele, Modele } from '../lib/types';
   import Icone from '../components/Icone.svelte';
@@ -59,6 +60,34 @@
 
   const changerSeries = (i: number, d: number) => majItems((l) => l.map((x, k) => (k === i ? { ...x, series: Math.max(1, x.series + d) } : x)));
 
+  const definirReps = (i: number, reps: number | undefined) => majItems((l) => l.map((x, k) => (k === i ? { ...x, reps } : x)));
+
+  function saisirReps(i: number, el: HTMLInputElement) {
+    const it = modele.valeur?.items[i];
+    if (!it) return;
+    const t = el.value.trim();
+    if (t === '') {
+      void definirReps(i, undefined);
+      return;
+    }
+    const n = Number(t.replace(',', '.'));
+    const erreur = erreurSaisie('reps', n, parId.get(it.exerciceId)?.materiel);
+    if (erreur) {
+      el.value = it.reps === undefined ? '' : String(it.reps);
+      toasts.afficher(erreur, { type: 'erreur' });
+      return;
+    }
+    void definirReps(i, Math.round(n));
+  }
+
+  /** ± : part de 10 si rien n'est réglé. */
+  function changerReps(i: number, d: number) {
+    const it = modele.valeur?.items[i];
+    if (!it) return;
+    const n = it.reps === undefined ? 10 : it.reps + d;
+    if (!erreurSaisie('reps', n, parId.get(it.exerciceId)?.materiel)) void definirReps(i, n);
+  }
+
   const changerRepos = (i: number, d: number) =>
     majItems((l) =>
       l.map((x, k) => {
@@ -68,7 +97,7 @@
       }),
     );
 
-  const reposParDefaut = (i: number) => majItems((l) => l.map((x, k) => (k === i ? { exerciceId: x.exerciceId, series: x.series } : x)));
+  const reposParDefaut = (i: number) => majItems((l) => l.map((x, k) => (k === i ? { ...x, reposSec: undefined } : x)));
 
   const ids = (m: Modele) => m.items.map((x) => x.exerciceId);
   const groupes = $derived(modele.valeur ? normaliser(modele.valeur.supersets, ids(modele.valeur)) : []);
@@ -143,6 +172,22 @@
             <button class="btn icone" aria-label="Plus de séries" onclick={() => changerSeries(i, 1)}>+</button>
           </div>
           <div class="ligne">
+            <span class="flex1 gris petit">Reps {it.reps === undefined ? '(dernière fois)' : ''}</span>
+            <button class="btn icone" aria-label="Moins de reps" onclick={() => changerReps(i, -1)}>−</button>
+            <input
+              class="val chiffres"
+              inputmode="numeric"
+              enterkeyhint="done"
+              aria-label="Reps par série"
+              placeholder="–"
+              value={it.reps ?? ''}
+              onchange={(ev) => saisirReps(i, ev.currentTarget)}
+              onfocus={(ev) => ev.currentTarget.select()}
+              onkeydown={(ev) => ev.key === 'Enter' && ev.currentTarget.blur()}
+            />
+            <button class="btn icone" aria-label="Plus de reps" onclick={() => changerReps(i, 1)}>+</button>
+          </div>
+          <div class="ligne">
             <span class="flex1 gris petit">Repos {it.reposSec === undefined ? '(exercice)' : ''}</span>
             <button class="btn icone" aria-label="Moins de repos" onclick={() => changerRepos(i, -15)}>−</button>
             <span class="val chiffres">{formatChrono(it.reposSec ?? e?.reposSec ?? 90)}</span>
@@ -215,6 +260,11 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
+  }
+  input.val {
+    width: 56px;
+    padding: 0;
+    min-height: 44px;
   }
   .val {
     min-width: 56px;

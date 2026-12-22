@@ -158,6 +158,12 @@ describe('Pré-remplissage', () => {
     expect(preRemplir([], 0, 'Barre')).toEqual({ charge: 20, reps: 10, echauffement: false });
     expect(preRemplir([], 0, 'Poids du corps').charge).toBe(0);
   });
+  it('reps visées du modèle : remplacent les reps, jamais la charge ni les échauffements', () => {
+    expect(preRemplir([], 0, 'Barre', 6)).toEqual({ charge: 20, reps: 6, echauffement: false });
+    expect(preRemplir(derniere, 2, 'Barre', 6)).toEqual({ charge: 80, reps: 6, echauffement: false });
+    const chauffe = [{ charge: 40, reps: 12, echauffement: true, ordre: 0 }];
+    expect(preRemplir(chauffe, 0, 'Barre', 6).reps).toBe(12);
+  });
 });
 
 describe('Moyenne mobile 7 jours', () => {
