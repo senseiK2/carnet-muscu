@@ -166,8 +166,8 @@
 <div class="page accueil">
   <header>
     <div class="jour">{jourEnLettres(aujourdhui)}{faitAujourdhui && !enCours.valeur ? `. ${faitAujourdhui} fait, la suite :` : ''}</div>
-    <h1>{enCours.valeur ? (nomEnCours.valeur ?? 'Séance libre') : (modele?.nom ?? 'Séance libre')}</h1>
-    <p class="infos">
+    <h1 class={{ cachee: !modeles.pret || !faites.pret }}>{enCours.valeur ? (nomEnCours.valeur ?? 'Séance libre') : (modele?.nom ?? 'Séance libre')}</h1>
+    <p class={['infos', { cachee: !modeles.pret || !faites.pret }]}>
       {#if enCours.valeur}
         Commencée il y a {formatDuree(Date.now() - enCours.valeur.debut)}
       {:else if modele}
@@ -180,7 +180,10 @@
 
   {#if regularite && !enCours.valeur}<p class="infos">{regularite}</p>{/if}
 
-  {#if vedette}
+  {#if !programme.pret && (!modeles.pret || modele?.items.length)}
+    <!-- La place du dessin est réservée : « Commencer » ne bouge pas pendant le chargement. -->
+    <div class="dessin attente"></div>
+  {:else if vedette}
     <div class="dessin"><Charge charge={vedette.charge} reps={vedette.reps} materiel={vedette.exercice.materiel} entiere /></div>
   {/if}
 
@@ -277,6 +280,14 @@
   }
   .dessin {
     margin-top: 12px;
+  }
+  .attente {
+    height: clamp(84px, 23vh, 236px);
+    margin-inline: -12px;
+    background: var(--carte);
+  }
+  .cachee {
+    visibility: hidden;
   }
   .commencer {
     display: flex;

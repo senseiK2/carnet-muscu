@@ -103,7 +103,7 @@
           label: s.libelle,
           stroke: teinte(s.couleur),
           width: s.pointsSeuls ? 0 : (s.epaisseur ?? 2.5),
-          points: { show: true, size: s.pointsSeuls ? 6 : 7, fill: teinte(s.couleur), stroke: teinte(s.couleur) },
+          points: { show: s.pointsSeuls || x.length <= 80, size: s.pointsSeuls ? 6 : 7, fill: teinte(s.couleur), stroke: teinte(s.couleur) },
           spanGaps: true,
 
         })),

@@ -1,8 +1,12 @@
 // Formatage des nombres à la française (virgule décimale).
 
+const formats = new Map<number, Intl.NumberFormat>();
+
 export function nombre(n: number, decimales = 1): string {
   const arrondi = Math.round(n * 10 ** decimales) / 10 ** decimales;
-  return arrondi.toLocaleString('fr-FR', { maximumFractionDigits: decimales });
+  let f = formats.get(decimales);
+  if (!f) formats.set(decimales, (f = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: decimales })));
+  return f.format(arrondi);
 }
 
 export function kg(n: number): string {

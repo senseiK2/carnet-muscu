@@ -1025,7 +1025,9 @@
                 {#if l.serie.reps > 0 && !l.serie.echauffement}
                   <button class={['btn discret ajout ech', { actif: l.serie.echec }]} aria-pressed={!!l.serie.echec} onclick={() => basculerEchec(l.serie!)}>Échec</button>
                 {/if}
-                <button class={['btn discret ajout ech', { actif: l.valeurs.echauffement }]} aria-pressed={l.valeurs.echauffement} onclick={() => basculerEchauffement(exId, l)}>Échauffement</button>
+                {#if !l.serie.degressive}
+                  <button class={['btn discret ajout ech', { actif: l.valeurs.echauffement }]} aria-pressed={l.valeurs.echauffement} onclick={() => basculerEchauffement(exId, l)}>Échauffement</button>
+                {/if}
                 <button class="btn discret ajout danger" aria-label="Supprimer la série" onclick={() => supprimerLigne(exId, l)}>Supprimer</button>
               {:else}
                 <button class="btn discret ajout" onclick={() => ajouterSerie(exId)}>+ Série</button>

@@ -15,6 +15,9 @@ class EtatPwa {
   async appliquer() {
     if (await seanceEnCours()) return false;
     await this.maj?.(true);
+    // Tout premier lancement : la page n'est pas encore pilotée par le service worker,
+    // rien ne la recharge toute seule. On le fait nous-mêmes.
+    setTimeout(() => location.reload(), 1500);
     return true;
   }
 
@@ -28,10 +31,13 @@ export const pwa = new EtatPwa();
 export function initialiserPwa() {
   if (!('serviceWorker' in navigator) || import.meta.env.DEV) return;
   const lancement = Date.now();
+  // Recharger d'office seulement si rien n'a encore été touché.
+  let touche = false;
+  window.addEventListener('pointerdown', () => (touche = true), { once: true });
   const maj = registerSW({
     immediate: true,
     async onNeedRefresh() {
-      const auLancement = Date.now() - lancement < 5000;
+      const auLancement = Date.now() - lancement < 5000 && !touche;
       if (auLancement && !(await seanceEnCours())) {
         await maj(true);
         return;

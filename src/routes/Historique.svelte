@@ -4,20 +4,24 @@
   import { seriesPleines, volume } from '../lib/calculs';
   import { dureeSeance, formatDateLongue, formatDuree } from '../lib/dates';
   import { nombre } from '../lib/format';
-  import { aller } from '../lib/router.svelte';
+  import { tick } from 'svelte';
+  import { aller, garder, retrouverPosition } from '../lib/router.svelte';
   import { supprimerSeance, restaurerSeance } from '../lib/seance';
   import { toasts } from '../lib/toast.svelte';
   import { normaliser } from '../lib/recherche';
   import Craie from '../components/Craie.svelte';
   import Icone from '../components/Icone.svelte';
   import LigneBalayable from '../components/LigneBalayable.svelte';
+  import Suite from '../components/Suite.svelte';
 
   const MOIS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+
+  const PAS = 40;
 
   const donnees = live(
     () => async () => {
       const [seances, series, modeles, cardio, exos] = await Promise.all([
-        db.seances.orderBy('date').reverse().toArray(),
+        db.seances.toArray(),
         db.series.toArray(),
         db.modeles.toArray(),
         db.cardio.toArray(),
@@ -71,10 +75,12 @@
     }[],
   );
 
-  let requete = $state('');
-  let filtre = $state('');
+  // Revenir d'une séance : la recherche, le filtre et la place dans la liste sont retrouvés.
+  const garde = garder('historique', { requete: '', filtre: '', mois: '', limite: PAS });
+  let requete = $state(garde.requete);
+  let filtre = $state(garde.filtre);
   /** Mois choisi (AAAA-MM) ou '' pour tous. */
-  let mois = $state('');
+  let mois = $state(garde.mois);
   const listeMois = $derived([...new Set(donnees.valeur.map((d) => d.seance.date.slice(0, 7)))]);
   const nomMois = (m: string) => `${MOIS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
   const noms = $derived([...new Set(donnees.valeur.map((d) => d.nom))]);
@@ -85,6 +91,19 @@
     );
   });
 
+  /** Séances affichées : la suite arrive quand on approche du bas. */
+  let limite = $state(garde.limite);
+  let premier = true;
+  $effect(() => {
+    void [requete, filtre, mois];
+    if (!premier) limite = PAS;
+    premier = false;
+  });
+  $effect(() => void Object.assign(garde, { requete, filtre, mois, limite }));
+  $effect(() => {
+    if (donnees.pret) void tick().then(retrouverPosition);
+  });
+
   const groupes = $derived.by(() => {
     const g: { titre: string; elements: typeof donnees.valeur }[] = [];
     for (const d of filtrees) {
@@ -93,6 +112,16 @@
       g.at(-1)!.elements.push(d);
     }
     return g;
+  });
+  const visibles = $derived.by(() => {
+    let reste = limite;
+    const l: { titre: string; nb: number; elements: typeof donnees.valeur }[] = [];
+    for (const g of groupes) {
+      if (reste <= 0) break;
+      l.push({ titre: g.titre, nb: g.elements.length, elements: g.elements.slice(0, reste) });
+      reste -= g.elements.length;
+    }
+    return l;
   });
 
   async function supprimer(id: number) {
@@ -127,8 +156,8 @@
     {/if}
   {/if}
 
-  {#each groupes as g (g.titre)}
-    <h2 class="mois">{g.titre} <span class="nb"><span class="cache">{g.elements.length} séance{g.elements.length > 1 ? 's' : ''}</span><Craie nombre={g.elements.length} /></span></h2>
+  {#each visibles as g (g.titre)}
+    <h2 class="mois">{g.titre} <span class="nb"><span class="cache">{g.nb} séance{g.nb > 1 ? 's' : ''}</span><Craie nombre={g.nb} /></span></h2>
     <ul class="liste">
       {#each g.elements as d (d.seance.id)}
         <li>
@@ -151,7 +180,9 @@
       <p class="vide">Aucune séance pour l’instant. Lance « Push A » depuis l’accueil !</p>
     {/if}
   {/each}
-  {#if filtrees.length}
+  {#if limite < filtrees.length}
+    {#key limite}<Suite suite={() => (limite += PAS)} />{/key}
+  {:else if filtrees.length}
     <p class="petit gris astuce">Balaie une séance vers la gauche pour la supprimer.</p>
   {/if}
 </div>

@@ -14,10 +14,11 @@
   import FormCardio from '../components/FormCardio.svelte';
   import Icone from '../components/Icone.svelte';
   import LigneBalayable from '../components/LigneBalayable.svelte';
+  import Suite from '../components/Suite.svelte';
 
   const poids = live(() => () => db.poids.orderBy('date').toArray(), [] as Poids[]);
   // Tout le cardio (pour les totaux par mois) ; la liste en montre 30.
-  const cardios = live(() => () => db.cardio.orderBy('date').reverse().toArray(), [] as Cardio[]);
+  const cardios = live(() => () => db.cardio.orderBy('date').toArray().then((l) => l.reverse()), [] as Cardio[]);
 
   let onglet = $state<'poids' | 'cardio'>('poids');
   const aujourdhui = $derived(jourCourant.valeur);
@@ -42,6 +43,7 @@
   }
 
   let toutesMesures = $state(false);
+  let limite = $state(60);
   /** Une mesure touchée dans la liste s'ouvre dans le formulaire du haut. */
   function ouvrirMesure(p: Poids) {
     jour = p.date;
@@ -278,7 +280,7 @@
       <section class="carte">
         <h2>{toutesMesures ? 'Toutes les mesures' : 'Mesures récentes'}</h2>
         <ul class="liste">
-          {#each (toutesMesures ? poids.valeur : poids.valeur.slice(-10)).toReversed() as p (p.id)}
+          {#each poids.valeur.slice(toutesMesures ? -limite : -10).toReversed() as p (p.id)}
             <li>
               <LigneBalayable onsupprimer={() => supprimerPoids(p)}>
                 <button class="element mesure" onclick={() => ouvrirMesure(p)}>
@@ -289,6 +291,7 @@
             </li>
           {/each}
         </ul>
+        {#if toutesMesures && limite < poids.valeur.length}{#key limite}<Suite suite={() => (limite += 60)} />{/key}{/if}
         {#if poids.valeur.length > 10 && !toutesMesures}
           <button class="btn bloc discret" onclick={() => (toutesMesures = true)}>Voir les {poids.valeur.length} mesures</button>
         {/if}

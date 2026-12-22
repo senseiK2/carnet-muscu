@@ -27,6 +27,16 @@ export async function datesDesSeances(base: BaseMuscu = db): Promise<Map<number,
   return new Map(l.map((s) => [s.id!, s.date]));
 }
 
+/**
+ * Séries d'un groupe de séances, lues d'un bloc (plage d'identifiants) puis triées :
+ * bien plus rapide que `anyOf` ou `filter`, qui avancent ligne à ligne.
+ */
+async function seriesDesSeances(ids: Set<number>, base: BaseMuscu): Promise<Serie[]> {
+  if (ids.size === 0) return [];
+  const l = await base.series.where('seanceId').between(Math.min(...ids), Math.max(...ids), true, true).toArray();
+  return l.filter((s) => ids.has(s.seanceId));
+}
+
 export interface EcartExercice {
   exerciceId: number;
   avant?: { charge: number; reps: number };
@@ -71,8 +81,7 @@ export async function resumeSeance(seanceId: number, base: BaseMuscu = db): Prom
       ...(await base.series
         .where('[exerciceId+faiteA]')
         .between([id, -Infinity], [id, debutSeance], true, false)
-        .filter((s) => s.seanceId !== seanceId)
-        .toArray()),
+        .toArray()).filter((s) => s.seanceId !== seanceId),
     );
   }
   const exercices = await carteExercices(base);
@@ -121,7 +130,7 @@ export async function seriesParMuscleSemaines(n = 8, base: BaseMuscu = db) {
   const debut = semaines[semaines.length - 1];
   const seances = await base.seances.where('date').aboveOrEqual(debut).toArray();
   const dates = new Map(seances.map((s) => [s.id!, s.date]));
-  const series = await base.series.where('seanceId').anyOf([...dates.keys()]).toArray();
+  const series = await seriesDesSeances(new Set(dates.keys()), base);
   const exos = await carteExercices(base);
   const parSemaine = seriesParMuscleParSemaine(series, exos, dates);
   return semaines.map((s) => ({ semaine: s, muscles: parSemaine.get(s) ?? new Map<Muscle, number>() }));
@@ -154,8 +163,8 @@ export async function exercicesCles(n = 4, base: BaseMuscu = db) {
   const epingles = await lireEpingles(base);
   let top = epingles;
   if (top.length === 0) {
-    const depuis = Date.now() - 90 * 86_400_000;
-    const series = seriesPleines(await base.series.filter((s) => s.faiteA >= depuis).toArray());
+    const recentes = await base.seances.where('date').aboveOrEqual(ajouterJours(dateLocale(), -90)).primaryKeys();
+    const series = seriesPleines(await seriesDesSeances(new Set(recentes as number[]), base));
     const compte = new Map<number, number>();
     for (const s of series) compte.set(s.exerciceId, (compte.get(s.exerciceId) ?? 0) + 1);
     top = [...compte.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(([id]) => id);

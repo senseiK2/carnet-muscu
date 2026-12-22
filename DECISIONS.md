@@ -130,3 +130,10 @@ Ce fichier liste les choix faits sans consigne explicite, avec l'option la plus 
 - 84 exercices de musculation + 8 types de cardio illustrés, choisis dans free-exercise-db (domaine public). L'« Air bike » a été écarté : il n'a pas d'image dans la source.
 - Images : première photo de chaque exercice, redimensionnée à 520 px de large, WebP ~16 Ko en moyenne (1,5 Mo au total, mis en cache pour le hors-ligne).
 - Les types de cardio de la bibliothèque alimentent la liste du formulaire cardio (avec « Autre » en saisie libre).
+
+## Vitesse et longue durée
+
+- Vérifié avec 5 ans de données fictives (905 séances, 22 000 séries) et un processeur ralenti ×4. Les séries se lisent d'un bloc puis se trient en mémoire : les filtres de Dexie avancent ligne à ligne, dix fois plus lents. L'historique et la liste des pesées s'affichent par paquets.
+- **Retour en arrière** : la recherche, les filtres et la place dans la liste sont retrouvés.
+- **Minuteur de l'iPhone** : une appli web ne peut pas sonner écran verrouillé. Réglage facultatif, éteint par défaut : un bouton ouvre le raccourci « Repos » de l'app Raccourcis avec la durée restante. Jamais lancé tout seul, car Raccourcis passe devant l'appli.
+- **Appli native** : étudiée et écartée (décembre 2026). Gratuite, elle doit être renouvelée tous les 7 jours par un outil non officiel ; sinon, compte Apple à 99 $ par an.

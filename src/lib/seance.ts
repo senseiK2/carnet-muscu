@@ -85,14 +85,17 @@ export async function derniereFois(
   base: BaseMuscu = db,
   modeleId?: number,
 ): Promise<{ series: Serie[]; date?: string }> {
-  const candidates = await base.series
-    .where('[exerciceId+faiteA]')
-    .between([exerciceId, -Infinity], [exerciceId, avant], true, false)
-    .reverse()
-    .toArray();
-  const ids = [...new Set(candidates.map((s) => s.seanceId))].filter((x) => x !== exclureSeanceId);
-  const duModele = modeleId === undefined ? undefined : (await base.seances.bulkGet(ids)).find((s) => s?.modeleId === modeleId)?.id;
-  const choisie = duModele ?? ids[0];
+  // D'abord les 6 derniers mois ; tout l'historique seulement s'ils ne suffisent pas.
+  // (toArray() puis reverse() : le reverse() de Dexie lit ligne à ligne sur Safari.)
+  let candidates: Serie[] = [];
+  let choisie: number | undefined;
+  for (const depuis of [avant - 183 * 86_400_000, -Infinity]) {
+    candidates = (await base.series.where('[exerciceId+faiteA]').between([exerciceId, depuis], [exerciceId, avant], true, false).toArray()).reverse();
+    const ids = [...new Set(candidates.map((s) => s.seanceId))].filter((x) => x !== exclureSeanceId);
+    const duModele = modeleId === undefined ? ids[0] : (await base.seances.bulkGet(ids)).find((s) => s?.modeleId === modeleId)?.id;
+    choisie = duModele ?? ids[0];
+    if (duModele !== undefined) break;
+  }
   const derniere = candidates.find((s) => s.seanceId === choisie);
   if (!derniere) return { series: [] };
   const series = candidates.filter((s) => s.seanceId === derniere.seanceId).sort((a, b) => a.ordre - b.ordre);

@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { db, estIsolation } from '../lib/db';
+  import { garder, retrouverPosition } from '../lib/router.svelte';
   import { live } from '../lib/live.svelte';
   import { seriesParMuscleSemaines } from '../lib/stats';
   import { CIBLE_MAX, CIBLE_MIN, EFFET_MIN, EXCES, tendance, type Tendance } from '../lib/calculs';
@@ -62,14 +64,19 @@
     },
     [] as { exercice: Exercice; tendance: Tendance }[],
   );
-  let requete = $state('');
+  let requete = $state(garder('progres', { onglet: 'exercices', requete: '' }).requete);
   const filtres = $derived(rechercher(exercices.valeur, requete, (x) => x.exercice.nom));
 
   function couleur(v: number) {
     return v > EXCES ? 'var(--orange)' : v >= CIBLE_MIN ? 'var(--texte)' : v >= EFFET_MIN ? 'var(--gris)' : 'var(--bord-champ)';
   }
 
-  let onglet = $state<'exercices' | 'muscles'>('exercices');
+  const garde = garder('progres', { onglet: 'exercices' as 'exercices' | 'muscles', requete: '' });
+  let onglet = $state(garde.onglet);
+  $effect(() => void Object.assign(garde, { onglet, requete }));
+  $effect(() => {
+    if (exercices.pret) void tick().then(retrouverPosition);
+  });
 </script>
 
 <div class="page">

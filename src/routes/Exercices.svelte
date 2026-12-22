@@ -1,16 +1,22 @@
 <script lang="ts">
   import { db } from '../lib/db';
   import { live } from '../lib/live.svelte';
-  import { aller } from '../lib/router.svelte';
+  import { tick } from 'svelte';
+  import { aller, garder, retrouverPosition } from '../lib/router.svelte';
   import { rechercher } from '../lib/recherche';
   import { MATERIELS, MUSCLES, type Exercice, type Materiel, type Muscle } from '../lib/types';
   import Icone from '../components/Icone.svelte';
   import Vignette from '../components/Vignette.svelte';
 
   const tous = live(() => () => db.exercices.toArray(), [] as Exercice[]);
-  let requete = $state('');
-  let muscle = $state<Muscle | ''>('');
-  let materiel = $state<Materiel | ''>('');
+  const garde = garder('exercices', { requete: '', muscle: '' as Muscle | '', materiel: '' as Materiel | '' });
+  let requete = $state(garde.requete);
+  let muscle = $state(garde.muscle);
+  let materiel = $state(garde.materiel);
+  $effect(() => void Object.assign(garde, { requete, muscle, materiel }));
+  $effect(() => {
+    if (tous.pret) void tick().then(retrouverPosition);
+  });
   let masques = $state(false);
 
   // Filtre muscle : seulement les exercices où il est PRINCIPAL. Ceux où il n'est

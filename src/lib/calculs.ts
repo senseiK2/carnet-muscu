@@ -288,13 +288,18 @@ export interface PointDate {
  */
 export function moyenneMobile7j(points: PointDate[]): PointDate[] {
   const tri = [...points].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  const jours = [...new Set(tri.map((p) => p.date))];
-  return jours.map((jour) => {
+  const res: PointDate[] = [];
+  let i = 0; // première mesure de la fenêtre
+  for (let j = 0; j < tri.length; j++) {
+    const jour = tri[j].date;
+    if (tri[j + 1]?.date === jour) continue;
     const debut = ajouterJours(jour, -6);
-    const fenetre = tri.filter((p) => p.date >= debut && p.date <= jour);
-    const moy = fenetre.reduce((t, p) => t + p.valeur, 0) / fenetre.length;
-    return { date: jour, valeur: moy };
-  });
+    while (tri[i].date < debut) i++;
+    let somme = 0;
+    for (let k = i; k <= j; k++) somme += tri[k].valeur;
+    res.push({ date: jour, valeur: somme / (j - i + 1) });
+  }
+  return res;
 }
 
 export type Granularite = 'semaine' | 'mois' | 'annee';

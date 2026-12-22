@@ -37,12 +37,9 @@
   const recents = live(
     () => async () => {
       const ids: number[] = [];
-      const l = await db.series.toArray();
-      for (const s of l.sort((a, b) => b.faiteA - a.faiteA)) {
-        if (!ids.includes(s.exerciceId)) ids.push(s.exerciceId);
-        if (ids.length >= 10) break;
-      }
-      return ids;
+      for (const s of await db.seances.orderBy('date').reverse().limit(20).toArray())
+        for (const e of s.exercices.toReversed()) if (!ids.includes(e)) ids.push(e);
+      return ids.slice(0, 10);
     },
     [] as number[],
   );

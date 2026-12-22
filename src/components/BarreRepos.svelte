@@ -239,7 +239,6 @@
   }
   .arc {
     stroke: #d8392e;
-    transition: stroke-dashoffset 0.25s linear;
   }
   .grand-temps {
     position: absolute;
