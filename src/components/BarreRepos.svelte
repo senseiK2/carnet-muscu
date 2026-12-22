@@ -67,6 +67,7 @@
         <span class="gris">Ensuite, {ui.ensuite.numero.toLowerCase()}</span>
         <span class="serie">{ui.ensuite.serie}</span>
         <span>{ui.ensuite.detail}</span>
+        {#if ui.ensuite.puis}<span>puis <strong>{ui.ensuite.puis}</strong></span>{/if}
       </button>
     {/if}
     {#if !ui.ensuite && ui.terminer}

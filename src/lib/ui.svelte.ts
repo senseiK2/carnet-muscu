@@ -8,6 +8,8 @@ export interface Ensuite {
   numero: string;
   serie: string;
   detail: string;
+  /** Superset : l'exercice enchaîné juste après, sans repos. */
+  puis?: string;
   /** Id de l'élément à faire défiler quand on touche le texte. */
   cible: string;
 }

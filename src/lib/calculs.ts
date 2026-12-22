@@ -508,7 +508,8 @@ export type Changement =
   | { type: 'remplacement'; ancien: number; nouveau: number }
   | { type: 'ajout'; exerciceId: number; series: number; apres?: number }
   | { type: 'series'; exerciceId: number; avant: number; apres: number }
-  | { type: 'ordre'; ordre: number[] };
+  | { type: 'ordre'; ordre: number[] }
+  | { type: 'supersets'; supersets: number[][] };
 
 /**
  * Changements à proposer pour un modèle après une séance faite depuis lui.

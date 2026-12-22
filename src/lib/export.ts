@@ -138,6 +138,8 @@ const estDate = (v: unknown) => estTexte(v) && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const estId = (v: unknown) => v === undefined || (estNombre(v) && Number.isInteger(v) && v > 0);
 const opt = (v: unknown, f: (x: unknown) => boolean) => v === undefined || v === null || f(v);
 
+const estSupersets = (v: unknown) => Array.isArray(v) && v.every((g) => Array.isArray(g) && g.every(estNombre));
+
 type Verif = (x: Record<string, unknown>) => string | null;
 
 const VERIFS: Record<NomTable, Verif> = {
@@ -157,7 +159,8 @@ const VERIFS: Record<NomTable, Verif> = {
     !estTexte(x.nom) ? 'nom' :
     !Array.isArray(x.items) ||
     !x.items.every((i: Record<string, unknown>) => i && estNombre(i.exerciceId) && estNombre(i.series) && opt(i.reposSec, estNombre))
-      ? 'items' : null,
+      ? 'items' :
+    !opt(x.supersets, estSupersets) ? 'supersets' : null,
   seances: (x) =>
     !estId(x.id) ? 'id' :
     !estDate(x.date) ? 'date' :
@@ -165,7 +168,8 @@ const VERIFS: Record<NomTable, Verif> = {
     !estNombre(x.debut) ? 'debut' :
     !opt(x.fin, estNombre) ? 'fin' :
     x.statut !== 'en_cours' && x.statut !== 'terminee' ? 'statut' :
-    !Array.isArray(x.exercices) || !x.exercices.every(estNombre) ? 'exercices' : null,
+    !Array.isArray(x.exercices) || !x.exercices.every(estNombre) ? 'exercices' :
+    !opt(x.supersets, estSupersets) ? 'supersets' : null,
   series: (x) =>
     !estId(x.id) ? 'id' :
     !estNombre(x.seanceId) ? 'seanceId' :
@@ -322,6 +326,7 @@ export async function importerFusionner(f: FichierExport, base: BaseMuscu = db):
       parNom.set(normaliser(e.nom), nouvel);
       bilan.exercices++;
     }
+    const traduire = (l: number[][]) => l.map((g) => g.filter((e) => mapExo.has(e)).map((e) => mapExo.get(e)!)).filter((g) => g.length > 1);
     // Modèles
     const modelesLocaux = await base.modeles.toArray();
     const modeleParNom = new Map(modelesLocaux.map((m) => [normaliser(m.nom), m.id!]));
@@ -335,6 +340,7 @@ export async function importerFusionner(f: FichierExport, base: BaseMuscu = db):
       const nouvel = (await base.modeles.add({
         nom: m.nom,
         items: m.items.filter((i) => mapExo.has(i.exerciceId)).map((i) => ({ ...i, exerciceId: mapExo.get(i.exerciceId)! })),
+        ...(m.supersets ? { supersets: traduire(m.supersets) } : {}),
       })) as number;
       mapModele.set(m.id!, nouvel);
       bilan.modeles++;
@@ -352,6 +358,7 @@ export async function importerFusionner(f: FichierExport, base: BaseMuscu = db):
         statut: s.statut === 'en_cours' && enCoursLocale > 0 ? 'terminee' : s.statut,
         modeleId: s.modeleId !== undefined ? mapModele.get(s.modeleId) : undefined,
         exercices: s.exercices.filter((e) => mapExo.has(e)).map((e) => mapExo.get(e)!),
+        ...(s.supersets ? { supersets: traduire(s.supersets) } : {}),
         remplacements: s.remplacements
           ? Object.fromEntries(
               Object.entries(s.remplacements)

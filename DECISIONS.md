@@ -65,6 +65,8 @@ Ce fichier liste les choix faits sans consigne explicite, avec l'option la plus 
 - **Accueil** : une seule séance mise en avant, avec sa barre la plus lourde, « Commencer » puis les exercices et la première série prévue. La séance proposée est celle qui a suivi, la dernière fois, le modèle qu'on vient de faire (à défaut, la suivante dans la liste). Toucher un autre modèle le met en avant sans le lancer : deux taps au lieu d'un, mais on voit ce qui est prévu et on ne lance rien par erreur.
 - **Rappel de sauvegarde** : sous les exercices, plus en tête d'écran.
 - **Onglets** : Séance, Historique, Progrès, Plus. « Corps » (poids et cardio) passe dans « Plus ».
+- **Jamais fait** : l'accueil montre alors le nombre de séries du modèle, pas la charge et les reps de départ (10 reps), qui ne sont qu'une proposition en séance.
+- **Supersets** : liste de groupes d'exercices sur le modèle et sur la séance (champ facultatif, sans migration ; les anciennes sauvegardes restent lisibles). On enchaîne sans repos dans l'ordre du groupe ; le repos vient à la fin du tour et prend le plus long des exercices qui continuent. Échauffements d'abord. Quand un exercice a plus de séries, les dernières se font seules, avec repos. Un superset changé en séance est proposé pour le modèle dans le résumé.
 - **Repos** : le minuteur est un disque rouge qui se vide ; réduit, il tient sur une ligne pour ne pas cacher « Valider ».
 - **Saisies refusées** : charge au-delà de 700 kg, 0 rep, plus de 100 reps (600 au poids du corps, pour le gainage en secondes). L'ancienne valeur revient, avec un message.
 - **Premier record** : la première séance d'un exercice fixe la référence ; un type de record n'est battu que s'il existait dans une séance précédente.

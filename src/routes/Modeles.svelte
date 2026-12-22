@@ -3,6 +3,7 @@
   import { live } from '../lib/live.svelte';
   import { aller } from '../lib/router.svelte';
   import { demarrerSeance, seanceEnCours } from '../lib/seance';
+  import { blocs } from '../lib/superset';
   import { toasts } from '../lib/toast.svelte';
   import type { Exercice, Modele } from '../lib/types';
   import Icone from '../components/Icone.svelte';
@@ -35,7 +36,7 @@
     <div class="carte ligne">
       <a class="flex1 lien" href={`#/modele/${m.id}`}>
         <div class="gras">{m.nom || 'Sans nom'}</div>
-        <div class="petit gris">{m.items.map((i) => noms.get(i.exerciceId) ?? '?').join(' · ') || 'Aucun exercice'}</div>
+        <div class="petit gris">{blocs(m.items.map((i) => i.exerciceId), m.supersets).map((b) => b.map((id) => noms.get(id) ?? '?').join(' + ')).join(' · ') || 'Aucun exercice'}</div>
       </a>
       <button class="btn icone" aria-label={`Lancer ${m.nom}`} onclick={() => lancer(m)}><Icone nom="jouer" taille={20} /></button>
     </div>

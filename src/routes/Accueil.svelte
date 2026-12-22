@@ -4,6 +4,7 @@
   import { aller } from '../lib/router.svelte';
   import { demarrerSeance, derniereFois } from '../lib/seance';
   import { modeleSuivant, preRemplir } from '../lib/calculs';
+  import { normaliser } from '../lib/superset';
   import { poidsBarre } from '../lib/disques';
   import { kg } from '../lib/format';
   import Charge from '../components/Charge.svelte';
@@ -53,28 +54,41 @@
     return s ? (modeles.valeur.find((m) => m.id === s.modeleId)?.nom ?? 'Séance libre') : null;
   });
 
+  interface Prevu {
+    exercice: Exercice;
+    series: number;
+    /** Faux si l'exercice n'a jamais été fait : charge et reps ne sont alors qu'un point de départ. */
+    connu: boolean;
+    charge: number;
+    reps: number;
+  }
   /** Exercices du modèle, avec la première série de travail prévue. */
   const programme = live(
     () => {
       const items = modele?.items ?? [];
       return async () => {
-        const res: { exercice: Exercice; charge: number; reps: number }[] = [];
+        const res: Prevu[] = [];
         for (const it of items) {
           const e = await db.exercices.get(it.exerciceId);
           if (!e) continue;
           const d = await derniereFois(it.exerciceId, Date.now() + 60_000);
-          const v = preRemplir(d.series.filter((x) => !x.echauffement), 0, e.materiel);
-          res.push({ exercice: e, charge: v.charge, reps: v.reps });
+          const travail = d.series.filter((x) => !x.echauffement);
+          const v = preRemplir(travail, 0, e.materiel);
+          res.push({ exercice: e, series: it.series, connu: travail.length > 0, charge: v.charge, reps: v.reps });
         }
         return res;
       };
     },
-    [] as { exercice: Exercice; charge: number; reps: number }[],
+    [] as Prevu[],
   );
-  /** Charge dessinée : la barre la plus lourde de la séance, sinon le premier exercice. */
-  const vedette = $derived(
-    programme.valeur.filter((x) => poidsBarre(x.exercice.materiel) !== undefined).sort((a, b) => b.charge - a.charge)[0] ?? programme.valeur[0],
-  );
+  /** Charge dessinée : la barre la plus lourde de la séance, sinon le premier exercice déjà fait (ou une barre vide). */
+  const vedette = $derived.by(() => {
+    const barres = programme.valeur.filter((x) => poidsBarre(x.exercice.materiel) !== undefined);
+    const connus = programme.valeur.filter((x) => x.connu);
+    return barres.filter((x) => x.connu).sort((a, b) => b.charge - a.charge)[0] ?? connus[0] ?? barres[0];
+  });
+
+  const supersets = $derived(normaliser(modele?.supersets, programme.valeur.map((x) => x.exercice.id!)));
 
   let passee = $state(false);
   let datePassee = $state(dateLocale(Date.now() - 86_400_000));
@@ -153,7 +167,9 @@
   {#if programme.valeur.length}
     <ul class="programme">
       {#each programme.valeur as x (x.exercice.id)}
-        <li><span>{x.exercice.nom}</span><strong>{x.charge === 0 ? `${x.reps} reps` : `${kg(x.charge)} × ${x.reps}`}</strong></li>
+        {const g = $derived(supersets.find((s) => s.includes(x.exercice.id!)))}
+        {#if g?.[0] === x.exercice.id}<li class="infos lie">Superset</li>{/if}
+        <li class={{ lie: !!g, fin: g?.at(-1) === x.exercice.id }}><span>{x.exercice.nom}</span><strong>{!x.connu ? `${x.series} série${x.series > 1 ? 's' : ''}` : x.charge === 0 ? `${x.reps} reps` : `${kg(x.charge)} × ${x.reps}`}</strong></li>
       {/each}
     </ul>
   {/if}
@@ -241,11 +257,23 @@
     margin: 0;
     padding: 0;
   }
+  .infos + .programme {
+    margin-top: 12px;
+  }
   .programme li {
     display: flex;
     justify-content: space-between;
     gap: 16px;
     padding: 3px 0;
+  }
+  /* Superset : un trait relie les exercices enchaînés. */
+  .programme .lie {
+    margin-left: -9px;
+    padding-left: 6px;
+    border-left: 3px solid var(--texte);
+  }
+  .programme .fin {
+    margin-bottom: 6px;
   }
   .programme span {
     min-width: 0;

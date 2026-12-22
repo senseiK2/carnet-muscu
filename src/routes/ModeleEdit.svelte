@@ -4,6 +4,7 @@
   import { aller } from '../lib/router.svelte';
   import { toasts } from '../lib/toast.svelte';
   import { demarrerSeance, seanceEnCours } from '../lib/seance';
+  import { couper, deplacer as deplacerDans, lier, normaliser, regrouper } from '../lib/superset';
   import { formatChrono } from '../lib/dates';
   import type { Exercice, ItemModele, Modele } from '../lib/types';
   import Icone from '../components/Icone.svelte';
@@ -69,18 +70,36 @@
 
   const reposParDefaut = (i: number) => majItems((l) => l.map((x, k) => (k === i ? { exerciceId: x.exerciceId, series: x.series } : x)));
 
+  const ids = (m: Modele) => m.items.map((x) => x.exerciceId);
+  const groupes = $derived(modele.valeur ? normaliser(modele.valeur.supersets, ids(modele.valeur)) : []);
+  /** Vrai si l'exercice est enchaîné avec le suivant. */
+  const lieAuSuivant = (i: number) => {
+    const l = modele.valeur ? ids(modele.valeur) : [];
+    return groupes.some((g) => g.includes(l[i]) && g.includes(l[i + 1]));
+  };
+
   const deplacer = (i: number, d: -1 | 1) =>
     majItems((l) => {
-      const j = i + d;
-      if (j < 0 || j >= l.length) return l;
-      [l[i], l[j]] = [l[j], l[i]];
-      return l;
+      const ordre = deplacerDans(l.map((x) => x.exerciceId), groupes, l[i].exerciceId, d);
+      return ordre.map((e) => l.find((x) => x.exerciceId === e)!);
     });
 
+  /** Lie l'exercice au suivant, ou coupe le superset à cet endroit. */
+  async function basculerLien(i: number) {
+    const m = modele.valeur;
+    if (!m) return;
+    const l = ids(m);
+    const supersets = lieAuSuivant(i) ? couper(groupes, l[i]) : lier(groupes, l[i], l[i + 1]);
+    const ordre = regrouper(l, supersets);
+    await db.modeles.update(id, { supersets, items: ordre.map((e) => m.items.find((x) => x.exerciceId === e)!) });
+  }
+
   async function retirer(i: number) {
-    const avant = modele.valeur?.items ?? [];
-    await majItems((l) => l.filter((_, k) => k !== i));
-    toasts.afficher('Exercice retiré du modèle', { annuler: () => db.modeles.update(id, { items: avant }) });
+    const m = modele.valeur;
+    if (!m) return;
+    const items = m.items.filter((_, k) => k !== i);
+    await db.modeles.update(id, { items, supersets: normaliser(m.supersets, items.map((x) => x.exerciceId)) });
+    toasts.afficher('Exercice retiré du modèle', { annuler: () => db.modeles.update(id, { items: m.items, supersets: m.supersets }) });
   }
 
   async function ajouter(ids: number[]) {
@@ -109,7 +128,7 @@
 
     {#each m.items as it, i (it.exerciceId)}
       {const e = $derived(parId.get(it.exerciceId))}
-      <div class="carte">
+      <div class={['carte', { lie: lieAuSuivant(i) }]}>
         <div class="ligne">
           <Vignette exercice={e} taille={44} />
           <div class="flex1 gras">{e?.nom ?? 'Exercice supprimé'}</div>
@@ -138,6 +157,11 @@
           </div>
         </div>
       </div>
+      {#if i < m.items.length - 1}
+        <div class={['lien', { lie: lieAuSuivant(i) }]}>
+          <button class="btn discret" aria-pressed={lieAuSuivant(i)} onclick={() => basculerLien(i)}>{lieAuSuivant(i) ? 'Superset, sans repos. Séparer' : 'Lier en superset'}</button>
+        </div>
+      {/if}
     {:else}
       <p class="vide">Aucun exercice dans ce modèle.</p>
     {/each}
@@ -166,6 +190,26 @@
 </div>
 
 <style>
+  .carte.lie {
+    margin-bottom: 0;
+  }
+  .lien {
+    display: flex;
+    justify-content: center;
+    margin: -8px 0 4px;
+  }
+  .lien .btn {
+    color: var(--texte-2);
+  }
+  /* Exercices liés : un trait épais les relie. */
+  .lien.lie {
+    margin: 0;
+    border-left: 4px solid var(--texte);
+  }
+  .lien.lie .btn {
+    color: var(--texte);
+    font-weight: 700;
+  }
   .reglages {
     margin-top: 8px;
     display: flex;

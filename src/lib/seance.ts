@@ -4,6 +4,7 @@
 import { db, type BaseMuscu } from './db';
 import { dateLocale, horodatage, versDate } from './dates';
 import { appliquerChangements, changementsModele, recordsBattus, type Changement, type RecordBattu } from './calculs';
+import { lier, normaliser, regrouper, remplacerDans, sortir, supersetsModifies } from './superset';
 import type { Cardio, ItemModele, Seance, Serie, SerieProposee } from './types';
 
 /** Brouillon d'une séance : séries prévues et valeurs saisies pas encore validées. */
@@ -53,7 +54,8 @@ export async function demarrerSeance(
       modeleId: modele?.id,
       debut,
       statut: passee ? 'terminee' : 'en_cours',
-      exercices: modele ? modele.items.map((i) => i.exerciceId) : [],
+      exercices: modele ? regrouper(modele.items.map((i) => i.exerciceId), modele.supersets) : [],
+      ...(modele?.supersets?.length ? { supersets: modele.supersets } : {}),
     })) as number;
     // Les échauffements de la dernière fois s'AJOUTENT aux séries de travail du
     // modèle (sinon un modèle à 4 séries n'en propose plus que 2 de travail).
@@ -164,6 +166,7 @@ export async function ajouterExercice(seanceId: number, exerciceId: number, base
 export interface AnnulationRetrait {
   seanceId: number;
   exercices: number[];
+  supersets?: number[][];
   series: Serie[];
 }
 
@@ -174,14 +177,14 @@ export async function retirerExercice(seanceId: number, exerciceId: number, base
     if (!s) throw new Error('Séance introuvable');
     const series = await base.series.where('seanceId').equals(seanceId).filter((x) => x.exerciceId === exerciceId).toArray();
     await base.series.bulkDelete(series.map((x) => x.id!));
-    await base.seances.update(seanceId, { exercices: s.exercices.filter((e) => e !== exerciceId) });
-    return { seanceId, exercices: s.exercices, series };
+    await base.seances.update(seanceId, { exercices: s.exercices.filter((e) => e !== exerciceId), supersets: sortir(s.supersets, exerciceId) });
+    return { seanceId, exercices: s.exercices, supersets: s.supersets, series };
   });
 }
 
 export async function annulerRetrait(a: AnnulationRetrait, base: BaseMuscu = db) {
   await base.transaction('rw', base.seances, base.series, async () => {
-    await base.seances.update(a.seanceId, { exercices: a.exercices });
+    await base.seances.update(a.seanceId, { exercices: a.exercices, supersets: a.supersets });
     await base.series.bulkPut(a.series);
   });
 }
@@ -208,8 +211,38 @@ export async function ordonnerExercices(seanceId: number, ordre: number[], base:
     // Sécurité : on ne garde que des exercices de la séance, sans en perdre.
     const l = ordre.filter((e) => s.exercices.includes(e));
     for (const e of s.exercices) if (!l.includes(e)) l.push(e);
-    await base.seances.update(seanceId, { exercices: l });
+    await base.seances.update(seanceId, { exercices: regrouper(l, s.supersets) });
     return s.exercices;
+  });
+}
+
+export type AnnulationSuperset = Required<Pick<Seance, 'exercices'>> & Pick<Seance, 'supersets' | 'supersetsModifies'>;
+
+async function changerSupersets(seanceId: number, f: (s: Seance) => number[][], base: BaseMuscu): Promise<AnnulationSuperset | undefined> {
+  return base.transaction('rw', base.seances, async () => {
+    const s = await base.seances.get(seanceId);
+    if (!s) return undefined;
+    const supersets = normaliser(f(s), s.exercices);
+    await base.seances.update(seanceId, { supersets, supersetsModifies: true, exercices: regrouper(s.exercices, supersets) });
+    return { exercices: s.exercices, supersets: s.supersets, supersetsModifies: s.supersetsModifies };
+  });
+}
+
+/** Enchaîne deux exercices de la séance en superset ; renvoie de quoi annuler. */
+export const lierExercices = (seanceId: number, a: number, b: number, base: BaseMuscu = db) =>
+  changerSupersets(seanceId, (s) => lier(normaliser(s.supersets, s.exercices), a, b), base);
+
+/** Sort un exercice de son superset ; renvoie de quoi annuler. */
+export const sortirDuSuperset = (seanceId: number, exerciceId: number, base: BaseMuscu = db) =>
+  changerSupersets(seanceId, (s) => sortir(normaliser(s.supersets, s.exercices), exerciceId), base);
+
+export async function annulerSuperset(seanceId: number, a: AnnulationSuperset, base: BaseMuscu = db) {
+  await base.transaction('rw', base.seances, async () => {
+    const s = await base.seances.get(seanceId);
+    if (!s) return;
+    // Un exercice ajouté ou retiré entre-temps le reste.
+    const exercices = [...a.exercices.filter((e) => s.exercices.includes(e)), ...s.exercices.filter((e) => !a.exercices.includes(e))];
+    await base.seances.update(seanceId, { exercices, supersets: a.supersets, supersetsModifies: a.supersetsModifies });
   });
 }
 
@@ -304,6 +337,7 @@ export interface AnnulationRemplacement {
   seanceId: number;
   exercices: number[];
   remplacements?: { [ancien: number]: number };
+  supersets?: number[][];
   brouillon: unknown;
 }
 
@@ -344,15 +378,16 @@ export async function remplacerExercice(
       const origine = Object.keys(remplacements).map(Number).find((k) => remplacements[k] === ancienId) ?? ancienId;
       remplacements[origine] = nouveauId;
     }
-    await base.seances.update(seanceId, { exercices: l, remplacements });
+    const supersets = remplacerDans(s.supersets, ancienId, nouveauId);
+    await base.seances.update(seanceId, { exercices: regrouper(l, supersets), remplacements, supersets });
     await ecrireBrouillon(seanceId, b, base);
-    return { seanceId, exercices: s.exercices, remplacements: s.remplacements, brouillon: brouillonAvant };
+    return { seanceId, exercices: s.exercices, remplacements: s.remplacements, supersets: s.supersets, brouillon: brouillonAvant };
   });
 }
 
 export async function annulerRemplacement(a: AnnulationRemplacement, base: BaseMuscu = db) {
   await base.transaction('rw', base.seances, base.reglages, async () => {
-    await base.seances.update(a.seanceId, { exercices: a.exercices, remplacements: a.remplacements });
+    await base.seances.update(a.seanceId, { exercices: a.exercices, remplacements: a.remplacements, supersets: a.supersets });
     if (a.brouillon !== undefined) await base.reglages.put({ cle: cleBrouillon(a.seanceId), valeur: a.brouillon });
   });
 }
@@ -370,7 +405,12 @@ export async function changementsSeance(seanceId: number, base: BaseMuscu = db):
   for (const x of await base.series.where('seanceId').equals(seanceId).toArray()) {
     if (!x.echauffement) nb.set(x.exerciceId, (nb.get(x.exerciceId) ?? 0) + 1);
   }
-  return changementsModele(m.items, s.exercices, nb, s.remplacements ?? {});
+  const res = changementsModele(m.items, s.exercices, nb, s.remplacements ?? {});
+  const supersets = s.supersetsModifies ? supersetsModifies(m.supersets, s.supersets, new Set(nb.keys()), s.remplacements) : null;
+  if (!supersets) return res;
+  // Lier deux exercices les rapproche : inutile de proposer en plus ce même nouvel ordre.
+  const ordre = regrouper(m.items.map((i) => i.exerciceId), supersets).join();
+  return [...res.filter((c) => c.type !== 'ordre' || c.ordre.join() !== ordre), { type: 'supersets', supersets }];
 }
 
 /** Applique au modèle de la séance les changements retenus ; renvoie les anciens items (pour « Annuler »). */
@@ -378,14 +418,19 @@ export async function mettreAJourModele(
   seanceId: number,
   changements: Changement[],
   base: BaseMuscu = db,
-): Promise<{ modeleId: number; items: ItemModele[] } | null> {
+): Promise<{ modeleId: number; items: ItemModele[]; supersets?: number[][] } | null> {
   if (changements.length === 0) return null;
   return base.transaction('rw', base.seances, base.modeles, async () => {
     const s = await base.seances.get(seanceId);
     const m = s?.modeleId !== undefined ? await base.modeles.get(s.modeleId) : undefined;
     if (!m) return null;
-    await base.modeles.update(m.id!, { items: appliquerChangements(m.items, changements) });
-    return { modeleId: m.id!, items: m.items };
+    const items = appliquerChangements(m.items, changements);
+    let supersets = changements.find((c) => c.type === 'supersets')?.supersets ?? m.supersets;
+    for (const c of changements) if (c.type === 'remplacement') supersets = remplacerDans(supersets, c.ancien, c.nouveau);
+    const ordre = regrouper(items.map((i) => i.exerciceId), supersets);
+    items.sort((a, b) => ordre.indexOf(a.exerciceId) - ordre.indexOf(b.exerciceId));
+    await base.modeles.update(m.id!, { items, supersets: normaliser(supersets, ordre) });
+    return { modeleId: m.id!, items: m.items, supersets: m.supersets };
   });
 }
 

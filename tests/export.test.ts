@@ -75,6 +75,9 @@ describe('Export / import', () => {
 
   it('fusion dans une base vierge : tout est ajouté et les références remappées', async () => {
     const a = await baseRemplie('fusion-src');
+    const src = (await a.seances.toArray())[0];
+    const deux = (await a.exercices.toArray()).slice(-2).map((e) => e.id!);
+    await a.seances.update(src.id!, { exercices: [...new Set([...src.exercices, ...deux])], supersets: [deux] });
     const f = await exporterDonnees(a);
     const b = new BaseMuscu('fusion-dst');
     await initialiserBase(b);
@@ -90,6 +93,8 @@ describe('Export / import', () => {
     const series = await b.series.where('seanceId').equals(seance.id!).toArray();
     expect(series).toHaveLength(2);
     expect(seance.exercices).toContain(series[0].exerciceId);
+    const nomsDe = async (base: BaseMuscu, ids: number[]) => (await base.exercices.bulkGet(ids)).map((e) => e!.nom);
+    expect(await nomsDe(b, seance.supersets![0])).toEqual(await nomsDe(a, deux));
     expect((await b.cardio.toArray())[0].seanceId).toBe(seance.id);
   });
 

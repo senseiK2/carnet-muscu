@@ -22,10 +22,14 @@
   import { erreurSaisie, preRemplir, seriesTravail } from '../lib/calculs';
   import { dateLocale, formatChrono, formatDateCourte, formatDateLongue, formatDuree } from '../lib/dates';
   import { legendeCharge } from '../lib/disques';
+  import { blocs, normaliser, prochainDuGroupe, type EtatExercice } from '../lib/superset';
   import { arrondi, kg, nombre, serieTexte } from '../lib/format';
   import { seriesTexte } from '../lib/calculs';
   import {
     ajouterExercice,
+    annulerSuperset,
+    lierExercices,
+    sortirDuSuperset,
     annulerRemplacement,
     annulerRetrait,
     ordonnerExercices,
@@ -82,6 +86,9 @@
   let maintenant = $state(Date.now());
   let remplacement = $state<number | null>(null);
   let reorganiser = $state(false);
+  /** Superset : exercice à lier (feuille de choix), puis choix dans la bibliothèque. */
+  let lierAvec = $state<number | null>(null);
+  let lierNouveau = $state<number | null>(null);
   /** Feuille « Il reste N séries — Terminer quand même ? ». */
   let confirmerFin = $state(false);
   /** Séries validées pendant cet écran qui ont battu un record (bordure dorée). */
@@ -203,16 +210,71 @@
       const l = lignes.get(choix.exId)?.[choix.index];
       if (l) return choix;
     }
-    if (exoCourant !== null) {
-      const l = lignes.get(exoCourant)?.find((x) => !x.serie);
-      if (l) return { exId: exoCourant, index: l.index };
-    }
-    for (const exId of seance?.exercices ?? []) {
-      const l = lignes.get(exId)?.find((x) => !x.serie);
-      if (l) return { exId, index: l.index };
+    // Après un rechargement, l'exercice en cours est celui de la dernière série faite.
+    const courant = exoCourant ?? derniere(seriesQ.valeur)?.exerciceId;
+    for (const depart of [...(courant === undefined ? [] : [courant]), ...(seance?.exercices ?? [])]) {
+      const g = groupeDe(depart);
+      const exId = g ? prochainDuGroupe(g, etatsDe(g), dernierTravail(g))?.id : depart;
+      const l = exId === undefined ? undefined : lignes.get(exId)?.find((x) => !x.serie);
+      if (l) return { exId: exId!, index: l.index };
     }
     return null;
   });
+
+  // ——— Supersets ———
+
+  const groupes = $derived(normaliser(seance?.supersets, seance?.exercices ?? []));
+  const groupeDe = (exId: number) => groupes.find((g) => g.includes(exId));
+
+  function derniere(l: Serie[]): Serie | undefined {
+    return l.reduce<Serie | undefined>((m, s) => (!m || s.faiteA > m.faiteA ? s : m), undefined);
+  }
+  /** Exercice de la dernière série de travail faite dans le superset. */
+  const dernierTravail = (g: number[]) => derniere(seriesQ.valeur.filter((s) => !s.echauffement && g.includes(s.exerciceId)))?.exerciceId;
+
+  /** Ce qu'il reste à faire par exercice, sans compter la ligne `sauf` (sur le point d'être validée). */
+  function etatsDe(g: number[], sauf?: Ligne): Map<number, EtatExercice> {
+    return new Map(
+      g.map((exId) => {
+        const l = (lignes.get(exId) ?? []).filter((x) => !x.serie && x !== sauf);
+        return [exId, { reste: l.length, echauffement: !!l[0]?.valeurs.echauffement }];
+      }),
+    );
+  }
+
+  /** Suite du superset une fois `l` validée : l'exercice enchaîné sans repos, s'il y en a un, et le repos du tour. */
+  function suiteSuperset(exId: number, l: Ligne): { enchaine?: number; repos: number } {
+    const g = groupeDe(exId);
+    if (!g) return { repos: reposDe(exId) };
+    const etats = etatsDe(g, l);
+    const p = l.valeurs.echauffement ? null : prochainDuGroupe(g, etats, exId);
+    if (p && !p.repos) return { enchaine: p.id, repos: 0 };
+    // Fin du tour : le repos le plus long parmi les exercices qui continuent.
+    return { repos: Math.max(reposDe(exId), ...g.filter((x) => etats.get(x)!.reste > 0).map(reposDe)) };
+  }
+
+  async function lierA(a: number, b: number) {
+    lierAvec = null;
+    const avant = await lierExercices(id, a, b);
+    choix = null;
+    if (avant) toasts.afficher('Superset créé', { annuler: () => annulerSuperset(id, avant) });
+    await tick();
+    defilerVersFocus();
+  }
+
+  async function lierANouveau(b: number) {
+    const a = lierNouveau;
+    lierNouveau = null;
+    if (a === null) return;
+    await ajouterExercice(id, b);
+    await lierA(a, b);
+  }
+
+  async function sortir(exId: number) {
+    outils = null;
+    const avant = await sortirDuSuperset(id, exId);
+    if (avant) toasts.afficher(`${exos.get(exId)?.nom ?? 'Exercice'} sorti du superset`, { annuler: () => annulerSuperset(id, avant) });
+  }
 
   function sauverBrouillon() {
     if (brouillon) void ecrireBrouillon(id, $state.snapshot(brouillon));
@@ -276,9 +338,11 @@
 
   /** Empêche un double tap d'enregistrer deux séries. */
   let validation = false;
+  /** Superset : l'exercice suivant prend la place du bouton, un double tap ne doit pas le valider. */
+  let enchaineA = 0;
 
   async function valider(exId: number, l: Ligne) {
-    if (validation) return;
+    if (validation || Date.now() - enchaineA < 500) return;
     validation = true;
     try {
       await enregistrer(exId, l);
@@ -291,6 +355,7 @@
     if (l.serie || !brouillon) return;
     deverrouillerAudio();
     const v = { ...l.valeurs };
+    const suite = suiteSuperset(exId, l);
     const nbValidees = validees(exId).length;
     // Le brouillon de cet exercice est réindexé : la série validée prend la place nbValidees.
     const ancien = brouillon.val[exId] ?? {};
@@ -316,12 +381,13 @@
     sauverBrouillon();
     choix = null;
     exoCourant = exId;
+    if (suite.enchaine !== undefined) enchaineA = Date.now();
     if (typeof navigator.vibrate === 'function') navigator.vibrate(25);
 
     const { serie, records } = await validerSerie(id, exId, v);
     // Repos court après un échauffement (réglable, 0 = pas de minuteur).
     if (enDirect) {
-      const duree = v.echauffement ? reglages.reposEchauffement : reposDe(exId);
+      const duree = v.echauffement ? reglages.reposEchauffement : suite.repos;
       void minuteur.lancer(duree, exId);
       // Le repos s'affiche en plein écran ; « Voir la séance » le réduit en barre.
       ui.reposPlein = duree > 0;
@@ -347,6 +413,14 @@
     if (centre || !enDirect || !brouillon || !focus || !seriesQ.pret) return;
     centre = true;
     void tick().then(() => defilerVersFocus());
+  });
+
+  // Superset : l'exercice suivant s'affiche sans repos, on l'amène en haut.
+  let exoAffiche: number | undefined;
+  $effect(() => {
+    const exId = focus?.exId;
+    if (exoAffiche !== undefined && exId !== undefined && exId !== exoAffiche && groupeDe(exId)?.includes(exoAffiche)) void tick().then(() => defilerVersFocus());
+    exoAffiche = exId;
   });
 
   /** Ajoute une série d'échauffement juste avant la prochaine série à faire (≈ 50 % de la charge). */
@@ -519,7 +593,10 @@
     const nom = exos.get(f.exId)?.nom ?? 'Exercice';
     const materiel = exos.get(f.exId)?.materiel;
     const legende = materiel?.startsWith('Barre') ? legendeCharge(l.valeurs.charge, materiel) : '';
+    const enchaine = suiteSuperset(f.exId, l).enchaine;
+    const v2 = enchaine === undefined ? undefined : lignes.get(enchaine)?.find((x) => !x.serie)?.valeurs;
     ui.ensuite = {
+      puis: v2 ? `${exos.get(enchaine!)?.nom ?? 'Exercice'}, ${serieTexte(v2.charge, v2.reps).replace(/ /g, '\u00a0')}` : undefined,
       numero: l.valeurs.echauffement ? 'Échauffement' : `Série ${l.numero}`,
       serie: serieTexte(l.valeurs.charge, l.valeurs.reps),
       detail: legende ? `${nom}. ${legende}` : nom,
@@ -575,7 +652,9 @@
       {const ls = $derived(lignes.get(exId) ?? [])}
       {const actif = $derived(focus?.exId === exId)}
       {const l = $derived(actif ? ls[focus!.index] : undefined)}
-      <section class={['exo', { actif, termine: estTermine(exId) }]} id={`exo-${exId}`}>
+      {const g = $derived(groupeDe(exId))}
+      <section class={['exo', { actif, termine: estTermine(exId), lie: !!g, premier: g?.[0] === exId, dernier: g?.at(-1) === exId }]} id={`exo-${exId}`}>
+        {#if g?.[0] === exId}<div class="gris titre-superset">Superset</div>{/if}
         <div class={{ panneau: actif }} id={actif ? 'panneau-actif' : undefined}>
           <div class="tete-exo">
             {#if actif}
@@ -597,7 +676,9 @@
             <div class="outils">
               <Vignette exercice={e} taille={52} />
               <button class="btn" onclick={() => ((outils = null), (remplacement = exId))}>Remplacer</button>
-              <button class="btn" disabled={seance.exercices.length < 2} onclick={() => ((outils = null), (reorganiser = true))}>Réordonner</button>
+              <button class="btn" disabled={blocs(seance.exercices, groupes).length < 2} onclick={() => ((outils = null), (reorganiser = true))}>Réordonner</button>
+              <button class="btn" onclick={() => ((outils = null), (lierAvec = exId))}>Superset avec…</button>
+              {#if g}<button class="btn" onclick={() => sortir(exId)}>Sortir du superset</button>{/if}
               <button class="btn danger" onclick={() => retirer(exId)}>Retirer</button>
               <div class="repos">
                 <span class="gris">Repos</span>
@@ -612,10 +693,11 @@
             {const charge = $derived(nombre(l.valeurs.charge, 2))}
             {const reps = $derived(String(l.valeurs.reps))}
             {const deja = $derived(dernieres[exId])}
+            {const enchaine = $derived(l.serie ? undefined : suiteSuperset(exId, l).enchaine)}
             <Charge charge={l.valeurs.charge} reps={l.valeurs.reps} materiel={e?.materiel} />
             <div class="tete-panneau">
               <strong>{legendeCharge(l.valeurs.charge, e?.materiel)}</strong>
-              <span class="gris">{l.valeurs.echauffement ? 'Échauffement' : `Série ${l.numero}`}</span>
+              <span class="gris">{g ? `Superset, ${l.valeurs.echauffement ? 'échauffement' : `série ${l.numero}`}` : l.valeurs.echauffement ? 'Échauffement' : `Série ${l.numero}`}</span>
             </div>
 
             <div class="reglage">
@@ -679,7 +761,10 @@
             {#if l.serie}
               <button class="btn bloc valider" onclick={() => (choix = null)}>OK</button>
             {:else}
-              <button class="btn primaire bloc valider" onclick={() => valider(exId, l)}>Valider {l.valeurs.echauffement ? 'l’échauffement' : `la série ${l.numero}`}</button>
+              <button class="btn primaire bloc valider" onclick={() => valider(exId, l)}
+                ><span>Valider {l.valeurs.echauffement ? 'l’échauffement' : `la série ${l.numero}`}</span>
+                {#if enchaine !== undefined}<span class="puis">puis {exos.get(enchaine)?.nom ?? 'Exercice'}, sans repos</span>{/if}</button
+              >
             {/if}
 
             <div class="ajouts">
@@ -744,6 +829,30 @@
       onfermer={() => (remplacement = null)}
     />
   {/if}
+  {#if lierNouveau !== null}
+    <ChoixExercice
+      titre="Superset avec…"
+      sousTitre={`Enchaîné avec : ${exos.get(lierNouveau)?.nom ?? 'exercice'}`}
+      exclus={seance.exercices}
+      onchoisir={lierANouveau}
+      onfermer={() => (lierNouveau = null)}
+    />
+  {/if}
+  {#if lierAvec !== null}
+    {const a = $derived(lierAvec)}
+    <div class="fond-feuille" role="presentation" onclick={() => (lierAvec = null)}></div>
+    <div class="feuille" role="dialog" aria-modal="true" aria-labelledby="titre-superset">
+      <h2 id="titre-superset">Superset avec…</h2>
+      <p class="gris">{exos.get(a)?.nom ?? 'Cet exercice'}, puis sans repos :</p>
+      <div class="candidats">
+        {#each seance.exercices.filter((x) => x !== a && !groupeDe(a)?.includes(x) && !estTermine(x)) as x (x)}
+          <button class="btn bloc" onclick={() => lierA(a, x)}>{exos.get(x)?.nom ?? 'Exercice supprimé'}</button>
+        {/each}
+        <button class="btn bloc" onclick={() => ((lierNouveau = a), (lierAvec = null))}><Icone nom="plus" taille={20} /> Un autre exercice</button>
+      </div>
+      <button class="btn bloc discret" onclick={() => (lierAvec = null)}>Annuler</button>
+    </div>
+  {/if}
   {#if confirmerFin}
     <div class="fond-feuille" role="presentation" onclick={() => (confirmerFin = false)}></div>
     <div class="feuille" role="dialog" aria-modal="true" aria-labelledby="titre-fin">
@@ -756,11 +865,11 @@
   {#if reorganiser}
     <Reordonner
       titre="Ordre des exercices"
-      elements={seance.exercices.map((x) => ({ id: x, nom: exos.get(x)?.nom ?? 'Exercice supprimé' }))}
+      elements={blocs(seance.exercices, groupes).map((b) => ({ id: b[0], nom: b.map((x) => exos.get(x)?.nom ?? 'Exercice supprimé').join(' + ') }))}
       onfermer={() => (reorganiser = false)}
       onvalider={async (ordre) => {
         reorganiser = false;
-        await ordonnerExercices(id, ordre);
+        await ordonnerExercices(id, ordre.flatMap((x) => groupeDe(x) ?? [x]));
       }}
     />
   {/if}
@@ -812,6 +921,45 @@
   }
   .exo {
     border-bottom: 1px solid var(--bord);
+  }
+  /* Superset : un trait dans la marge relie les exercices enchaînés. */
+  .exo.lie {
+    position: relative;
+  }
+  .exo.lie::before {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    left: -10px;
+    top: 0;
+    bottom: -1px;
+    width: 4px;
+    background: var(--texte);
+  }
+  .exo.premier::before {
+    top: 12px;
+  }
+  .exo.dernier::before {
+    bottom: 12px;
+  }
+  .titre-superset {
+    padding: 10px 0 6px;
+  }
+  .candidats {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 50vh;
+    overflow-y: auto;
+  }
+  .puis {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 1.15rem;
+    font-weight: 500;
   }
   .exo.actif {
     border: 0;
@@ -986,6 +1134,10 @@
     margin: 0;
   }
   .valider {
+    flex-direction: column;
+    gap: 0;
+    padding-block: 2px;
+    line-height: 1.1;
     min-height: 68px;
     margin-top: 10px;
     border-radius: 6px;

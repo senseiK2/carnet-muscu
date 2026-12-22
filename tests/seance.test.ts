@@ -18,6 +18,9 @@ import {
   annulerRemplacement,
   changementsSeance,
   mettreAJourModele,
+  lierExercices,
+  sortirDuSuperset,
+  annulerSuperset,
 } from '../src/lib/seance';
 import { resumeSeance, seriesParMuscleSemaines } from '../src/lib/stats';
 
@@ -202,5 +205,52 @@ describe('Déroulé d’une séance', () => {
     expect(await supprimerSiVide(remplie, base)).toBe(false);
     const enCours = await demarrerSeance({}, base);
     expect(await supprimerSiVide(enCours, base)).toBe(false);
+  });
+});
+
+describe('Supersets', () => {
+  it('lier rapproche les exercices, le résumé propose de le garder dans le modèle', async () => {
+    const push = (await base.modeles.toArray())[0];
+    const [a, b, c, d, e] = push.items.map((x) => x.exerciceId);
+    const id = await demarrerSeance({ modeleId: push.id }, base);
+    const avant = await lierExercices(id, a, d, base);
+    let s = (await base.seances.get(id))!;
+    expect(s.supersets).toEqual([[a, d]]);
+    expect(s.exercices.slice(0, 5)).toEqual([a, d, b, c, e]);
+    await annulerSuperset(id, avant!, base);
+    expect((await base.seances.get(id))!.exercices.slice(0, 4)).toEqual([a, b, c, d]);
+    await lierExercices(id, a, d, base);
+    for (const x of [a, d, b, c]) await validerSerie(id, x, tr(20, 10), base);
+    await terminerSeance(id, base);
+    const ch = await changementsSeance(id, base);
+    expect(ch).toEqual([{ type: 'supersets', supersets: [[a, d]] }]);
+    const undo = await mettreAJourModele(id, ch, base);
+    const m = (await base.modeles.get(push.id!))!;
+    expect(m.supersets).toEqual([[a, d]]);
+    expect(m.items.map((x) => x.exerciceId).slice(0, 4)).toEqual([a, d, b, c]);
+    expect(undo!.items).toEqual(push.items);
+    expect(await changementsSeance(id, base)).toEqual([]);
+    // La séance suivante reprend le superset ; sans y toucher, rien n'est proposé.
+    const s2 = await demarrerSeance({ modeleId: push.id }, base);
+    expect((await base.seances.get(s2))!.supersets).toEqual([[a, d]]);
+    await sortirDuSuperset(s2, d, base);
+    s = (await base.seances.get(s2))!;
+    expect(s.supersets).toEqual([]);
+  });
+
+  it('remplacer garde la place dans le superset ; retirer la libère, et tout s’annule', async () => {
+    const push = (await base.modeles.toArray())[0];
+    const [a, b] = push.items.map((x) => x.exerciceId);
+    const autre = (await base.exercices.toArray()).find((x) => !push.items.some((i) => i.exerciceId === x.id))!.id!;
+    const id = await demarrerSeance({ modeleId: push.id }, base);
+    await lierExercices(id, a, b, base);
+    const r = await remplacerExercice(id, b, autre, base);
+    expect((await base.seances.get(id))!.supersets).toEqual([[a, autre]]);
+    await annulerRemplacement(r, base);
+    expect((await base.seances.get(id))!.supersets).toEqual([[a, b]]);
+    const x = await retirerExercice(id, b, base);
+    expect((await base.seances.get(id))!.supersets).toEqual([]);
+    await annulerRetrait(x, base);
+    expect((await base.seances.get(id))!.supersets).toEqual([[a, b]]);
   });
 });

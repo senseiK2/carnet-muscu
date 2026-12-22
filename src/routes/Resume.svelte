@@ -87,6 +87,7 @@
     if (c.type === 'remplacement') return `${nomExo(c.ancien)} → ${nomExo(c.nouveau)}`;
     if (c.type === 'ajout') return `Ajouter ${nomExo(c.exerciceId)} (${c.series} série${c.series > 1 ? 's' : ''})`;
     if (c.type === 'series') return `${nomExo(c.exerciceId)} : ${c.avant} → ${c.apres} séries`;
+    if (c.type === 'supersets') return c.supersets.length ? `Supersets : ${c.supersets.map((g) => g.map(nomExo).join(' + ')).join(', ')}` : 'Plus de superset';
     return `Nouvel ordre : ${c.ordre.map(nomExo).join(', ')}`;
   }
 
@@ -95,7 +96,7 @@
     decoches = [];
     if (!avant) return;
     toasts.afficher(`Modèle « ${modele.valeur?.nom ?? ''} » mis à jour`, {
-      annuler: () => db.modeles.update(avant.modeleId, { items: avant.items }),
+      annuler: () => db.modeles.update(avant.modeleId, { items: avant.items, supersets: avant.supersets }),
     });
   }
 

@@ -62,6 +62,8 @@ export interface Modele {
   id?: number;
   nom: string;
   items: ItemModele[];
+  /** Exercices enchaînés sans repos (voir superset.ts). */
+  supersets?: number[][];
 }
 
 export type StatutSeance = 'en_cours' | 'terminee';
@@ -77,6 +79,10 @@ export interface Seance {
   exercices: number[];
   /** Remplacements faits pendant la séance : exercice du modèle → remplaçant (champ non indexé). */
   remplacements?: { [ancien: number]: number };
+  /** Exercices enchaînés sans repos (voir superset.ts). */
+  supersets?: number[][];
+  /** Supersets changés pendant la séance : on propose alors de mettre le modèle à jour. */
+  supersetsModifies?: boolean;
 }
 
 export interface Serie {
