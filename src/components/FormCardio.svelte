@@ -32,8 +32,8 @@
   }
 
   async function enregistrer() {
-    if (seanceId === undefined && !jour) {
-      toasts.afficher('Choisis une date', { type: 'erreur' });
+    if (seanceId === undefined && (!jour || jour > dateLocale())) {
+      toasts.afficher(jour ? 'Cette date n’est pas encore passée' : 'Choisis une date', { type: 'erreur' });
       return;
     }
     const c: Cardio = {

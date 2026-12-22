@@ -8,30 +8,32 @@ import App from './App.svelte';
 import { db, initialiserBase } from './lib/db';
 import { ui } from './lib/ui.svelte';
 import { minuteur } from './lib/minuteur.svelte';
-import { appliquerTheme, lireReglage, ecrireReglage } from './lib/reglages';
+import { appliquerTheme } from './lib/reglages';
+import { ecranDeSecours, ecrire, surveillerErreurs } from './lib/secours';
+import { cloreOubliee } from './lib/oubli';
 import { initialiserPwa } from './lib/pwa.svelte';
 import { seanceEnCours } from './lib/seance';
 import { aller } from './lib/router.svelte';
 
 async function demarrer() {
+  surveillerErreurs();
   try {
-    await initialiserBase();
+    await ecrire(initialiserBase);
+    // Thème (sombre par défaut).
+    await appliquerTheme();
   } catch (e) {
-    console.error('Initialisation de la base impossible', e);
+    console.error('Base impossible à ouvrir', e);
+    ecranDeSecours();
+    return;
   }
-  // Thème (sombre par défaut).
-  await appliquerTheme();
 
-  // Premier lancement : demander un stockage persistant (évite l'effacement par le navigateur).
-  if (!(await lireReglage<boolean>('persistDemande', false))) {
-    try {
-      const ok = await navigator.storage?.persist?.();
-      await ecrireReglage('persistAccorde', ok ?? false);
-    } catch {
-      /* non pris en charge */
-    }
-    await ecrireReglage('persistDemande', true);
-  }
+  // Stockage persistant : évite l'effacement par le navigateur. Redemandé tant qu'il n'est pas accordé.
+  void (async () => {
+    if (!(await navigator.storage?.persisted?.())) await navigator.storage?.persist?.();
+  })().catch(() => {});
+
+  // Une séance laissée ouverte depuis des heures est close à l'heure de sa dernière série.
+  await cloreOubliee();
   await minuteur.restaurer();
   // Réouverture pendant un repos : il revient en plein écran (rien ne cache « Valider »).
   ui.reposPlein = !!minuteur.etat;
@@ -40,6 +42,9 @@ async function demarrer() {
     const enCours = await seanceEnCours();
     if (enCours) aller(`/seance/${enCours.id}`, true);
   }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void cloreOubliee();
+  });
   mount(App, { target: document.getElementById('app')! });
   initialiserPwa();
 }

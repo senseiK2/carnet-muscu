@@ -72,6 +72,8 @@ export type StatutSeance = 'en_cours' | 'terminee';
 
 export interface Seance {
   id?: number;
+  /** Identité stable, quand le début ne suffit pas (voir cleSeance). */
+  uid?: string;
   /** AAAA-MM-JJ en heure locale. */
   date: string;
   modeleId?: number;

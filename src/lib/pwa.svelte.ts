@@ -44,7 +44,10 @@ export function initialiserPwa() {
     onRegisteredSW(_url, reg) {
       if (!reg) return;
       // Vérifie régulièrement s'il existe une nouvelle version.
-      setInterval(() => void reg.update().catch(() => {}), 60 * 60 * 1000);
+      // En arrière-plan les minuteries sont gelées : on vérifie aussi au retour dans l'appli.
+      const verifier = () => void reg.update().catch(() => {});
+      setInterval(verifier, 60 * 60 * 1000);
+      document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && verifier());
     },
   });
   pwa.definir(maj);

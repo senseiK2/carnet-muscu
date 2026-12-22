@@ -4,7 +4,7 @@
 // La fabrique est relue dès qu'une valeur réactive qu'elle lit change ; la requête
 // est relancée automatiquement quand les tables concernées changent en base.
 
-import { liveQuery } from 'dexie';
+import { liveQuery, type Subscription } from 'dexie';
 
 export function live<T, I = T>(fabrique: () => () => T | Promise<T>, initial: I): { readonly valeur: T | I; readonly pret: boolean } {
   // $state.raw : les objets venant de Dexie ne doivent pas devenir des proxys Svelte,
@@ -13,14 +13,28 @@ export function live<T, I = T>(fabrique: () => () => T | Promise<T>, initial: I)
   let pret = $state(false);
   $effect(() => {
     const requete = fabrique();
-    const abonnement = liveQuery(requete).subscribe({
-      next: (v) => {
-        valeur = v;
-        pret = true;
-      },
-      error: (e) => console.error('Erreur de requête', e),
-    });
-    return () => abonnement.unsubscribe();
+    let abonnement: Subscription | undefined;
+    let reprise: ReturnType<typeof setTimeout> | undefined;
+    let essais = 0;
+    // Une requête en erreur (connexion perdue) s'arrête : on la relance, sinon l'écran resterait figé.
+    const abonner = () => {
+      abonnement = liveQuery(requete).subscribe({
+        next: (v) => {
+          valeur = v;
+          pret = true;
+          essais = 0;
+        },
+        error: (e) => {
+          console.error('Erreur de requête', e);
+          if (essais++ < 4) reprise = setTimeout(abonner, 400 * essais);
+        },
+      });
+    };
+    abonner();
+    return () => {
+      clearTimeout(reprise);
+      abonnement?.unsubscribe();
+    };
   });
   return {
     get valeur() {

@@ -57,7 +57,7 @@
 
   async function enregistrer() {
     if (!nom.trim()) {
-      toasts.afficher('Donnez un nom à l’exercice', { type: 'erreur' });
+      toasts.afficher('Donne un nom à l’exercice', { type: 'erreur' });
       return;
     }
     const donnees: Exercice = {
@@ -85,8 +85,12 @@
     if (id === undefined) return;
     const e = await db.exercices.get(id);
     if (!e) return;
-    // Un exercice qui a déjà des séries (ou de la bibliothèque) est masqué, pas effacé.
-    if (nbSeries > 0 || !e.perso) {
+    // Un exercice qui a déjà des séries, qui sert dans un modèle ou une séance (ou de la bibliothèque) est masqué, pas effacé.
+    const cite =
+      nbSeries > 0 ||
+      (await db.modeles.toArray()).some((m) => m.items.some((i) => i.exerciceId === id)) ||
+      (await db.seances.toArray()).some((s) => s.exercices.includes(id));
+    if (cite || !e.perso) {
       await db.exercices.update(id, { masque: true });
       toasts.afficher(nbSeries > 0 ? 'Exercice masqué (son historique est conservé)' : 'Exercice masqué', {
         annuler: () => db.exercices.update(e.id!, { masque: false }),
@@ -111,7 +115,7 @@
     <button class="btn icone discret" aria-label="Retour" onclick={() => retour('/exercices')}><Icone nom="retour" /></button>
     <h1>{id === undefined ? 'Nouvel exercice' : 'Exercice'}</h1>
     {#if id !== undefined && nbSeries > 0}
-      <a class="btn" href={`#/progression/${id}`}><Icone nom="progression" taille={20} /></a>
+      <a class="btn" aria-label="Ses progrès" href={`#/progression/${id}`}><Icone nom="progression" taille={20} /></a>
     {/if}
   </header>
 

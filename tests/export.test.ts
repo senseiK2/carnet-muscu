@@ -9,7 +9,7 @@ import {
   importerRemplacer,
   validerImport,
 } from '../src/lib/export';
-import { demarrerSeance, terminerSeance, validerSerie } from '../src/lib/seance';
+import { changerDateSeance, demarrerSeance, terminerSeance, validerSerie } from '../src/lib/seance';
 
 async function baseRemplie(nom: string) {
   const base = new BaseMuscu(nom);
@@ -142,5 +142,33 @@ describe('Export / import', () => {
     await a.cardio.add({ date: '', type: 'Vélo', dureeSec: 600 });
     const v = validerImport(JSON.stringify(await exporterDonnees(a)));
     expect(v.ok && [v.apercu.poids, v.apercu.cardio, v.apercu.seances]).toEqual([2, 1, 1]);
+  });
+
+  it('toute copie se récupère : série sans séance écartée, exercice disparu recréé', async () => {
+    const a = await baseRemplie('export-orphelins');
+    const serie = (await a.series.toArray())[1];
+    await a.series.bulkAdd([{ ...serie, id: undefined, seanceId: 999 }, { ...serie, id: undefined, exerciceId: 888 }]);
+    const v = validerImport(JSON.stringify(await exporterDonnees(a)));
+    expect(v.ok).toBe(true);
+    if (!v.ok) return;
+    expect([v.apercu.orphelines, v.apercu.series]).toEqual([1, 3]);
+    const b = new BaseMuscu('import-orphelins');
+    await importerRemplacer(v.fichier, b);
+    expect((await b.exercices.get(888))?.masque).toBe(true);
+    expect(await b.series.count()).toBe(3);
+  });
+
+  it('fusion : deux séances du même jour gardées, séance redatée pas doublée', async () => {
+    const a = await baseRemplie('fusion-jour');
+    const bench = (await a.modeles.toArray())[0].items[0].exerciceId;
+    const s2 = await demarrerSeance({ date: '2025-01-06' }, a);
+    await validerSerie(s2, bench, { charge: 50, reps: 5, echauffement: false }, a);
+    const copie = await exporterDonnees(a);
+    const b = new BaseMuscu('fusion-jour-b');
+    await initialiserBase(b);
+    expect((await importerFusionner(copie, b)).seances).toBe(2);
+    expect((await importerFusionner(copie, b)).seances).toBe(0);
+    await changerDateSeance((await b.seances.toArray())[0].id!, '2025-02-01', b);
+    expect((await importerFusionner(copie, b)).seances).toBe(0);
   });
 });

@@ -24,7 +24,7 @@ export function unRM(charge: number, reps: number): number | null {
  * sauf pour les exercices qui se font avec un seul haltère tenu à deux mains.
  */
 export function nbCharges(e?: Pick<Exercice, 'nom' | 'materiel'>): number {
-  return e?.materiel === 'Haltères' && !/goblet|pull-?over|derri[eè]re la t[eê]te/i.test(e.nom) ? 2 : 1;
+  return e?.materiel === 'Haltères' && !/goblet|gobelet|pull-?over|derri[eè]re la t[eê]te/i.test(e.nom) ? 2 : 1;
 }
 
 /** Volume = Σ charge × reps des séries de travail, les deux haltères comptés. */
@@ -593,8 +593,9 @@ export function changementsModele(
   }
   let precedent: number | undefined;
   for (const id of ordreSeance) {
+    // Ancré sur l'exercice du modèle : la place reste bonne même si le remplacement est refusé.
     if (dansModele.has(id)) precedent = id;
-    else if (remplacants.has(id)) precedent = id;
+    else if (remplacants.has(id)) precedent = Number(Object.keys(remplacements).find((k) => remplacements[Number(k)] === id));
     else if (fait(id)) res.push({ type: 'ajout', exerciceId: id, series: nbSeries.get(id)!, apres: precedent });
   }
   // Ordre : les exercices du modèle faits, dans l'ordre de la séance ; les sautés gardent leur place.
@@ -623,10 +624,16 @@ export function appliquerChangements<T extends { exerciceId: number; series: num
     if (c.type === 'series') l = l.map((i) => (i.exerciceId === c.exerciceId ? { ...i, series: c.apres } : i));
     if (c.type === 'remplacement') l = l.map((i) => (i.exerciceId === c.ancien ? { exerciceId: c.nouveau, series: i.series, ...(i.reps ? { reps: i.reps } : {}) } : i));
   }
+  // Ajouts : après leur exercice d'ancrage, dans l'ordre où ils ont été faits.
+  const remplacant = new Map(changements.flatMap((c) => (c.type === 'remplacement' ? [[c.ancien, c.nouveau] as const] : [])));
+  const poses = new Map<number | undefined, number>();
   for (const c of changements) {
     if (c.type !== 'ajout') continue;
-    const k = c.apres === undefined ? -1 : l.findIndex((i) => i.exerciceId === c.apres);
-    l.splice(k + 1, 0, { exerciceId: c.exerciceId, series: c.series });
+    const ancre = c.apres === undefined ? undefined : (remplacant.get(c.apres) ?? c.apres);
+    const k = ancre === undefined ? -1 : l.findIndex((i) => i.exerciceId === ancre);
+    const n = poses.get(ancre) ?? 0;
+    l.splice(k + 1 + n, 0, { exerciceId: c.exerciceId, series: c.series });
+    poses.set(ancre, n + 1);
   }
   return l as T[];
 }

@@ -16,6 +16,7 @@
   import { toasts } from '../lib/toast.svelte';
   import { minuteur } from '../lib/minuteur.svelte';
   import { activerEcranAllume } from '../lib/wakelock';
+  import { ecrire, signalerEchec } from '../lib/secours';
   import { deverrouillerAudio, vibrer } from '../lib/son';
   import { lireReglages, pasPourMateriel, REGLAGES_DEFAUT, type Reglages } from '../lib/reglages';
   import { ui } from '../lib/ui.svelte';
@@ -396,8 +397,13 @@
   async function valider(exId: number, l: Ligne) {
     if (validation || Date.now() - enchaineA < 500) return;
     validation = true;
+    const avant = brouillon && $state.snapshot(brouillon);
     try {
       await enregistrer(exId, l);
+    } catch (e) {
+      // Rien n'a été noté : la saisie revient telle quelle, et on le dit.
+      if (avant) brouillon = avant;
+      signalerEchec(e, 'Série pas enregistrée. Touche encore « Valider », ou ferme et rouvre l’appli.');
     } finally {
       validation = false;
     }
@@ -436,7 +442,7 @@
     if (suite.enchaine !== undefined) enchaineA = Date.now();
     if (typeof navigator.vibrate === 'function') navigator.vibrate(25);
 
-    const { serie, records } = await validerSerie(id, exId, v);
+    const { serie, records } = await ecrire(() => validerSerie(id, exId, v));
     // Repos court après un échauffement (réglable, 0 = pas de minuteur).
     if (enDirect) {
       const duree = v.echauffement ? reglages.reposEchauffement : suite.repos;
@@ -508,7 +514,14 @@
     if (l.serie) {
       const s = await supprimerSerie(l.serie.id!);
       choix = null;
-      if (s) toasts.afficher('Série supprimée', { annuler: () => restaurerSerie(s) });
+      if (!s) return;
+      // La ligne redevient « à faire » : elle garde la charge et les reps qu'on vient d'effacer.
+      const nb = brouillon.nb[exId];
+      const place = validees(exId).filter((x) => x.id !== s.id).length;
+      brouillon.nb[exId] = Math.max(nb ?? 0, lignes.get(exId)?.length ?? 0, place + 1);
+      brouillon.val[exId] = { ...brouillon.val[exId], [place]: { charge: s.charge, reps: s.reps, echauffement: s.echauffement } };
+      sauverBrouillon();
+      toasts.afficher('Série supprimée', { annuler: () => restaurerSerie(s) });
       return;
     }
     // Série pas encore faite : on la retire du plan.
@@ -621,7 +634,15 @@
 
   async function changerDate(e: Event) {
     const d = (e.currentTarget as HTMLInputElement).value;
-    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) await changerDateSeance(id, d);
+    // iOS laisse choisir une date future malgré la limite du champ.
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d > dateLocale()) {
+      (e.currentTarget as HTMLInputElement).value = seance?.date ?? '';
+      if (d) toasts.afficher('Cette date n’est pas encore passée', { type: 'erreur' });
+      return;
+    }
+    await changerDateSeance(id, d);
+    // « La dernière fois » dépend de la date : on la relit.
+    dernieres = {};
   }
 
   const titre = $derived(modeleQ.valeur?.nom ?? 'Séance libre');

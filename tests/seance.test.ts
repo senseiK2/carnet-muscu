@@ -21,6 +21,10 @@ import {
   lierExercices,
   sortirDuSuperset,
   annulerSuperset,
+  cloreSiOubliee,
+  rouvrirSeance,
+  restaurerSerie,
+  supprimerSerie,
 } from '../src/lib/seance';
 import { resumeSeance, seriesParMuscleSemaines } from '../src/lib/stats';
 
@@ -289,5 +293,57 @@ describe('Supersets', () => {
     expect(await charge(bench, pull.id)).toBe(90);
     expect(await charge(bench)).toBe(90);
     expect(await charge(autre, push.id)).toBe(30);
+  });
+
+  it('oubliée : close au retour à sa dernière série, et on peut la reprendre', async () => {
+    const push = (await base.modeles.toArray())[0];
+    const bench = push.items[0].exerciceId;
+    const id = await demarrerSeance({ modeleId: push.id }, base);
+    const { serie } = await validerSerie(id, bench, tr(80, 8), base);
+    expect(await cloreSiOubliee(base)).toBeUndefined();
+    const h = 3600_000;
+    await base.seances.update(id, { debut: serie.faiteA - 49 * h });
+    await base.series.update(serie.id!, { faiteA: serie.faiteA - 48 * h });
+    const o = (await cloreSiOubliee(base))!;
+    expect(o.gardee).toBe(true);
+    let s = (await base.seances.get(id))!;
+    expect([s.statut, s.fin! - s.debut]).toEqual(['terminee', h]);
+    await rouvrirSeance(o.seance, o.brouillon, base);
+    s = (await base.seances.get(id))!;
+    expect(s.statut).toBe('en_cours');
+    expect(s.exercices).toHaveLength(push.items.length);
+    expect((await lireBrouillon(id, base)).nb[bench]).toBe(4);
+    // Vide : supprimée.
+    await base.series.clear();
+    expect((await cloreSiOubliee(base))?.gardee).toBe(false);
+    expect(await base.seances.get(id)).toBeUndefined();
+  });
+
+  it('une série ne revient jamais sans sa séance', async () => {
+    const bench = (await base.modeles.toArray())[0].items[0].exerciceId;
+    const id = await demarrerSeance({}, base);
+    const { serie } = await validerSerie(id, bench, tr(80, 8), base);
+    const s = (await supprimerSerie(serie.id!, base))!;
+    await supprimerSeance(id, base);
+    expect(await restaurerSerie(s, base)).toBe(false);
+    expect(await base.series.count()).toBe(0);
+  });
+
+  it('remplacer : seules les séries de travail passent au remplaçant', async () => {
+    const push = (await base.modeles.toArray())[0];
+    const bench = push.items[0].exerciceId;
+    const autre = (await base.exercices.toArray()).find((x) => !push.items.some((i) => i.exerciceId === x.id))!.id!;
+    const s1 = await demarrerSeance({ modeleId: push.id, date: '2025-01-06' }, base);
+    await validerSerie(s1, bench, ech(40, 10), base);
+    await validerSerie(s1, bench, ech(60, 5), base);
+    await validerSerie(s1, bench, tr(80, 8), base);
+    const id = await demarrerSeance({ modeleId: push.id }, base);
+    expect((await lireBrouillon(id, base)).nb[bench]).toBe(6);
+    const a = await remplacerExercice(id, bench, autre, base);
+    expect((await lireBrouillon(id, base)).nb[autre]).toBe(4);
+    // Une série faite sur le remplaçant : annuler ne la rend pas invisible.
+    await validerSerie(id, autre, tr(50, 10), base);
+    await annulerRemplacement(a, base);
+    expect((await base.seances.get(id))!.exercices).toContain(autre);
   });
 });

@@ -10,6 +10,7 @@
   import Charge from '../components/Charge.svelte';
   import { exercicesCles } from '../lib/stats';
   import { dateLocale, ecartJours, formatDateLongue, formatDuree } from '../lib/dates';
+  import { jour } from '../lib/jour.svelte';
   import { toasts } from '../lib/toast.svelte';
   import type { Exercice, Modele, Muscle, Seance } from '../lib/types';
   import FicheExercice from '../components/FicheExercice.svelte';
@@ -100,7 +101,7 @@
   let datePassee = $state(dateLocale(Date.now() - 86_400_000));
   let modelePasse = $state<number | ''>('');
 
-  const aujourdhui = dateLocale();
+  const aujourdhui = $derived(jour.valeur);
   const joursDepuisSauvegarde = $derived(sauvegarde.valeur ? ecartJours(dateLocale(sauvegarde.valeur), aujourdhui) : undefined);
   // Pas de rappel de sauvegarde pendant une séance (on a autre chose à faire).
   const rappelExport = $derived(!enCours.valeur && nbSeances.valeur > 0 && (joursDepuisSauvegarde === undefined || joursDepuisSauvegarde >= 7));
@@ -117,7 +118,10 @@
   }
 
   async function creerPassee() {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(datePassee)) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(datePassee) || datePassee > aujourdhui) {
+      toasts.afficher(datePassee ? 'Cette date n’est pas encore passée' : 'Choisis une date', { type: 'erreur' });
+      return;
+    }
     const id = await demarrerSeance({ modeleId: modelePasse === '' ? undefined : modelePasse, date: datePassee });
     aller(`/seance/${id}`);
   }

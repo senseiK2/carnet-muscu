@@ -102,7 +102,12 @@
     () => {
       void resume.valeur;
       void modele.valeur;
-      return () => changementsSeance(id);
+      // Seulement pour la dernière séance de ce modèle : une vieille séance ne doit pas le ramener en arrière.
+      const s = seance.valeur;
+      return async () => {
+        if (!s || (await db.seances.where('date').aboveOrEqual(s.date).toArray()).some((x) => x.modeleId === s.modeleId && x.debut > s.debut)) return [];
+        return changementsSeance(id);
+      };
     },
     [] as Changement[],
   );

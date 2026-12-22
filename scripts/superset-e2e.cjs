@@ -1,7 +1,7 @@
 const { chromium } = require('playwright');
 // Supersets dans Chromium, à deux tailles d'iPhone. Mêmes prérequis que parcours-e2e.cjs.
 const D = require('os').tmpdir() + '/';
-const URL = 'http://localhost:4173/carnet-muscu/';
+const URL = process.env.URL_APPLI ?? 'http://localhost:4173/carnet-muscu/';
 
 async function parcours(b, nom, viewport) {
   const ok = (c, m) => { if (!c) throw new Error(`ÉCHEC (${nom}) : ${m}`); console.log(`✓ ${nom} : ${m}`); };

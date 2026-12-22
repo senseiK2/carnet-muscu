@@ -171,6 +171,7 @@
         <p class="lecture gris">
           {fmt(apercu.exercicesPerso)} exercice{apercu.exercicesPerso > 1 ? 's' : ''} perso · {fmt(apercu.modeles)} modèle{apercu.modeles > 1 ? 's' : ''}
           · {fmt(apercu.poids)} pesée{apercu.poids > 1 ? 's' : ''} · {fmt(apercu.cardio)} cardio
+          {#if apercu.orphelines}<br />{apercu.orphelines} série{apercu.orphelines > 1 ? 's' : ''} sans séance, laissée{apercu.orphelines > 1 ? 's' : ''} de côté{/if}
           {#if apercu.exporteLe}<br />Exporté le {new Date(apercu.exporteLe).toLocaleString('fr-FR')}{/if}
         </p>
       </div>

@@ -54,6 +54,8 @@ export async function demarrerSeance(
       modeleId: modele?.id,
       debut,
       statut: passee ? 'terminee' : 'en_cours',
+      // Saisie après coup : le début (midi) ne suffit pas à la reconnaître lors d'une fusion.
+      ...(passee ? { uid: `p${Date.now()}` } : {}),
       exercices: modele ? regrouper(modele.items.map((i) => i.exerciceId), modele.supersets) : [],
       ...(modele?.supersets?.length ? { supersets: modele.supersets } : {}),
     })) as number;
@@ -157,8 +159,15 @@ export async function supprimerSerie(id: number, base: BaseMuscu = db): Promise<
   });
 }
 
-export async function restaurerSerie(s: Serie, base: BaseMuscu = db) {
-  await base.series.put(s);
+/** Rend une série supprimée, si sa séance existe toujours (sinon elle serait orpheline). */
+export async function restaurerSerie(s: Serie, base: BaseMuscu = db): Promise<boolean> {
+  return base.transaction('rw', base.seances, base.series, async () => {
+    const seance = await base.seances.get(s.seanceId);
+    if (!seance) return false;
+    await base.series.put(s);
+    if (!seance.exercices.includes(s.exerciceId)) await base.seances.update(s.seanceId, { exercices: [...seance.exercices, s.exerciceId] });
+    return true;
+  });
 }
 
 export async function ajouterExercice(seanceId: number, exerciceId: number, base: BaseMuscu = db) {
@@ -189,7 +198,11 @@ export async function retirerExercice(seanceId: number, exerciceId: number, base
 
 export async function annulerRetrait(a: AnnulationRetrait, base: BaseMuscu = db) {
   await base.transaction('rw', base.seances, base.series, async () => {
-    await base.seances.update(a.seanceId, { exercices: a.exercices, supersets: a.supersets });
+    const s = await base.seances.get(a.seanceId);
+    if (!s) return;
+    // Un exercice ajouté entre-temps reste.
+    const exercices = [...a.exercices, ...s.exercices.filter((e) => !a.exercices.includes(e))];
+    await base.seances.update(a.seanceId, { exercices, supersets: a.supersets });
     await base.series.bulkPut(a.series);
   });
 }
@@ -282,6 +295,33 @@ export async function terminerSeance(seanceId: number, base: BaseMuscu = db): Pr
   });
 }
 
+/** Dernier signe de vie d'une séance : sa dernière série, sinon son début. */
+async function derniereActivite(s: Seance, base: BaseMuscu): Promise<number> {
+  const series = await base.series.where('seanceId').equals(s.id!).toArray();
+  return series.reduce((m, x) => Math.max(m, x.faiteA), s.debut);
+}
+
+/**
+ * Clôt la séance en cours si elle est oubliée (plus de 3 h sans série). Renvoie de quoi
+ * la rouvrir ; `gardee` est faux si elle était vide et a donc été supprimée.
+ */
+export async function cloreSiOubliee(base: BaseMuscu = db): Promise<{ seance: Seance; brouillon?: unknown; gardee: boolean } | undefined> {
+  const seance = await seanceEnCours(base);
+  if (!seance || Date.now() - (await derniereActivite(seance, base)) <= OUBLI_MS) return undefined;
+  const brouillon = (await base.reglages.get(cleBrouillon(seance.id!)))?.valeur;
+  const gardee = await terminerSeance(seance.id!, base);
+  return { seance, brouillon, gardee };
+}
+
+/** Annule la clôture automatique : la séance redevient en cours, avec ce qu'il restait à faire. */
+export async function rouvrirSeance(seance: Seance, brouillon: unknown, base: BaseMuscu = db) {
+  await base.transaction('rw', base.seances, base.reglages, async () => {
+    if (await seanceEnCours(base)) return;
+    await base.seances.put({ ...seance, statut: 'en_cours' });
+    if (brouillon !== undefined) await base.reglages.put({ cle: cleBrouillon(seance.id!), valeur: brouillon });
+  });
+}
+
 /** Supprime une séance terminée qui ne contient ni série ni cardio (séance passée ouverte puis quittée). */
 export async function supprimerSiVide(seanceId: number, base: BaseMuscu = db): Promise<boolean> {
   return base.transaction('rw', base.seances, base.series, base.cardio, base.reglages, async () => {
@@ -327,6 +367,9 @@ export async function restaurerSeance(i: InstantaneSeance, base: BaseMuscu = db)
   });
 }
 
+/** Identité d'une séance pour la fusion : stable même si sa date change. */
+export const cleSeance = (s: Pick<Seance, 'uid' | 'debut'>) => s.uid ?? `d${s.debut}`;
+
 /**
  * Change la date d'une séance. Les horodatages (début, fin, séries) sont décalés
  * d'autant pour garder un historique cohérent (pré-remplissage, records).
@@ -336,7 +379,8 @@ export async function changerDateSeance(seanceId: number, date: string, base: Ba
     const s = await base.seances.get(seanceId);
     if (!s || s.date === date) return;
     const delta = versDate(date).getTime() - versDate(s.date).getTime();
-    await base.seances.update(seanceId, { date, debut: s.debut + delta, fin: s.fin === undefined ? undefined : s.fin + delta });
+    // L'identité d'origine reste : une copie faite avant ne la doublera pas à la fusion.
+    await base.seances.update(seanceId, { uid: cleSeance(s), date, debut: s.debut + delta, fin: s.fin === undefined ? undefined : s.fin + delta });
     const series = await base.series.where('seanceId').equals(seanceId).toArray();
     await base.series.bulkPut(series.map((x) => ({ ...x, faiteA: x.faiteA + delta })));
     await base.cardio.where('seanceId').equals(seanceId).modify({ date });
@@ -367,17 +411,22 @@ export async function remplacerExercice(
     if (!s) throw new Error('Séance introuvable');
     const brouillonAvant = (await base.reglages.get(cleBrouillon(seanceId)))?.valeur;
     const b = await lireBrouillon(seanceId, base);
-    const nbFaites = await base.series.where('seanceId').equals(seanceId).filter((x) => x.exerciceId === ancienId).count();
+    const faites = await base.series.where('seanceId').equals(seanceId).filter((x) => x.exerciceId === ancienId).toArray();
+    const nbFaites = faites.length;
     const l = s.exercices.filter((e) => e !== nouveauId);
     const i = l.indexOf(ancienId);
     if (nbFaites > 0) l.splice(i + 1, 0, nouveauId);
     else l.splice(i, 1, nouveauId);
-    if (b.nb[ancienId] !== undefined) {
-      const restantes = Math.max(1, b.nb[ancienId] - nbFaites);
-      b.nb[nouveauId] = restantes;
-      if (nbFaites > 0) b.nb[ancienId] = nbFaites;
-      else delete b.nb[ancienId];
-    }
+    // Seules les séries de travail passent au remplaçant, qui garde ses propres échauffements.
+    const avantAncien = (await derniereFois(ancienId, Date.now() + 60_000, seanceId, base, s.modeleId)).series;
+    const avantNouveau = (await derniereFois(nouveauId, Date.now() + 60_000, seanceId, base, s.modeleId)).series;
+    const echauffements = (x: Serie[]) => x.filter((y) => y.echauffement).length;
+    const prevues = b.nb[ancienId] ?? Math.max(nbFaites, avantAncien.length || 3);
+    let travail = 0;
+    for (let k = nbFaites; k < prevues; k++) if (!(b.val[ancienId]?.[k]?.echauffement ?? avantAncien[k]?.echauffement ?? false)) travail++;
+    b.nb[nouveauId] = Math.max(1, travail) + echauffements(avantNouveau);
+    if (nbFaites > 0) b.nb[ancienId] = nbFaites;
+    else delete b.nb[ancienId];
     delete b.val[ancienId];
     delete b.val[nouveauId];
     // Remplacement à la place (rien de fait sur l'ancien) : on le retient pour
@@ -396,8 +445,12 @@ export async function remplacerExercice(
 }
 
 export async function annulerRemplacement(a: AnnulationRemplacement, base: BaseMuscu = db) {
-  await base.transaction('rw', base.seances, base.reglages, async () => {
-    await base.seances.update(a.seanceId, { exercices: a.exercices, remplacements: a.remplacements, supersets: a.supersets });
+  await base.transaction('rw', base.seances, base.series, base.reglages, async () => {
+    if (!(await base.seances.get(a.seanceId))) return;
+    // Un exercice qui a reçu des séries depuis (le remplaçant) reste dans la séance.
+    const faits = new Set((await base.series.where('seanceId').equals(a.seanceId).toArray()).map((x) => x.exerciceId));
+    const exercices = [...a.exercices, ...[...faits].filter((e) => !a.exercices.includes(e))];
+    await base.seances.update(a.seanceId, { exercices, remplacements: a.remplacements, supersets: a.supersets });
     if (a.brouillon !== undefined) await base.reglages.put({ cle: cleBrouillon(a.seanceId), valeur: a.brouillon });
   });
 }
@@ -442,8 +495,4 @@ export async function mettreAJourModele(
     await base.modeles.update(m.id!, { items, supersets: normaliser(supersets, ordre) });
     return { modeleId: m.id!, items: m.items, supersets: m.supersets };
   });
-}
-
-export async function seanceParId(id: number, base: BaseMuscu = db) {
-  return base.seances.get(id);
 }

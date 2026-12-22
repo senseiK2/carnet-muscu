@@ -2,7 +2,7 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 // Parcours complet dans Chromium (390×844). Prérequis : npm run build && npx vite preview --port 4173
 const D = require('os').tmpdir() + '/';
-const URL = 'http://localhost:4173/carnet-muscu/';
+const URL = process.env.URL_APPLI ?? 'http://localhost:4173/carnet-muscu/';
 const ok = (c, m) => { if (!c) throw new Error('ÉCHEC : ' + m); console.log('✓ ' + m); };
 
 (async () => {

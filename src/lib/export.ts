@@ -5,6 +5,7 @@
 
 import { db, TABLES, type BaseMuscu, type NomTable } from './db';
 import { unRM } from './calculs';
+import { cleSeance } from './seance';
 import { normaliser } from './recherche';
 import { nombre } from './format';
 import type { Cardio, Exercice, Modele, Poids, Reglage, Seance, Serie } from './types';
@@ -87,7 +88,11 @@ async function exerciceExporte({ photo, ...reste }: Exercice): Promise<ExerciceE
   }
 }
 
-const csvCellule = (v: string) => (/[;"\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+const csvCellule = (v: string) => {
+  // Un nom qui commence par « = » serait lu comme une formule par le tableur.
+  const t = /^[=+@]/.test(v) ? `'${v}` : v;
+  return /[;"\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+};
 
 /** CSV « à la française » : séparateur « ; », virgule décimale, UTF-8 avec BOM (Excel). */
 export async function exporterCsv(base: BaseMuscu = db): Promise<string> {
@@ -136,6 +141,8 @@ export interface Apercu {
   series: number;
   poids: number;
   cardio: number;
+  /** Séries sans séance, laissées de côté. */
+  orphelines: number;
   exporteLe?: string;
 }
 
@@ -220,6 +227,7 @@ export function validerImport(texte: string): ResultatValidation {
   const d = f.donnees as unknown as Record<string, unknown> | undefined;
   if (!d || typeof d !== 'object') return { ok: false, erreurs: ['Section « donnees » absente.'] };
   const erreurs: string[] = [];
+  let orphelines = 0;
   for (const t of TABLES) {
     const l = d[t] ?? [];
     if (!Array.isArray(l)) {
@@ -249,10 +257,15 @@ export function validerImport(texte: string): ResultatValidation {
     const donnees = d as unknown as DonneesExport;
     const seances = new Set(donnees.seances.map((s) => s.id));
     const exos = new Set(donnees.exercices.map((e) => e.id));
-    donnees.series.forEach((s, i) => {
-      if (!seances.has(s.seanceId)) erreurs.push(`series[${i}] : séance ${s.seanceId} inconnue.`);
-      if (!exos.has(s.exerciceId)) erreurs.push(`series[${i}] : exercice ${s.exerciceId} inconnu.`);
-    });
+    // Une copie doit toujours pouvoir être récupérée. Série sans séance : laissée de côté.
+    const avant = donnees.series.length;
+    donnees.series = donnees.series.filter((s) => seances.has(s.seanceId));
+    orphelines = avant - donnees.series.length;
+    // Série d'un exercice disparu : l'exercice est recréé (masqué), l'historique est gardé.
+    for (const id of new Set(donnees.series.map((s) => s.exerciceId))) {
+      if (exos.has(id)) continue;
+      donnees.exercices.push({ id, nom: `Exercice supprimé (${id})`, musclesPrincipaux: [], musclesSecondaires: [], materiel: 'Autre', reposSec: 90, perso: true, masque: true });
+    }
   }
   if (erreurs.length) return { ok: false, erreurs: erreurs.slice(0, 20).concat(erreurs.length > 20 ? [`… et ${erreurs.length - 20} autres erreurs.`] : []) };
   const fichier = f as FichierExport;
@@ -268,6 +281,7 @@ export function validerImport(texte: string): ResultatValidation {
       series: x.series.length,
       poids: x.poids.length,
       cardio: x.cardio.length,
+      orphelines,
       exporteLe: fichier.exporteLe,
     },
   };
@@ -311,7 +325,7 @@ export interface BilanFusion {
  * Fusionne le fichier avec les données locales, sans doublon :
  * - exercices : rapprochés par identifiant de bibliothèque, sinon par nom ;
  * - modèles : rapprochés par nom ;
- * - séances : une séance qui a le même début (horodatage) qu'une séance locale est ignorée ;
+ * - séances : une séance déjà présente (même identité, voir cleSeance) est ignorée ;
  * - poids : une mesure à la même date est ignorée ; cardio : doublons exacts ignorés ;
  * - réglages : on garde ceux de l'appareil.
  * Les identifiants importés sont renumérotés.
@@ -357,11 +371,17 @@ export async function importerFusionner(f: FichierExport, base: BaseMuscu = db):
       bilan.modeles++;
     }
     // Séances et séries
-    const debutsLocaux = new Set((await base.seances.toArray()).map((s) => s.debut));
+    // Deux séances saisies après coup le même jour peuvent partager la même clé : on les compte.
+    const locales = new Map<string, number>();
+    for (const s of await base.seances.toArray()) locales.set(cleSeance(s), (locales.get(cleSeance(s)) ?? 0) + 1);
     const enCoursLocale = await base.seances.where('statut').equals('en_cours').count();
     const mapSeance = new Map<number, number>();
     for (const s of d.seances) {
-      if (debutsLocaux.has(s.debut)) continue;
+      const dejaLa = locales.get(cleSeance(s)) ?? 0;
+      if (dejaLa > 0) {
+        locales.set(cleSeance(s), dejaLa - 1);
+        continue;
+      }
       const { id: _id, ...sansId } = s;
       const nouvel = (await base.seances.add({
         ...sansId,
@@ -379,7 +399,6 @@ export async function importerFusionner(f: FichierExport, base: BaseMuscu = db):
           : undefined,
       })) as number;
       mapSeance.set(s.id!, nouvel);
-      debutsLocaux.add(s.debut);
       bilan.seances++;
     }
     const nouvellesSeries = d.series

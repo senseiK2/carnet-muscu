@@ -6,6 +6,8 @@
   import { ecrireReglages, lireReglages } from '../lib/reglages';
   import { ajouterJours, dateLocale, debutSemaine, formatDateCourte, formatDateLongue, horodatage } from '../lib/dates';
   import { arrondi, nombre } from '../lib/format';
+  import { tick, untrack } from 'svelte';
+  import { jour as jourCourant } from '../lib/jour.svelte';
   import { toasts } from '../lib/toast.svelte';
   import type { Cardio, Poids } from '../lib/types';
   import Graphique from '../components/Graphique.svelte';
@@ -18,8 +20,7 @@
   const cardios = live(() => () => db.cardio.orderBy('date').reverse().toArray(), [] as Cardio[]);
 
   let onglet = $state<'poids' | 'cardio'>('poids');
-  // L'appli peut rester ouverte plusieurs jours : la date du jour est revue au retour.
-  let aujourdhui = $state(dateLocale());
+  const aujourdhui = $derived(jourCourant.valeur);
   let jour = $state(dateLocale());
   let valeur = $state<number | null>(null);
   let periode = $state<30 | 90 | 365 | 0>(90);
@@ -48,13 +49,13 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  /** Passage à un nouveau jour : la date proposée suit, sauf si une autre a été choisie. */
-  function actualiserJour() {
-    const d = dateLocale();
-    if (d === aujourdhui) return;
-    if (jour === aujourdhui) jour = d;
-    aujourdhui = d;
-  }
+  // Passage à un nouveau jour (appli restée ouverte) : la date proposée suit, sauf si une autre a été choisie.
+  let dernierJour = dateLocale();
+  $effect(() => {
+    const d = aujourdhui;
+    if (untrack(() => jour) === dernierJour) jour = d;
+    dernierJour = d;
+  });
 
   async function enregistrer() {
     if (affichee === undefined) return;
@@ -63,7 +64,8 @@
       return;
     }
     const kg = Math.round(affichee * 10) / 10;
-    actualiserJour();
+    jourCourant.revoir();
+    await tick();
     if (jour > aujourdhui) {
       toasts.afficher('Cette date n’est pas encore passée', { type: 'erreur' });
       return;
@@ -113,7 +115,7 @@
   const projection = $derived.by(() => {
     if (objectif === undefined || moyenneActuelle === undefined) return null;
     const reste = objectif - moyenneActuelle;
-    if (Math.abs(reste) < 0.2) return { reste, texte: 'Objectif atteint 🎉' };
+    if (Math.abs(reste) < 0.2) return { reste, texte: 'Objectif atteint.' };
     if (pente === null || Math.abs(pente) < 0.02) return { reste, texte: 'Pas encore assez de pesées récentes pour estimer une date.' };
     if (Math.sign(pente) !== Math.sign(reste)) return { reste, texte: 'Au rythme actuel, tu t’éloignes de l’objectif.' };
     const semaines = reste / pente;
@@ -156,10 +158,8 @@
   function allure(c: Cardio): string | null {
     if (!c.distanceM || c.distanceM < 100 || !c.dureeSec) return null;
     if (!/course|marche|footing|running/i.test(c.type)) return `${nombre(c.distanceM / 1000 / (c.dureeSec / 3600), 1)} km/h`;
-    const secParKm = c.dureeSec / (c.distanceM / 1000);
-    const m = Math.floor(secParKm / 60);
-    const s = Math.round(secParKm % 60);
-    return `${m}:${String(s).padStart(2, '0')} /km`;
+    const sec = Math.round(c.dureeSec / (c.distanceM / 1000));
+    return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} /km`;
   }
 
   function lireValeur(e: Event) {
@@ -177,8 +177,6 @@
     toasts.afficher(`Le poids doit être entre ${MIN} et ${MAX} kg.${oubli}`, { type: 'erreur', duree: 5000 });
   }
 </script>
-
-<svelte:document onvisibilitychange={() => document.visibilityState === 'visible' && actualiserJour()} />
 
 <div class="page">
   <header class="entete">

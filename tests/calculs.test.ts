@@ -459,3 +459,15 @@ describe('conseilCharge', () => {
     expect(conseilCharge([{ charge: 10, reps: 5, echauffement: true }, ...[1, 2].map(() => ({ charge: 14, reps: 10, echauffement: false }))], { pas: 1 })?.charge).toBe(15);
   });
 });
+
+describe('ajouts au modèle', () => {
+  it('gardent leur ordre, même quand le remplacement voisin est refusé', () => {
+    const items = [{ exerciceId: 1, series: 3 }, { exerciceId: 9, series: 3 }];
+    const nb = new Map([[1, 3], [2, 1], [3, 1], [4, 1], [9, 3]]);
+    const c = changementsModele(items, [1, 2, 3, 4, 9], nb);
+    expect(appliquerChangements(items, c).map((i) => i.exerciceId)).toEqual([1, 2, 3, 4, 9]);
+    const d = changementsModele(items, [5, 2, 9], new Map([[5, 3], [2, 1], [9, 3]]), { 1: 5 });
+    expect(appliquerChangements(items, d).map((i) => i.exerciceId)).toEqual([5, 2, 9]);
+    expect(appliquerChangements(items, d.filter((x) => x.type !== 'remplacement')).map((i) => i.exerciceId)).toEqual([1, 2, 9]);
+  });
+});

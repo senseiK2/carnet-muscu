@@ -34,7 +34,9 @@ Ce fichier liste les choix faits sans consigne explicite, avec l'option la plus 
 - **Conseil de charge** : avant la première série, si toutes les séries de la dernière fois étaient à la même charge et ont atteint les reps du modèle (10 sans réglage), l'appli propose un cran de plus. Rien n'est changé sans l'accord de l'utilisateur.
 - **Photo d'un exercice** : toucher son nom, en séance ou sur l'accueil, ouvre la photo en grand et les muscles.
 - **Kg soulevés** : aux haltères la charge est notée par haltère, les deux sont comptés (sauf exercice à un seul haltère tenu à deux mains).
-- **Séance oubliée** : terminée plus de 3 h après la dernière série, elle finit à l'heure de cette série.
+- **Séance oubliée** : plus de 3 h sans série, elle est close à la réouverture, à l'heure de sa dernière série, avec « Reprendre » pour annuler.
+- **Écriture refusée** : on le dit toujours et la saisie reste ; la connexion à la base est rouverte et l'écriture tentée une seconde fois. Base impossible à ouvrir : écran de secours, qui n'efface rien.
+- **Une copie se récupère toujours** : à l'import, une série sans séance est laissée de côté (et comptée), une série d'un exercice disparu recrée l'exercice, masqué. Fusion par identité de séance (`uid`, sinon le début).
 - **Valeurs par défaut sans historique** : 20 kg (barre), 0 kg (poids du corps), 10 kg sinon ; 10 reps ; 3 séries.
 - **Durées de repos par défaut** : 2 min 30 pour les polyarticulaires, 1 min 30 pour l'isolation (d'après le champ `mechanic` de la source), 3 min pour squat, soulevé de terre et front squat. Un modèle peut surcharger la durée par exercice.
 - **« Écart avec la dernière séance du même modèle »** : volume, nombre de séries et meilleure série (au max estimé) de chaque exercice.
