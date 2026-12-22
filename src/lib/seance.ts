@@ -190,6 +190,9 @@ export async function restaurerSerie(s: Serie, base: BaseMuscu = db): Promise<bo
   return base.transaction('rw', base.seances, base.series, async () => {
     const seance = await base.seances.get(s.seanceId);
     if (!seance) return false;
+    // Une série validée entre-temps a pu prendre son rang : celles qui suivent se décalent.
+    const voisines = await base.series.where('seanceId').equals(s.seanceId).filter((x) => x.exerciceId === s.exerciceId && x.id !== s.id).toArray();
+    if (voisines.some((x) => x.ordre === s.ordre)) await base.series.bulkPut(voisines.filter((x) => x.ordre >= s.ordre).map((x) => ({ ...x, ordre: x.ordre + 1 })));
     await base.series.put(s);
     if (!seance.exercices.includes(s.exerciceId)) await base.seances.update(s.seanceId, { exercices: [...seance.exercices, s.exerciceId] });
     return true;

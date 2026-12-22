@@ -13,6 +13,8 @@ export interface Reglages {
   objectifPoids?: number;
   son: boolean;
   vibration: boolean;
+  /** Bouton « Minuteur iPhone » pendant le repos (raccourci « Repos » à créer dans l'app Raccourcis). */
+  minuteurIphone: boolean;
 }
 
 export const REGLAGES_DEFAUT: Reglages = {
@@ -22,7 +24,11 @@ export const REGLAGES_DEFAUT: Reglages = {
   reposEchauffement: 45,
   son: true,
   vibration: true,
+  minuteurIphone: false,
 };
+
+/** Lance le raccourci « Repos » de l'iPhone avec une durée en secondes : il sonne même écran verrouillé. */
+export const lienMinuteur = (secondes: number) => `shortcuts://run-shortcut?name=Repos&input=text&text=${Math.max(1, Math.round(secondes))}`;
 
 export async function lireReglage<T>(cle: string, defaut: T, base: BaseMuscu = db): Promise<T> {
   const r = await base.reglages.get(cle);

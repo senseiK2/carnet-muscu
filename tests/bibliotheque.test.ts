@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { BaseMuscu, BIBLIOTHEQUE, CORRECTIONS, enSecondes, estIsolation, initialiserBase } from '../src/lib/db';
+import consignes from '../src/data/consignes.json';
+
+describe('Bibliothèque', () => {
+  it('les corrections correspondent à la bibliothèque livrée, et chaque exercice a sa consigne', () => {
+    for (const c of CORRECTIONS) {
+      const e = BIBLIOTHEQUE.find((x) => x.source === c.source)!;
+      expect({ p: e.musclesPrincipaux, s: e.musclesSecondaires, r: e.reposSec }).toEqual(c.apres);
+    }
+    for (const e of BIBLIOTHEQUE) expect((consignes as Record<string, string>)[e.source], e.nom).toBeTruthy();
+  });
+
+  it('une base déjà installée est corrigée une seule fois, sans toucher aux choix de l’utilisateur', async () => {
+    const base = new BaseMuscu('migration');
+    await initialiserBase(base);
+    const par = async (source: string) => (await base.exercices.toArray()).find((e) => e.source === source)!;
+    const remettre = async (source: string, plus: object = {}) => {
+      const c = CORRECTIONS.find((x) => x.source === source)!;
+      await base.exercices.update((await par(source)).id!, { musclesPrincipaux: c.avant.p, musclesSecondaires: c.avant.s, reposSec: c.avant.r, ...plus });
+    };
+    await remettre('Barbell_Squat');
+    await remettre('Face_Pull', { reposSec: 120 });
+    await remettre('Leg_Press', { musclesSecondaires: ['Fessiers'], note: 'Pieds hauts' });
+    await base.reglages.delete('versionBibliotheque');
+    await initialiserBase(base);
+    expect((await par('Barbell_Squat')).musclesPrincipaux).toEqual(['Quadriceps', 'Fessiers']);
+    expect((await par('Face_Pull')).reposSec).toBe(120);
+    expect(await par('Leg_Press')).toMatchObject({ musclesSecondaires: ['Fessiers'], note: 'Pieds hauts' });
+    // Deuxième lancement : plus rien ne bouge, même si on remet l'ancienne valeur.
+    await remettre('Barbell_Squat');
+    await initialiserBase(base);
+    expect((await par('Barbell_Squat')).musclesPrincipaux).toEqual(['Quadriceps']);
+  });
+
+  it('isolation et exercices tenus dans le temps', () => {
+    const e = (source: string) => BIBLIOTHEQUE.find((x) => x.source === source)!;
+    expect(estIsolation(e('Side_Lateral_Raise'))).toBe(true);
+    expect(estIsolation(e('Face_Pull'))).toBe(true);
+    expect(estIsolation(e('Barbell_Bench_Press_-_Medium_Grip'))).toBe(false);
+    expect(enSecondes(e('Plank'))).toBe(true);
+    expect(enSecondes(e('Crunches'))).toBe(false);
+  });
+});

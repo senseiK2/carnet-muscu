@@ -1,7 +1,13 @@
 <script lang="ts">
   import { minuteur } from '../lib/minuteur.svelte';
   import { formatChrono } from '../lib/dates';
+  import { lienMinuteur, lireReglages } from '../lib/reglages';
+  import { live } from '../lib/live.svelte';
   import { ui } from '../lib/ui.svelte';
+
+  // Réglage facultatif : un vrai minuteur iOS, qui sonne écran verrouillé.
+  const reglages = live(() => () => lireReglages(), undefined as Awaited<ReturnType<typeof lireReglages>> | undefined);
+  const iphone = $derived(!!reglages.valeur?.minuteurIphone);
 
   function allerEnsuite() {
     ui.reposPlein = false;
@@ -79,9 +85,10 @@
         <div class="grand-temps chiffres">{formatChrono(minuteur.restantSec)}</div>
       {/if}
     </div>
-    <div class="reglages-repos">
+    <div class={['reglages-repos', { trois: iphone }]}>
       <button class="btn" aria-label="Retirer 15 secondes" onclick={() => minuteur.ajouter(-15)}>−15 s</button>
       <button class="btn" aria-label="Ajouter 15 secondes" onclick={() => minuteur.ajouter(15)}>+15 s</button>
+      {#if iphone}<a class="btn" href={lienMinuteur(minuteur.restantSec)}>iPhone</a>{/if}
     </div>
     {#if ui.faite}
       {const f = $derived(ui.faite)}
@@ -339,6 +346,9 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 10px;
+  }
+  .reglages-repos.trois {
+    grid-template-columns: 1fr 1fr 1fr;
   }
   .reglages-repos .btn {
     min-height: 60px;

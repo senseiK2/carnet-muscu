@@ -347,4 +347,16 @@ describe('Supersets', () => {
     await annulerRemplacement(a, base);
     expect((await base.seances.get(id))!.exercices).toContain(autre);
   });
+
+  it('annuler une suppression après une autre série : chacune garde son rang', async () => {
+    const bench = (await base.modeles.toArray())[0].items[0].exerciceId;
+    const id = await demarrerSeance({}, base);
+    await validerSerie(id, bench, tr(80, 8), base);
+    const { serie } = await validerSerie(id, bench, tr(80, 7), base);
+    const s = (await supprimerSerie(serie.id!, base))!;
+    await validerSerie(id, bench, tr(85, 5), base);
+    await restaurerSerie(s, base);
+    const l = (await base.series.where('seanceId').equals(id).toArray()).sort((a, b) => a.ordre - b.ordre);
+    expect(l.map((x) => `${x.ordre}:${x.charge}x${x.reps}`)).toEqual(['0:80x8', '1:80x7', '2:85x5']);
+  });
 });

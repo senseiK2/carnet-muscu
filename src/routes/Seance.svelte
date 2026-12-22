@@ -1266,7 +1266,7 @@
   }
   .exo,
   .panneau {
-    scroll-margin-top: calc(var(--haut) + 71px);
+    scroll-margin-top: calc(var(--haut) + 72px);
   }
   .tete-exo {
     display: flex;
@@ -1498,10 +1498,10 @@
   .direct .panneau {
     display: flex;
     flex-direction: column;
-    min-height: calc(100dvh - var(--haut) - var(--bas) - 71px - 34px);
+    min-height: calc(100dvh - var(--haut) - var(--bas) - 72px - 34px);
   }
   .direct.serre .panneau {
-    min-height: calc(100dvh - var(--haut) - var(--bas) - 71px - 66px);
+    min-height: calc(100dvh - var(--haut) - var(--bas) - 72px - 66px);
   }
   .direct .panneau > :global(*) {
     flex: none;

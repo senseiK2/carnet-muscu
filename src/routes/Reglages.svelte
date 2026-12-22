@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ecrireReglage, ecrireReglages, lireReglage, lireReglages, REGLAGES_DEFAUT, type Reglages } from '../lib/reglages';
+  import { ecrireReglage, ecrireReglages, lienMinuteur, lireReglage, lireReglages, REGLAGES_DEFAUT, type Reglages } from '../lib/reglages';
   import { bip, deverrouillerAudio, vibrer } from '../lib/son';
   import { nombre } from '../lib/format';
   import { aller } from '../lib/router.svelte';
@@ -89,6 +89,23 @@
     </div>
     <p class="petit gris">Le repos des autres séries se règle par exercice (menu ⋯ en séance).</p>
     <button class="btn bloc" onclick={tester}>Tester l’alerte</button>
+    <label class="interrupteur">
+      <span class="flex1">Bouton « iPhone » pendant le repos</span>
+      <input type="checkbox" checked={r.minuteurIphone} onchange={(e) => maj({ minuteurIphone: e.currentTarget.checked })} />
+    </label>
+    {#if r.minuteurIphone}
+      <div class="lecture explication">
+        <p>Il lance un vrai minuteur de l’iPhone, qui sonne même écran verrouillé. À préparer une seule fois :</p>
+        <ol>
+          <li>Ouvre l’app <strong>Raccourcis</strong> et touche <strong>+</strong>.</li>
+          <li>Cherche « minuteur » et ajoute l’action qui <strong>démarre un minuteur</strong>.</li>
+          <li>Garde le doigt sur la durée, choisis <strong>Entrée du raccourci</strong>, et règle l’unité sur <strong>secondes</strong>.</li>
+          <li>Nomme le raccourci exactement <strong>Repos</strong>.</li>
+        </ol>
+        <p>L’iPhone passe un instant dans Raccourcis : reviens ensuite dans l’appli. Si tu passes le repos avant la fin, arrête aussi le minuteur.</p>
+        <a class="btn bloc" href={lienMinuteur(20)}>Essayer avec 20 secondes</a>
+      </div>
+    {/if}
   </section>
 
   <section class="carte">
@@ -103,6 +120,13 @@
 <style>
   h2 {
     margin-bottom: 10px;
+  }
+  .explication ol {
+    margin: 0;
+    padding-left: 20px;
+  }
+  .explication li {
+    margin: 4px 0;
   }
   .interrupteur {
     display: flex;

@@ -253,7 +253,8 @@
         <button class="btn bloc grand primaire" onclick={fermer}>Retour à l’accueil</button>
       {/if}
       {#if justeTerminee && nonCopiees.valeur >= 3}
-        <button class="btn bloc" onclick={copier}>Copier mes données ({nonCopiees.valeur} séances pas encore copiées)</button>
+        <button class="btn bloc" onclick={copier}>Copier mes données</button>
+        <p class="gris">{nonCopiees.valeur} séances ne sont encore que sur ce téléphone.</p>
       {/if}
       <button class="btn bloc" onclick={() => aller(`/seance/${id}`)}>Corriger la séance</button>
     </div>

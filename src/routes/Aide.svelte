@@ -18,6 +18,17 @@
     <div class="bandeau"><strong>✓ L’appli est installée.</strong> Elle fonctionne entièrement hors-ligne.</div>
   {/if}
 
+  <!-- Déjà installée : le mode d'emploi d'abord. -->
+  {#if installee}
+    {@render emploi()}
+    {@render installer()}
+  {:else}
+    {@render installer()}
+    {@render emploi()}
+  {/if}
+</div>
+
+{#snippet installer()}
   <section class={['carte', { suggere: ios }]}>
     <h2>iPhone (Safari)</h2>
     <ol class="lecture">
@@ -42,9 +53,11 @@
     <h2>Ordinateur</h2>
     <p class="lecture">Dans Chrome ou Edge, clique sur l’icône d’installation dans la barre d’adresse.</p>
   </section>
+{/snippet}
 
+{#snippet emploi()}
   <section class="carte">
-    <h2>Bon à savoir</h2>
+    <h2>Mode d’emploi</h2>
     <ul class="lecture">
       <li><strong>100 % hors-ligne</strong> : une fois ouverte une première fois, l’appli fonctionne sans réseau.</li>
       <li><strong>Chaque tap est enregistré</strong> immédiatement sur le téléphone. Si l’appli se ferme, la séance reprend où tu en étais.</li>
@@ -61,7 +74,7 @@
       <li><strong>Historique</strong> : balaie une séance vers la gauche pour la supprimer.</li>
     </ul>
   </section>
-</div>
+{/snippet}
 
 <style>
   h2 {
