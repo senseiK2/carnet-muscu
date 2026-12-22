@@ -131,9 +131,9 @@
 
   <div class="bandeau">
     <strong>Tes séances sont seulement sur ce téléphone.</strong>
-    <p class="petit gris">Fais une copie de temps en temps et range-la dans Fichiers, iCloud Drive ou tes mails.</p>
+    <p class="lecture gris">Fais une copie de temps en temps et range-la dans Fichiers, iCloud Drive ou tes mails.</p>
     <p class="petit">
-      Dernière sauvegarde : <strong>{sauvegarde.valeur ? formatDateLongue(dateLocale(sauvegarde.valeur)) : 'jamais'}</strong> ·
+      Dernière sauvegarde : <strong>{sauvegarde.valeur ? formatDateLongue(dateLocale(sauvegarde.valeur)) : 'jamais'}</strong>,
       {fmt(compte.valeur.seances)} séances, {fmt(compte.valeur.series)} séries
     </p>
   </div>
@@ -145,7 +145,7 @@
 
   <section class="carte pile">
     <h2>Récupérer une copie</h2>
-    <p class="petit gris">Nouveau téléphone, ou après une réinstallation. Inutile au quotidien.</p>
+    <p class="lecture gris">Nouveau téléphone, ou après une réinstallation. Inutile au quotidien.</p>
     <label class="btn bloc">
       <Icone nom="telecharger" taille={20} /> Choisir le fichier de copie
       <input class="cache" type="file" accept="application/json,.json" onchange={lireFichier} />
@@ -163,29 +163,29 @@
     {#if apercu}
       <div class="bandeau">
         <div class="gros">{fmt(apercu.seances)} séances, {fmt(apercu.series)} séries</div>
-        <p class="petit gris">
+        <p class="lecture gris">
           {fmt(apercu.exercicesPerso)} exercice{apercu.exercicesPerso > 1 ? 's' : ''} perso · {fmt(apercu.modeles)} modèle{apercu.modeles > 1 ? 's' : ''}
           · {fmt(apercu.poids)} pesée{apercu.poids > 1 ? 's' : ''} · {fmt(apercu.cardio)} cardio
           {#if apercu.exporteLe}<br />Exporté le {new Date(apercu.exporteLe).toLocaleString('fr-FR')}{/if}
         </p>
       </div>
       <button class="btn bloc grand primaire" disabled={occupe} onclick={fusionner}>Fusionner avec mes données</button>
-      <p class="petit gris">Ajoute ce qui manque, sans doublon (une séance déjà présente est ignorée).</p>
+      <p class="lecture gris">Ajoute ce qui manque, sans doublon (une séance déjà présente est ignorée).</p>
       <button class="btn bloc danger" disabled={occupe} onclick={remplacer}>Remplacer toutes mes données</button>
-      <p class="petit gris">Efface les données de ce téléphone et les remplace par le fichier (« Annuler » possible juste après).</p>
+      <p class="lecture gris">Efface les données de ce téléphone et les remplace par le fichier (« Annuler » possible juste après).</p>
     {/if}
   </section>
 
-  <p class="petit gris">
+  <p class="lecture gris">
     Stockage : {stockage.persistant ? 'persistant (protégé contre le nettoyage automatique)' : 'standard'}{stockage.utilise
-      ? ` · ${nombre(stockage.utilise / 1024 / 1024, 1)} Mo utilisés`
+      ? `, ${nombre(stockage.utilise / 1024 / 1024, 1)} Mo utilisés`
       : ''}.
   </p>
 </div>
 
 <style>
   .gros {
-    font-size: 1.25rem;
+    font-size: 1.7rem;
     font-weight: 800;
   }
   h2 {

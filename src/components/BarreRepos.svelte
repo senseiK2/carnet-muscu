@@ -233,7 +233,7 @@
     border: 0;
     background: none;
     color: var(--texte-2);
-    font-size: 0.9rem;
+    font-size: 1.2rem;
     text-align: left;
     white-space: nowrap;
     overflow: hidden;

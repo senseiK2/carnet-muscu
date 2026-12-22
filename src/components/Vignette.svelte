@@ -50,7 +50,7 @@
   }
   .grand {
     aspect-ratio: 4 / 3;
-    border-radius: 12px;
+    border-radius: var(--rayon);
     background: #fff;
     object-fit: contain;
   }

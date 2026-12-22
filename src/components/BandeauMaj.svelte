@@ -27,7 +27,7 @@
     gap: 8px;
     margin: 8px 12px 0;
     padding: 8px 8px 8px 14px;
-    border-radius: 14px;
+    border-radius: var(--rayon);
     border: 1px solid var(--bleu);
     background: var(--fond-2);
     max-width: 696px;

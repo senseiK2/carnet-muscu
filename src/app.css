@@ -74,6 +74,10 @@ body {
 }
 
 body {
+  /* Police condensée partout ; les longs textes (.lecture) gardent la police du téléphone. */
+  font-family: var(--police-titre);
+  font-size: 1.3rem;
+  line-height: 1.25;
   padding: var(--haut) var(--droite) 0 var(--gauche);
 }
 
@@ -89,13 +93,15 @@ h2 {
   font-weight: 700;
 }
 h1 {
-  font-size: 2.2rem;
+  font-size: 3.2rem;
+  font-weight: 800;
+  line-height: 1;
 }
 h2 {
   font-size: 1.55rem;
 }
 h3 {
-  font-size: 1.05rem;
+  font-size: 1.3rem;
 }
 p {
   margin: 0.4rem 0;
@@ -133,6 +139,7 @@ button {
   margin-bottom: 8px;
 }
 .entete h1 {
+  padding: 2px 0 8px;
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -140,12 +147,14 @@ button {
   white-space: nowrap;
 }
 
+/* Une section : pas de cadre, juste de l'air. */
 .carte {
-  background: var(--carte);
-  border: 1px solid var(--bord);
-  border-radius: var(--rayon);
-  padding: 12px;
-  margin-bottom: 12px;
+  margin-bottom: 28px;
+}
+.lecture {
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 1rem;
+  line-height: 1.45;
 }
 
 .pile > * + * {
@@ -175,7 +184,7 @@ button {
   color: var(--gris);
 }
 .petit {
-  font-size: 0.85rem;
+  font-size: 1.15rem;
 }
 .gras {
   font-weight: 700;
@@ -229,7 +238,7 @@ button {
 }
 .btn.grand {
   min-height: 64px;
-  font-size: 1.15rem;
+  font-size: 1.7rem;
 }
 .btn.actif {
   background: var(--accent-fonce);
@@ -248,7 +257,6 @@ button {
 .champ > span {
   display: block;
   color: var(--texte-2);
-  font-size: 0.9rem;
   margin-bottom: 4px;
 }
 input[type='text'],
@@ -263,7 +271,7 @@ textarea {
   border-radius: var(--rayon);
   border: 1px solid var(--bord-champ);
   background: var(--fond-2);
-  font-size: 1rem;
+  font-size: 1.3rem;
 }
 input:focus,
 select:focus,
@@ -292,12 +300,11 @@ textarea:focus {
   flex: none;
   min-height: 48px;
   padding: 0 14px;
-  border-radius: 22px;
+  border-radius: var(--rayon);
   border: 1px solid var(--bord);
   background: var(--carte);
   color: var(--texte-2);
   font-weight: 600;
-  font-size: 0.92rem;
 }
 .puce.actif {
   background: var(--accent-fonce);
@@ -320,7 +327,7 @@ textarea:focus {
   gap: 12px;
   width: 100%;
   min-height: 64px;
-  padding: 8px 4px;
+  padding: 8px 0;
   background: none;
   border: 0;
   text-align: left;
@@ -331,7 +338,7 @@ textarea:focus {
 .vignette {
   width: 52px;
   height: 52px;
-  border-radius: 10px;
+  border-radius: var(--rayon);
   object-fit: cover;
   background: var(--carte-2);
   flex: none;
@@ -339,22 +346,19 @@ textarea:focus {
 
 .segment {
   display: flex;
-  background: var(--fond-2);
-  border-radius: var(--rayon);
-  padding: 3px;
-  gap: 3px;
+  border-bottom: 1px solid var(--bord);
 }
 .segment button {
   flex: 1;
   min-height: 48px;
   border: 0;
-  border-radius: 10px;
+  border-bottom: 3px solid transparent;
   background: transparent;
-  color: var(--texte-2);
+  color: var(--gris);
   font-weight: 600;
 }
 .segment button.actif {
-  background: var(--carte-2);
+  border-bottom-color: var(--accent);
   color: var(--texte);
 }
 
@@ -373,21 +377,6 @@ textarea:focus {
 }
 .bandeau.alerte {
   border-color: var(--orange);
-}
-
-.stat {
-  background: var(--fond-2);
-  border-radius: var(--rayon);
-  padding: 10px;
-}
-.stat .valeur {
-  font-size: 1.4rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-}
-.stat .libelle {
-  color: var(--gris);
-  font-size: 0.85rem;
 }
 
 .cache {

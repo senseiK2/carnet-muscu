@@ -4,7 +4,6 @@
   import type { Tendance } from '../lib/calculs';
   import type { Exercice } from '../lib/types';
   import { nombre } from '../lib/format';
-  import Vignette from './Vignette.svelte';
   import MiniCourbe from './MiniCourbe.svelte';
 
   let { exercice, tendance }: { exercice: Exercice; tendance: Tendance } = $props();
@@ -37,12 +36,11 @@
 </script>
 
 <a class="element tendance" href={`#/progression/${exercice.id}`}>
-  <Vignette {exercice} taille={44} />
   <span class="flex1 texte">
     <span class="gras nom">{exercice.nom}</span>
     <span class={['ecart', tendance.sens]}>{texteEcart}</span>
   </span>
-  <span class={['courbe', tendance.sens]}><MiniCourbe points={tendance.points} largeur={56} /></span>
+  <span class={['courbe', tendance.sens]}><MiniCourbe points={tendance.points} largeur={72} /></span>
   <span class="valeur">
     <span class="chiffres gras">{valeur}</span>
     {#if tendance.mesure !== 'unrm'}<span class="petit gris">{libelle}</span>{/if}
@@ -66,8 +64,8 @@
   }
   .ecart {
     display: block;
-    font-size: 0.85rem;
-    font-weight: 600;
+    font-size: 1.15rem;
+    font-weight: 500;
     color: var(--texte-2);
   }
   .ecart.hausse,
@@ -89,7 +87,8 @@
     text-align: right;
   }
   .valeur .chiffres {
-    font-size: 1.15rem;
+    font-size: 1.6rem;
+    line-height: 1.1;
   }
   @media (max-width: 360px) {
     .courbe {

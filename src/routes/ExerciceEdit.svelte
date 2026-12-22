@@ -198,6 +198,6 @@
     margin: 0 auto 12px;
   }
   .repos {
-    font-size: 1.3rem;
+    font-size: 1.8rem;
   }
 </style>

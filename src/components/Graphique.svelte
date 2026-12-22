@@ -52,7 +52,7 @@
     const teinte = (c: string) => (c.startsWith('var(') ? style.getPropertyValue(c.slice(4, -1)).trim() : c);
     const gris = style.getPropertyValue('--gris').trim() || '#7d879a';
     const grille = style.getPropertyValue('--bord').trim() || '#2f3542';
-    const axe = { stroke: gris, grid: { stroke: grille, width: 1 }, ticks: { stroke: grille, width: 1 }, font: '12px system-ui' };
+    const axe = { stroke: gris, grid: { stroke: grille, width: 1 }, ticks: { stroke: grille, width: 1 }, font: '600 15px "Saira Extra Condensed", system-ui' };
     // Graduations de l'axe X prises sur les dates des points (jamais « 2025, 2025, 2026 ») :
     // au plus une graduation tous les 70 px, réparties régulièrement.
     const graduations = (u: uPlot): number[] => {
@@ -136,7 +136,7 @@
 
 <div class="graphique" bind:this={conteneur}></div>
 {#if x.length}
-  <div class="lecture" aria-live="polite">
+  <div class="point-lu" aria-live="polite">
     <span class="date">{dateTexte(x[index])}</span>
     {#each series as s (s.libelle)}
       {const v = $derived(s.valeurs[index])}
@@ -156,19 +156,19 @@
   .graphique :global(.u-over) {
     touch-action: pan-y;
   }
-  .lecture {
+  .point-lu {
     display: flex;
     flex-wrap: wrap;
     gap: 4px 14px;
     padding: 8px 4px 2px;
-    font-size: 0.9rem;
+    font-size: 1.2rem;
     color: var(--texte-2);
   }
-  .lecture .date {
+  .point-lu .date {
     font-weight: 700;
     color: var(--texte);
   }
-  .lecture strong {
+  .point-lu strong {
     color: var(--texte);
   }
   .pastille {

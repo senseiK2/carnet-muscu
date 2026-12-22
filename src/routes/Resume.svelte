@@ -2,7 +2,7 @@
   import { db } from '../lib/db';
   import { live } from '../lib/live.svelte';
   import { resumeSeance } from '../lib/stats';
-  import { horodatage, formatDateCourte, formatDateLongue, formatDuree } from '../lib/dates';
+  import { dureeSeance, formatDateCourte, formatDateLongue, formatDuree } from '../lib/dates';
   import { kg, nombre, serieTexte } from '../lib/format';
   import { aller, retour } from '../lib/router.svelte';
   import { scoreSerie, type Changement } from '../lib/calculs';
@@ -61,8 +61,7 @@
     const l = [...meilleures.values()].sort((a, b) => note(b) - note(a))[0];
     return l && { ...l, materiel: materiel(l) };
   });
-  /** Séance saisie après coup : elle est datée de midi pile, sa durée ne veut rien dire. */
-  const saisieApres = $derived(!!seance.valeur && seance.valeur.debut === horodatage(seance.valeur.date, 12));
+  const duree = $derived(seance.valeur && dureeSeance(seance.valeur));
 
   // « Séance enregistrée ! » seulement juste après « Terminer » ; depuis
   // l'historique, le résumé est une simple fiche de la séance.
@@ -160,7 +159,7 @@
     {/if}
 
     <div class="chiffres-cles">
-      {#if r.dureeMs !== undefined && !saisieApres}<div><strong>{formatDuree(r.dureeMs)}</strong><span>durée</span></div>{/if}
+      {#if duree !== undefined}<div><strong>{formatDuree(duree)}</strong><span>durée</span></div>{/if}
       <div><strong>{r.nbSeries}</strong><span>série{r.nbSeries > 1 ? 's' : ''}{r.nbEchauffements ? `, ${r.nbEchauffements} échauff.` : ''}</span></div>
       {#if r.volume > 0}<div><strong>{nombre(r.volume, 0)}</strong><span>kg soulevés</span></div>{/if}
     </div>

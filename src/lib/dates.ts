@@ -74,6 +74,11 @@ export function formatDuree(ms: number): string {
   return `${Math.floor(min / 60)} h ${deux(min % 60)}`;
 }
 
+/** Durée d'une séance ; undefined si elle a été saisie après coup (datée de midi pile, sa durée ne veut rien dire). */
+export function dureeSeance(s: { date: string; debut: number; fin?: number }): number | undefined {
+  return s.fin === undefined || s.debut === horodatage(s.date, 12) ? undefined : s.fin - s.debut;
+}
+
 /** Secondes en « 2:30 ». */
 export function formatChrono(sec: number): string {
   const s = Math.max(0, Math.ceil(sec));

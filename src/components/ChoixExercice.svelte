@@ -134,7 +134,7 @@
           <span class="flex1">
             <span class="gras">{e.nom}</span>
             <span class="petit gris" style="display:block">
-              {#if !requete && recents.valeur.includes(e.id!)}<span class="recent">Récent</span> · {/if}{e.musclesPrincipaux.join(', ') || '—'} · {e.materiel}{deja ? ' · déjà dans la liste' : ''}
+              {#if !requete && recents.valeur.includes(e.id!)}<span class="recent">Récent.</span>&nbsp;{/if}{e.musclesPrincipaux.join(', ') || '—'}, {e.materiel}{deja ? ', déjà dans la liste' : ''}
             </span>
           </span>
           {#if choisis.includes(e.id!)}<span class="marque"><Icone nom="ok" taille={22} /></span>{/if}
@@ -151,7 +151,7 @@
               <Vignette exercice={e} />
               <span class="flex1">
                 <span class="gras">{e.nom}</span>
-                <span class="petit gris" style="display:block">{e.musclesPrincipaux.join(', ') || '—'} · {e.materiel}{deja ? ' · déjà dans la liste' : ''}</span>
+                <span class="petit gris" style="display:block">{e.musclesPrincipaux.join(', ') || '—'}, {e.materiel}{deja ? ', déjà dans la liste' : ''}</span>
               </span>
               {#if choisis.includes(e.id!)}<span class="marque"><Icone nom="ok" taille={22} /></span>{/if}
             </button>
@@ -217,7 +217,7 @@
     align-items: center;
     gap: 8px;
     padding-left: 12px;
-    border-radius: 12px;
+    border-radius: var(--rayon);
     background: var(--fond-2);
     border: 1px solid var(--bord);
     color: var(--gris);

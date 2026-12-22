@@ -9,6 +9,7 @@
   import { retour } from '../lib/router.svelte';
   import type { Exercice, Serie } from '../lib/types';
   import Graphique from '../components/Graphique.svelte';
+  import Charge from '../components/Charge.svelte';
   import Vignette from '../components/Vignette.svelte';
   import Icone from '../components/Icone.svelte';
 
@@ -116,6 +117,9 @@
     [] as RecordAffiche[],
   );
 
+  /** Record dessiné : la charge la plus lourde, sinon le plus de reps. */
+  const vedette = $derived(prog.valeur && (lignesRecords.valeur.find((r) => r.type === 'charge') ?? lignesRecords.valeur.find((r) => r.type === 'reps')));
+
   /** Max estimé au dixième ; charges réelles exactes (31,25 kg). */
   function valeurRecord(r: RecordAffiche, v: number) {
     return r.type === 'reps' ? `${v} reps` : r.type === 'unrm' ? `${nombre(v, 1)} kg` : `${kg(v)} kg`;
@@ -126,7 +130,7 @@
 <div class="page">
   <header class="entete">
     <button class="btn icone discret" aria-label="Retour" onclick={() => retour('/progression')}><Icone nom="retour" /></button>
-    <h1 class="flex1">{exercice.valeur?.nom ?? 'Progression'}</h1>
+    <span class="flex1"></span>
     <button class={['btn icone discret etoile', { epingle }]} aria-pressed={epingle} aria-label={epingle ? 'Retirer de l’accueil' : 'Épingler sur l’accueil'} onclick={epingler}>
       {epingle ? '★' : '☆'}
     </button>
@@ -134,12 +138,22 @@
 
   {#if exercice.valeur}
     <div class="ligne entete-exo">
-      <Vignette exercice={exercice.valeur} taille={64} />
-      <div class="petit gris">
+      <div class="flex1">
+        <h1>{exercice.valeur.nom}</h1>
+        <div class="gris">
         {exercice.valeur.musclesPrincipaux.join(', ')}{exercice.valeur.musclesSecondaires.length ? ` (+ ${exercice.valeur.musclesSecondaires.join(', ')})` : ''}
-        <br />{exercice.valeur.materiel} · {prog.valeur?.nb ?? 0} séries de travail
+        <br />{exercice.valeur.materiel}, {prog.valeur?.nb ?? 0} séries de travail
+        </div>
       </div>
+      <Vignette exercice={exercice.valeur} taille={64} />
     </div>
+    {#if vedette}
+      <Charge charge={vedette.serie.charge} reps={vedette.serie.reps} materiel={exercice.valeur.materiel} entiere />
+      <div class="legende">
+        <strong>{vedette.libelle}, {serieTexte(vedette.serie.charge, vedette.serie.reps)}</strong>
+        <span class="gris">{formatDateAnnee(prog.valeur?.dates.get(vedette.serie.seanceId) ?? '')}</span>
+      </div>
+    {/if}
   {/if}
 
   <div class="segment">
@@ -180,16 +194,16 @@
 
   {#if lignesRecords.valeur.length && prog.valeur}
     <section class="carte">
-      <h2><Icone nom="trophee" taille={20} /> Records</h2>
+      <h2>Records</h2>
       <ul class="liste records">
         {#each lignesRecords.valeur as r (r.type)}
           <li>
             <div class="ligne-record">
               <span class="flex1">{r.libelle}</span>
-              <span class="chiffres gras">{valeurRecord(r, r.valeur)}</span>
+              <strong class="valeur">{valeurRecord(r, r.valeur)}</strong>
             </div>
             <div class="petit gris">
-              {r.type === 'unrm' ? `Avec ${serieTexte(r.serie.charge, r.serie.reps)} · ` : r.type.startsWith('rm') || r.type === 'charge' ? `${serieTexte(r.serie.charge, r.serie.reps)} · ` : ''}le {formatDateAnnee(prog.valeur.dates.get(r.serie.seanceId) ?? '')}{r.precedent !== undefined ? ` · avant : ${valeurRecord(r, r.precedent)}` : ''}
+              {r.type === 'unrm' ? `Avec ${serieTexte(r.serie.charge, r.serie.reps)}, ` : r.type.startsWith('rm') || r.type === 'charge' ? `${serieTexte(r.serie.charge, r.serie.reps)}, ` : ''}le {formatDateAnnee(prog.valeur.dates.get(r.serie.seanceId) ?? '')}{r.precedent !== undefined ? `, avant ${valeurRecord(r, r.precedent)}` : ''}
             </div>
           </li>
         {/each}
@@ -220,11 +234,25 @@
 <style>
   .entete-exo {
     margin-bottom: 12px;
-    align-items: center;
+    align-items: flex-start;
+    gap: 16px;
+  }
+  .entete-exo h1 {
+    font-size: 2.8rem;
+    margin-bottom: 4px;
+  }
+  .legende {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 8px 0 12px;
+  }
+  .valeur {
+    font-size: 1.6rem;
+    line-height: 1.1;
   }
   .graphe {
     margin-top: 12px;
-    padding: 8px;
   }
   h2 {
     display: flex;
@@ -250,13 +278,13 @@
   }
   .hist .date {
     min-width: 72px;
-    color: var(--bleu);
+    color: var(--gris);
   }
   .pied-graphe {
     margin-top: 2px;
   }
   .etoile {
-    font-size: 1.5rem;
+    font-size: 1.8rem;
     color: var(--gris);
   }
   .etoile.epingle {

@@ -110,7 +110,7 @@
     max-height: 90vh;
     overflow-y: auto;
     background: var(--fond);
-    border-radius: 20px 20px 0 0;
+    border-radius: var(--rayon) var(--rayon) 0 0;
     padding: 14px 12px calc(var(--bas) + 12px);
   }
   .tete {
@@ -127,7 +127,7 @@
   .item.glisse {
     z-index: 2;
     background: var(--carte-2);
-    border-radius: 12px;
+    border-radius: var(--rayon);
     box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
   }
   .poignee {

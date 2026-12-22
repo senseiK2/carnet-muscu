@@ -909,6 +909,8 @@
     text-overflow: ellipsis;
   }
   .seance h1 {
+    padding: 0;
+    line-height: 1.2;
     font-size: 1.5rem;
     white-space: nowrap;
     overflow: hidden;
@@ -1183,7 +1185,7 @@
     max-width: 720px;
     margin: 0 auto;
     padding: 18px calc(var(--droite) + 16px) calc(var(--bas) + 16px) calc(var(--gauche) + 16px);
-    border-radius: 20px 20px 0 0;
+    border-radius: var(--rayon) var(--rayon) 0 0;
     background: var(--carte);
     display: flex;
     flex-direction: column;

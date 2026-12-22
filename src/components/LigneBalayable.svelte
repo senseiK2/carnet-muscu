@@ -94,7 +94,7 @@
   }
   .contenu {
     position: relative;
-    background: var(--carte);
+    background: var(--fond);
     touch-action: pan-y;
   }
   .contenu.anime {

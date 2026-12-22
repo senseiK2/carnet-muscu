@@ -152,6 +152,7 @@
           enterkeyhint="done"
           aria-label="Poids en kg"
           value={affichee === undefined ? '' : nombre(affichee, 1)}
+          style:width={affichee === undefined ? '3.6ch' : `${nombre(affichee, 1).length - (nombre(affichee, 1).includes(',') ? 0.5 : 0)}ch`}
           placeholder="ex. 75"
           onchange={lireValeur}
           onfocus={(e) => e.currentTarget.select()}
@@ -208,14 +209,14 @@
       </div>
       {#if editionObjectif}
         <label class="champ">
-          <span>Poids visé (kg) — laisser vide pour aucun objectif</span>
+          <span>Poids visé en kg (vide : pas d’objectif)</span>
           <!-- svelte-ignore a11y_autofocus -->
           <input inputmode="decimal" enterkeyhint="done" value={objectif === undefined ? '' : nombre(objectif, 1)} onchange={changerObjectif} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} autofocus />
         </label>
       {:else if objectif !== undefined}
         <p>
           <strong class="chiffres">{nombre(objectif, 1)} kg</strong>
-          {#if projection}<span class="gris"> · encore {nombre(Math.abs(projection.reste), 1)} kg</span>{/if}
+          {#if projection}<span class="gris">, encore {nombre(Math.abs(projection.reste), 1)} kg</span>{/if}
         </p>
         {#if projection}<p class="petit gris">{projection.texte}</p>{/if}
       {:else}
@@ -255,9 +256,9 @@
       <h2>Totaux</h2>
       <div class="grille2">
         {#each [['Cette semaine', totauxCardio.cette], ['Semaine dernière', totauxCardio.derniere]] as const as [libelle, t] (libelle)}
-          <div class="stat">
+          <div>
             <div class="valeur-stat chiffres">{t.min} min</div>
-            <div class="libelle">{libelle} · {t.n} séance{t.n > 1 ? 's' : ''}{t.km > 0 ? ` · ${nombre(t.km, 1)} km` : ''}</div>
+            <div class="gris">{libelle}, {t.n} séance{t.n > 1 ? 's' : ''}{t.km > 0 ? `, ${nombre(t.km, 1)} km` : ''}</div>
           </div>
         {/each}
       </div>
@@ -266,7 +267,7 @@
           {#each parMois as m (m.libelle)}
             <li class="ligne">
               <span class="flex1">{m.libelle}</span>
-              <span class="chiffres petit gris">{m.n} séance{m.n > 1 ? 's' : ''}{m.km > 0 ? ` · ${nombre(m.km, 1)} km` : ''}</span>
+              <span class="chiffres petit gris">{m.n} séance{m.n > 1 ? 's' : ''}{m.km > 0 ? `, ${nombre(m.km, 1)} km` : ''}</span>
               <span class="chiffres gras">{Math.round(m.min)} min</span>
             </li>
           {/each}
@@ -286,7 +287,7 @@
                 <span class="flex1">
                   <span class="gras">{c.type}</span>
                   <span class="petit gris" style="display:block">
-                    {formatDateCourte(c.date)} · {Math.round(c.dureeSec / 60)} min{c.distanceM ? ` · ${nombre(c.distanceM / 1000, 2)} km` : ''}{allure(c) ? ` · ${allure(c)}` : ''}{c.niveau ? ` · niv. ${c.niveau}` : ''}{c.fcMoy ? ` · ${c.fcMoy} bpm` : ''}{c.calories ? ` · ${c.calories} kcal` : ''}{c.seanceId !== undefined ? ' · en séance' : ''}
+                    {formatDateCourte(c.date)}, {Math.round(c.dureeSec / 60)} min{c.distanceM ? `, ${nombre(c.distanceM / 1000, 2)} km` : ''}{allure(c) ? `, ${allure(c)}` : ''}{c.niveau ? `, niv. ${c.niveau}` : ''}{c.fcMoy ? `, ${c.fcMoy} bpm` : ''}{c.calories ? `, ${c.calories} kcal` : ''}{c.seanceId !== undefined ? ', en séance' : ''}
                   </span>
                 </span>
                 <Icone nom="crayon" taille={18} />
@@ -321,25 +322,26 @@
     align-items: baseline;
     justify-content: center;
     gap: 4px;
-    background: var(--fond-2);
-    border-radius: 12px;
   }
   .valeur input {
-    width: 4.5ch;
     border: 0;
     background: transparent;
-    text-align: right;
-    font-size: 1.7rem;
+    text-align: center;
+    font-size: 6.4rem;
     font-weight: 800;
+    line-height: 1;
+    height: 1.05em;
     padding: 0;
-    min-height: 56px;
   }
   .valeur input:focus {
     outline: none;
     text-decoration: underline;
   }
+  .valeur input::placeholder {
+    font-size: 2.4rem;
+  }
   .valeur span {
-    color: var(--gris);
+    font-size: 1.8rem;
   }
   .tendance-poids {
     display: flex;
@@ -348,10 +350,11 @@
     margin: 2px 0 4px;
   }
   .tendance-poids strong {
-    font-size: 1.15rem;
+    font-size: 1.9rem;
   }
   .valeur-stat {
-    font-size: 1.4rem;
+    font-size: 2.6rem;
+    line-height: 1;
     font-weight: 800;
   }
   .periodes {
@@ -363,7 +366,6 @@
   .mesure {
     padding: 4px 0;
     min-height: 52px;
-    background: var(--carte);
   }
   .mois {
     margin-top: 10px;

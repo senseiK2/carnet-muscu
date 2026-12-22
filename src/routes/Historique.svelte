@@ -1,8 +1,9 @@
 <script lang="ts">
   import { db } from '../lib/db';
   import { live } from '../lib/live.svelte';
-  import { seriesTravail } from '../lib/calculs';
-  import { formatDateLongue, formatDuree } from '../lib/dates';
+  import { seriesTravail, volume } from '../lib/calculs';
+  import { dureeSeance, formatDateLongue, formatDuree } from '../lib/dates';
+  import { nombre } from '../lib/format';
   import { aller } from '../lib/router.svelte';
   import { supprimerSeance, restaurerSeance } from '../lib/seance';
   import { toasts } from '../lib/toast.svelte';
@@ -35,12 +36,20 @@
         .sort((a, b) => (a.date === b.date ? b.debut - a.debut : a.date < b.date ? 1 : -1))
         .map((s) => {
           const ss = parSeance.get(s.id!) ?? [];
+          const n = seriesTravail(ss).length;
+          const kilos = volume(ss);
+          const duree = dureeSeance(s);
           return {
             seance: s,
             nom: s.modeleId !== undefined ? (noms.get(s.modeleId) ?? 'Modèle supprimé') : 'Séance libre',
-            nbSeries: seriesTravail(ss).length,
-            nbExos: new Set(ss.map((x) => x.exerciceId)).size,
-            cardio: cardioParSeance.get(s.id!) ?? 0,
+            details: [
+              duree === undefined ? '' : formatDuree(duree),
+              `${n} série${n > 1 ? 's' : ''}`,
+              kilos > 0 ? `${nombre(kilos, 0)} kg` : '',
+              cardioParSeance.get(s.id!) ? 'cardio' : '',
+            ]
+              .filter(Boolean)
+              .join(', '),
             // Texte de recherche : modèle, exercices faits et date (« 3 septembre 2026 », « septembre »).
             texte: normaliser(
               [
@@ -56,9 +65,7 @@
     [] as {
       seance: import('../lib/types').Seance;
       nom: string;
-      nbSeries: number;
-      nbExos: number;
-      cardio: number;
+      details: string;
       texte: string;
     }[],
   );
@@ -101,7 +108,7 @@
 
   {#if donnees.valeur.length > 3}
     <div class="recherche">
-      <input type="search" placeholder="Modèle, exercice ou date" bind:value={requete} enterkeyhint="search" />
+      <input type="search" placeholder="Rechercher" aria-label="Rechercher un modèle, un exercice ou une date" bind:value={requete} enterkeyhint="search" />
       {#if listeMois.length > 1}
         <select bind:value={mois} aria-label="Mois">
           <option value="">Tous les mois</option>
@@ -120,23 +127,17 @@
   {/if}
 
   {#each groupes as g (g.titre)}
-    <h2 class="mois">{g.titre} <span class="nb">· {g.elements.length} séance{g.elements.length > 1 ? 's' : ''}</span></h2>
-    <ul class="liste carte">
+    <h2 class="mois">{g.titre} <span class="nb">{g.elements.length} séance{g.elements.length > 1 ? 's' : ''}</span></h2>
+    <ul class="liste">
       {#each g.elements as d (d.seance.id)}
         <li>
           <LigneBalayable onsupprimer={() => supprimer(d.seance.id!)}>
             <a class="element" href={d.seance.statut === 'en_cours' ? `#/seance/${d.seance.id}` : `#/resume/${d.seance.id}`}>
+              <span class="quand"><strong>{Number(d.seance.date.slice(8, 10))}</strong>{formatDateLongue(d.seance.date).slice(0, 4)}</span>
               <span class="flex1">
-                <span class="gras">{d.nom}</span>
-                {#if d.seance.statut === 'en_cours'}<span class="encours">en cours</span>{/if}
-                <span class="petit gris" style="display:block">
-                  {formatDateLongue(d.seance.date)}{d.seance.fin ? ` · ${formatDuree(d.seance.fin - d.seance.debut)}` : ''}
-                </span>
-                <span class="petit gris" style="display:block">
-                  {d.nbExos} exo{d.nbExos > 1 ? 's' : ''} · {d.nbSeries} série{d.nbSeries > 1 ? 's' : ''}{d.cardio ? ' · cardio' : ''}
-                </span>
+                <span class="nom">{d.nom}</span>
+                <span class="gris">{#if d.seance.statut === 'en_cours'}<strong class="encours">En cours</strong>, {/if}{d.details}</span>
               </span>
-              <span class="chevron" aria-hidden="true">›</span>
             </a>
           </LigneBalayable>
         </li>
@@ -174,42 +175,43 @@
     position: sticky;
     top: var(--haut);
     z-index: 5;
-    margin: 10px 0 0;
-    padding: 8px 0 6px;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-top: 16px;
+    padding: 6px 0;
     background: var(--fond);
-    font-size: 0.95rem;
-    color: var(--texte-2);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    border-bottom: 1px solid var(--bord);
   }
   .nb {
-    text-transform: none;
-    letter-spacing: 0;
+    font-size: 1.2rem;
     font-weight: 500;
     color: var(--gris);
   }
-  .liste.carte {
-    padding: 0;
-    overflow: hidden;
-  }
-  .liste.carte .element {
-    padding-left: 12px;
-    padding-right: 12px;
-  }
-  .chevron {
-    font-size: 1.6rem;
+  .quand {
+    flex: none;
+    width: 44px;
     color: var(--gris);
+    font-size: 1.1rem;
+    line-height: 1;
+  }
+  .quand strong {
+    display: block;
+    color: var(--texte);
+    font-size: 2.3rem;
+    font-weight: 800;
+    line-height: 0.95;
+  }
+  .nom {
+    display: block;
+    font-size: 1.6rem;
+    font-weight: 700;
+    line-height: 1.1;
   }
   .astuce {
     margin-top: 12px;
   }
   .encours {
-    margin-left: 6px;
-    font-size: 0.75rem;
-    font-weight: 700;
-    color: var(--accent-texte);
-    background: var(--accent);
-    border-radius: 6px;
-    padding: 1px 6px;
+    color: var(--accent);
   }
 </style>

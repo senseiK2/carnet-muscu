@@ -33,10 +33,10 @@
   </header>
 
   {#each modeles.valeur as m (m.id)}
-    <div class="carte ligne">
+    <div class="ligne modele">
       <a class="flex1 lien" href={`#/modele/${m.id}`}>
-        <div class="gras">{m.nom || 'Sans nom'}</div>
-        <div class="petit gris">{blocs(m.items.map((i) => i.exerciceId), m.supersets).map((b) => b.map((id) => noms.get(id) ?? '?').join(' + ')).join(' · ') || 'Aucun exercice'}</div>
+        <div class="nom">{m.nom || 'Sans nom'}</div>
+        <div class="gris">{blocs(m.items.map((i) => i.exerciceId), m.supersets).map((b) => b.map((id) => noms.get(id) ?? '?').join(' + ')).join(', ') || 'Aucun exercice'}</div>
       </a>
       <button class="btn icone" aria-label={`Lancer ${m.nom}`} onclick={() => lancer(m)}><Icone nom="jouer" taille={20} /></button>
     </div>
@@ -46,6 +46,15 @@
 </div>
 
 <style>
+  .modele {
+    padding: 12px 0;
+    border-top: 1px solid var(--bord);
+  }
+  .nom {
+    font-size: 1.9rem;
+    font-weight: 700;
+    line-height: 1.1;
+  }
   .lien {
     color: inherit;
     text-decoration: none;

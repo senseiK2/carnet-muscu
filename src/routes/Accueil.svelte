@@ -318,10 +318,6 @@
   .passee {
     margin-top: 10px;
   }
-  .liste {
-    font-family: system-ui, sans-serif;
-    font-size: 1rem;
-  }
   .lien {
     display: inline-block;
     padding: 12px 0;

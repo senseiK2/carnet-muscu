@@ -58,14 +58,14 @@
   </div>
 
   <p class="petit gris">{liste.length} exercice{liste.length > 1 ? 's' : ''}</p>
-  <ul class="liste carte">
+  <ul class="liste">
     {#each liste as e (e.id)}
       <li>
         <a class="element" href={`#/exercice/${e.id}`}>
           <Vignette exercice={e} />
           <span class="flex1">
             <span class="gras">{e.nom}</span>
-            <span class="petit gris" style="display:block">{e.musclesPrincipaux.join(', ') || '—'} · {e.materiel}{e.perso ? ' · perso' : ''}</span>
+            <span class="petit gris" style="display:block">{e.musclesPrincipaux.join(', ') || '—'}, {e.materiel}{e.perso ? ', perso' : ''}</span>
           </span>
         </a>
       </li>
@@ -76,14 +76,14 @@
   {#if muscle && secondaires.length}
     {#if voirSecondaires}
       <p class="petit gris secondaire">Sollicitent aussi les {muscle.toLowerCase()} (muscle secondaire) :</p>
-      <ul class="liste carte">
+      <ul class="liste">
         {#each secondaires as e (e.id)}
           <li>
             <a class="element" href={`#/exercice/${e.id}`}>
               <Vignette exercice={e} />
               <span class="flex1">
                 <span class="gras">{e.nom}</span>
-                <span class="petit gris" style="display:block">{e.musclesPrincipaux.join(', ') || '—'} · {e.materiel}</span>
+                <span class="petit gris" style="display:block">{e.musclesPrincipaux.join(', ') || '—'}, {e.materiel}</span>
               </span>
             </a>
           </li>
@@ -100,9 +100,6 @@
 <style>
   .filtres {
     margin-bottom: 8px;
-  }
-  .liste.carte {
-    padding: 0 10px;
   }
   .secondaire {
     margin-top: 12px;

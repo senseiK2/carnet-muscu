@@ -67,12 +67,12 @@
 <div class="page">
   <header class="entete"><h1>Progrès</h1></header>
 
-  <h2 class="titre-section">Tendances par exercice</h2>
-  <p class="petit gris intro">4 dernières semaines vs 4 précédentes · max estimé sauf mention</p>
+  <h2>Tendances par exercice</h2>
+  <p class="gris intro">Max estimé sauf mention, comparé aux 4 semaines d’avant.</p>
   {#if exercices.valeur.length > 6}
     <input type="search" placeholder="Rechercher un exercice" bind:value={requete} />
   {/if}
-  <ul class="liste carte exos">
+  <ul class="liste exos">
     {#each filtres as x (x.exercice.id)}
       <li><LigneTendance exercice={x.exercice} tendance={x.tendance} /></li>
     {:else}
@@ -80,7 +80,7 @@
     {/each}
   </ul>
 
-  <h2 class="titre-section">Séries par muscle</h2>
+  <h2>Séries par muscle</h2>
   <section class="carte">
     {#if toutAZero && !ouvert}
       <button class="btn bloc discret" onclick={() => (ouvert = true)}>Aucune série sur l’année : afficher quand même</button>
@@ -105,7 +105,7 @@
         <button class="btn icone" aria-label="Semaine suivante" disabled={indexSemaine === 0} onclick={() => (indexChoisi = indexSemaine - 1)}><span class="miroir"><Icone nom="retour" /></span></button>
       </div>
       {#if aide}
-        <p class="petit explication">
+        <p class="lecture explication">
           Une série compte pour 1 pour chaque muscle <strong>principal</strong> de l’exercice et pour ½ pour chaque muscle <strong>secondaire</strong>.
           Exemple : une série de développé couché = 1 pour les pectoraux, ½ pour les triceps et les épaules. Les échauffements ne comptent pas.
           Repère courant : 10 à 20 séries par muscle et par semaine.
@@ -126,7 +126,7 @@
                 <div class="cible" style:left={`${(CIBLE_MIN / ECHELLE) * 100}%`} style:width={`${((CIBLE_MAX - CIBLE_MIN) / ECHELLE) * 100}%`}></div>
                 <div class="rempli" style:width={`${Math.min(100, (v / ECHELLE) * 100)}%`} style:background={couleur(v)}></div>
               </div>
-              <span class="val chiffres petit">{nombre(v, 0)}</span>
+              <span class="val chiffres">{nombre(v, 0)}</span>
             </div>
           {/each}
         </div>
@@ -138,7 +138,7 @@
 
 <style>
   .intro {
-    margin: -4px 0 8px;
+    margin: 0 0 8px;
   }
   .aide-btn {
     display: inline-flex;
@@ -163,7 +163,7 @@
   .explication {
     margin: 10px 0 0;
     padding: 10px;
-    border-radius: 10px;
+    border-radius: var(--rayon);
     background: var(--fond-2);
     color: var(--texte-2);
   }
@@ -175,11 +175,11 @@
     margin-top: 12px;
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: 6px;
   }
   .barre {
     display: grid;
-    grid-template-columns: 92px 1fr 36px;
+    grid-template-columns: 84px 1fr 28px;
     align-items: center;
     gap: 8px;
   }
@@ -191,8 +191,8 @@
   }
   .piste {
     position: relative;
-    height: 18px;
-    border-radius: 9px;
+    height: 20px;
+    border-radius: 2px;
     background: var(--fond-2);
     overflow: hidden;
   }
@@ -205,11 +205,11 @@
   .rempli {
     position: relative;
     height: 100%;
-    border-radius: 9px;
-    opacity: 0.9;
+    border-radius: 2px;
   }
   .val {
     text-align: right;
+    font-size: 1.4rem;
     font-weight: 700;
   }
   .legende {
@@ -218,15 +218,7 @@
   .vue {
     margin-top: 10px;
   }
-  .titre-section {
-    margin: 18px 0 8px;
-    font-size: 1rem;
-    color: var(--texte-2);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
   .exos {
-    padding: 0 10px;
-    margin-top: 8px;
+    margin: 8px 0 32px;
   }
 </style>

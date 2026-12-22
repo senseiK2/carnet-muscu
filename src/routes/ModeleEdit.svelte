@@ -148,7 +148,7 @@
 <div class="page">
   <header class="entete">
     <button class="btn icone discret" aria-label="Retour" onclick={fermer}><Icone nom="retour" /></button>
-    <h1>{nouveau ? 'Nouveau modèle' : 'Modifier le modèle'}</h1>
+    <h1>{nouveau ? 'Nouveau modèle' : 'Modèle'}</h1>
   </header>
 
   {#if modele.valeur}
@@ -157,10 +157,10 @@
 
     {#each m.items as it, i (it.exerciceId)}
       {const e = $derived(parId.get(it.exerciceId))}
-      <div class={['carte', { lie: lieAuSuivant(i) }]}>
+      <div class="carte">
         <div class="ligne">
           <Vignette exercice={e} taille={44} />
-          <div class="flex1 gras">{e?.nom ?? 'Exercice supprimé'}</div>
+          <div class="flex1 nom">{e?.nom ?? 'Exercice supprimé'}</div>
           <button class="btn icone" aria-label="Monter" disabled={i === 0} onclick={() => deplacer(i, -1)}><Icone nom="haut" taille={20} /></button>
           <button class="btn icone" aria-label="Descendre" disabled={i === m.items.length - 1} onclick={() => deplacer(i, 1)}><Icone nom="bas" taille={20} /></button>
         </div>
@@ -235,13 +235,15 @@
 </div>
 
 <style>
-  .carte.lie {
-    margin-bottom: 0;
+  .carte {
+    margin: 0;
+    padding: 12px 0 0;
+    border-top: 1px solid var(--bord);
   }
   .lien {
     display: flex;
     justify-content: center;
-    margin: -8px 0 4px;
+    margin: 0 0 8px;
   }
   .lien .btn {
     color: var(--texte-2);
@@ -261,6 +263,14 @@
     flex-direction: column;
     gap: 6px;
   }
+  .nom {
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1.1;
+  }
+  .pile {
+    margin-top: 20px;
+  }
   input.val {
     width: 56px;
     padding: 0;
@@ -270,6 +280,6 @@
     min-width: 56px;
     text-align: center;
     font-weight: 800;
-    font-size: 1.15rem;
+    font-size: 1.6rem;
   }
 </style>

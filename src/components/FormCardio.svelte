@@ -121,7 +121,7 @@
   .valeur {
     flex: 1;
     text-align: center;
-    font-size: 1.25rem;
+    font-size: 1.7rem;
     font-weight: 800;
   }
   .grille3 {
