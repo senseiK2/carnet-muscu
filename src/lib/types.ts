@@ -126,4 +126,6 @@ export interface SerieProposee {
   charge: number;
   reps: number;
   echauffement: boolean;
+  /** Valeurs proposées avant que l'utilisateur ne les modifie sur cette ligne. */
+  propose?: { charge: number; reps: number };
 }

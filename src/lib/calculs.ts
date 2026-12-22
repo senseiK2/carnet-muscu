@@ -18,9 +18,38 @@ export function unRM(charge: number, reps: number): number | null {
   return reps === 1 ? charge : charge * (1 + reps / 30);
 }
 
-/** Volume = Σ charge × reps des séries de travail. */
-export function volume(series: Pick<Serie, 'charge' | 'reps' | 'echauffement'>[]): number {
-  return seriesTravail(series).reduce((t, s) => t + s.charge * s.reps, 0);
+/**
+ * Nombre de fois où la charge notée est soulevée à chaque rep : 2 aux haltères
+ * (charge notée par haltère ; à un bras, les reps sont faites de chaque côté),
+ * sauf pour les exercices qui se font avec un seul haltère tenu à deux mains.
+ */
+export function nbCharges(e?: Pick<Exercice, 'nom' | 'materiel'>): number {
+  return e?.materiel === 'Haltères' && !/goblet|pull-?over|derri[eè]re la t[eê]te/i.test(e.nom) ? 2 : 1;
+}
+
+/** Volume = Σ charge × reps des séries de travail, les deux haltères comptés. */
+export function volume(
+  series: Pick<Serie, 'exerciceId' | 'charge' | 'reps' | 'echauffement'>[],
+  exercices: Map<number, Pick<Exercice, 'nom' | 'materiel'>>,
+): number {
+  return seriesTravail(series).reduce((t, s) => t + s.charge * s.reps * nbCharges(exercices.get(s.exerciceId)), 0);
+}
+
+/**
+ * Séries pas encore faites qui doivent suivre la modification d'une série : celles
+ * d'après qui prévoyaient la même charge (et les mêmes reps, pour les reps). Une
+ * pyramide ou une valeur choisie à la main sur la ligne ne bouge pas.
+ */
+export function suiveurs<L extends { index: number; serie?: unknown; valeurs: SerieProposee }>(
+  lignes: L[],
+  index: number,
+  avant: { charge: number; reps: number },
+  champ: 'charge' | 'reps',
+): L[] {
+  return lignes.filter(({ index: i, serie, valeurs: v }) => {
+    const choisie = v.propose !== undefined && v.propose[champ] !== v[champ];
+    return i > index && !serie && !v.echauffement && !choisie && v.charge === avant.charge && (champ === 'charge' || v.reps === avant.reps);
+  });
 }
 
 export const REPS_RECORDS = [1, 3, 5, 8, 10] as const;

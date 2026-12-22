@@ -246,8 +246,11 @@ export async function annulerSuperset(seanceId: number, a: AnnulationSuperset, b
   });
 }
 
+/** Au-delà de ce temps sans rien valider, la séance a été oubliée ouverte. */
+const OUBLI_MS = 3 * 3600_000;
+
 /**
- * Termine la séance. Les exercices sans aucune série sont retirés de la liste.
+ * Termine la séance. Oubliée ouverte, elle finit à la dernière série (plus le cardio), pas maintenant. Les exercices sans aucune série sont retirés de la liste.
  * Une séance totalement vide (ni série ni cardio) est supprimée : renvoie false.
  */
 export async function terminerSeance(seanceId: number, base: BaseMuscu = db): Promise<boolean> {
@@ -255,17 +258,19 @@ export async function terminerSeance(seanceId: number, base: BaseMuscu = db): Pr
     const s = await base.seances.get(seanceId);
     if (!s) return false;
     const series = await base.series.where('seanceId').equals(seanceId).toArray();
-    const nbCardio = await base.cardio.where('seanceId').equals(seanceId).count();
+    const cardio = await base.cardio.where('seanceId').equals(seanceId).toArray();
     await base.reglages.delete(cleBrouillon(seanceId));
-    if (series.length === 0 && nbCardio === 0) {
+    if (series.length === 0 && cardio.length === 0) {
       await base.seances.delete(seanceId);
       return false;
     }
     const faits = new Set(series.map((x) => x.exerciceId));
     const derniere = series.reduce((m, x) => Math.max(m, x.faiteA), s.debut);
+    const activite = derniere + cardio.reduce((t, c) => t + c.dureeSec * 1000, 0);
+    const maintenant = Date.now();
     await base.seances.update(seanceId, {
       statut: 'terminee',
-      fin: s.statut === 'en_cours' ? Date.now() : (s.fin ?? derniere),
+      fin: s.statut !== 'en_cours' ? (s.fin ?? derniere) : maintenant - activite > OUBLI_MS ? activite : maintenant,
       exercices: s.exercices.filter((e) => faits.has(e)),
     });
     return true;

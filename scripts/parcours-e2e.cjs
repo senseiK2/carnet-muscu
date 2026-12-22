@@ -138,7 +138,8 @@ const ok = (c, m) => { if (!c) throw new Error('ÉCHEC : ' + m); console.log('�
   await p.click('text=Voir la séance'); await p.waitForTimeout(100);
 
   // 4) Terminer : taps ignorés juste après la fermeture du repos, puis confirmation
-  await p.click('header .btn:has-text("Terminer")');
+  const bt = await p.locator('header .btn:has-text("Terminer")').boundingBox();
+  await p.mouse.click(bt.x + bt.width / 2, bt.y + bt.height / 2);
   ok(await p.locator('.feuille').count() === 0, 'tap sur « Terminer » juste après « Voir la séance » ignoré');
   await p.waitForTimeout(450);
   await p.click('header .btn:has-text("Terminer")');

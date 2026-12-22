@@ -21,6 +21,7 @@ import {
   seriesParMuscleParSemaine,
   unRM,
   volume,
+  suiveurs,
 } from '../src/lib/calculs';
 import type { Exercice, Serie } from '../src/lib/types';
 
@@ -45,7 +46,13 @@ describe('1RM estimé (Epley)', () => {
 
 describe('Volume', () => {
   it('somme charge × reps des séries de travail', () => {
-    expect(volume([serie(80, 8), serie(80, 7), serie(40, 10, { echauffement: true })])).toBe(80 * 8 + 80 * 7);
+    const l = [serie(80, 8), serie(80, 7), serie(40, 10, { echauffement: true })];
+    const avec = (nom: string, materiel: string) => volume(l, new Map([[l[0].exerciceId, { nom, materiel } as Exercice]]));
+    expect(avec('Développé couché', 'Barre')).toBe(80 * 15);
+    // Charge notée par haltère : les deux comptent, sauf haltère unique tenu à deux mains.
+    expect(avec('Curl marteau', 'Haltères')).toBe(2 * 80 * 15);
+    expect(avec('Extension triceps haltère derrière la tête', 'Haltères')).toBe(80 * 15);
+    expect(avec('Goblet squat', 'Kettlebell')).toBe(80 * 15);
   });
 });
 
@@ -413,5 +420,22 @@ describe('modeleSuivant', () => {
   });
   it('ignore les modèles supprimés', () => {
     expect(modeleSuivant(m, [push, 99])).toBe(pull);
+  });
+});
+
+describe('suiveurs (propagation)', () => {
+  const ligne = (index: number, charge: number, reps: number, plus: object = {}) => ({ index, valeurs: { charge, reps, echauffement: false, ...plus } });
+  const de = (l: ReturnType<typeof ligne>[], champ: 'charge' | 'reps') => suiveurs(l, 0, l[0].valeurs, champ).map((x) => x.index);
+  it('séries à la même charge : toutes suivent ; les reps seulement si elles étaient égales', () => {
+    const l = [ligne(0, 72.5, 10), ligne(1, 72.5, 10), ligne(2, 72.5, 8)];
+    expect(de(l, 'charge')).toEqual([1, 2]);
+    expect(de(l, 'reps')).toEqual([1]);
+  });
+  it('pyramide, échauffement, série faite ou ligne réglée à la main : rien ne bouge', () => {
+    expect(de([ligne(0, 80, 5), ligne(1, 85, 3), ligne(2, 90, 5)], 'charge')).toEqual([]);
+    expect(de([ligne(0, 80, 5), ligne(1, 85, 5)], 'reps')).toEqual([]);
+    const l = [ligne(0, 80, 5), ligne(1, 80, 5, { echauffement: true }), { ...ligne(2, 80, 5), serie: {} }, ligne(3, 80, 5, { propose: { charge: 75, reps: 5 } })];
+    expect(de(l, 'charge')).toEqual([]);
+    expect(de(l, 'reps')).toEqual([3]);
   });
 });

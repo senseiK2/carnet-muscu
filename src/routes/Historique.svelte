@@ -22,7 +22,7 @@
         db.cardio.toArray(),
         db.exercices.toArray(),
       ]);
-      const nomsExos = new Map(exos.map((e) => [e.id!, e.nom]));
+      const parId = new Map(exos.map((e) => [e.id!, e]));
       const parSeance = new Map<number, typeof series>();
       for (const s of series) {
         const l = parSeance.get(s.seanceId) ?? [];
@@ -37,7 +37,7 @@
         .map((s) => {
           const ss = parSeance.get(s.id!) ?? [];
           const n = seriesTravail(ss).length;
-          const kilos = volume(ss);
+          const kilos = volume(ss, parId);
           const duree = dureeSeance(s);
           return {
             seance: s,
@@ -54,7 +54,7 @@
             texte: normaliser(
               [
                 s.modeleId !== undefined ? (noms.get(s.modeleId) ?? '') : 'Séance libre',
-                ...new Set(ss.map((x) => nomsExos.get(x.exerciceId) ?? '')),
+                ...new Set(ss.map((x) => parId.get(x.exerciceId)?.nom ?? '')),
                 formatDateLongue(s.date),
                 `${Number(s.date.slice(8, 10))} ${MOIS[Number(s.date.slice(5, 7)) - 1]} ${s.date.slice(0, 4)}`,
               ].join(' '),

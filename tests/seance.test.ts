@@ -253,4 +253,24 @@ describe('Supersets', () => {
     await annulerRetrait(x, base);
     expect((await base.seances.get(id))!.supersets).toEqual([[a, b]]);
   });
+
+  it('séance oubliée ouverte : elle finit à la dernière série, plus le cardio', async () => {
+    const bench = (await base.modeles.toArray())[0].items[0].exerciceId;
+    const id = await demarrerSeance({}, base);
+    const { serie } = await validerSerie(id, bench, tr(80, 8), base);
+    const h = 3600_000;
+    const recule = async (ms: number) => {
+      await base.seances.update(id, { debut: serie.faiteA - ms - h, statut: 'en_cours' });
+      await base.series.update(serie.id!, { faiteA: serie.faiteA - ms });
+      await terminerSeance(id, base);
+      return (await base.seances.get(id))!;
+    };
+    const a = await recule(20 * h);
+    expect(a.fin! - a.debut).toBe(h);
+    await base.cardio.add({ date: '2025-01-06', seanceId: id, type: 'Vélo', dureeSec: 600 });
+    const b = await recule(20 * h);
+    expect(b.fin! - b.debut).toBe(h + 600_000);
+    const c = await recule(h);
+    expect(c.fin! - c.debut).toBeGreaterThanOrEqual(2 * h);
+  });
 });

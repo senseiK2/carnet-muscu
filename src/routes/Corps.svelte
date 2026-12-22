@@ -18,6 +18,8 @@
   const cardios = live(() => () => db.cardio.orderBy('date').reverse().toArray(), [] as Cardio[]);
 
   let onglet = $state<'poids' | 'cardio'>('poids');
+  // L'appli peut rester ouverte plusieurs jours : la date du jour est revue au retour.
+  let aujourdhui = $state(dateLocale());
   let jour = $state(dateLocale());
   let valeur = $state<number | null>(null);
   let periode = $state<30 | 90 | 365 | 0>(90);
@@ -33,16 +35,33 @@
     valeur = Math.max(20, arrondi((affichee ?? 75) + d));
   }
 
+  /** Passage à un nouveau jour : la date proposée suit, sauf si une autre a été choisie. */
+  function actualiserJour() {
+    const d = dateLocale();
+    if (d === aujourdhui) return;
+    if (jour === aujourdhui) jour = d;
+    aujourdhui = d;
+  }
+
   async function enregistrer() {
     if (affichee === undefined) return;
+    if (!jour) {
+      toasts.afficher('Choisis une date', { type: 'erreur' });
+      return;
+    }
     const kg = Math.round(affichee * 10) / 10;
+    actualiserJour();
+    let avant: Poids | undefined;
     await db.transaction('rw', db.poids, async () => {
       const deja = await db.poids.where('date').equals(jour).first();
+      avant = deja;
       if (deja) await db.poids.update(deja.id!, { kg });
       else await db.poids.add({ date: jour, kg });
     });
     valeur = null;
-    toasts.afficher(`Poids enregistré : ${nombre(kg, 1)} kg`);
+    const a = avant;
+    if (a && a.kg !== kg) toasts.afficher(`${nombre(a.kg, 1)} kg remplacé par ${nombre(kg, 1)} kg`, { annuler: () => db.poids.put(a) });
+    else toasts.afficher(`Poids enregistré : ${nombre(kg, 1)} kg`);
   }
 
   async function supprimerPoids(p: Poids) {
@@ -65,7 +84,6 @@
   const derniereMoyenne = $derived(graphe.moyenne.at(-1));
 
   // Tendance du poids (régression sur 30 jours) et objectif facultatif.
-  const aujourdhui = dateLocale();
   const pente = $derived(pentePoids(poids.valeur.map((p) => ({ date: p.date, valeur: p.kg })), aujourdhui, 30));
   let objectif = $state<number | undefined>(undefined);
   let editionObjectif = $state(false);
@@ -131,6 +149,8 @@
   }
 </script>
 
+<svelte:document onvisibilitychange={() => document.visibilityState === 'visible' && actualiserJour()} />
+
 <div class="page">
   <header class="entete">
     <button class="btn icone discret" aria-label="Retour" onclick={() => aller('/plus')}><Icone nom="retour" /></button>
@@ -144,7 +164,7 @@
 
   {#if onglet === 'poids'}
     <section class="carte saisie">
-      <label class="champ"><span>Date</span><input type="date" bind:value={jour} max={dateLocale()} onchange={() => (valeur = null)} /></label>
+      <label class="champ"><span>Date</span><input type="date" bind:value={jour} max={aujourdhui} onchange={() => (valeur = null)} /></label>
       <label class="valeur">
         <input
           class="chiffres"

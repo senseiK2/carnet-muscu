@@ -17,12 +17,16 @@
   // Plein écran seulement pendant une séance en direct.
   const plein = $derived(!!minuteur.etat && ui.reposPlein && ui.pleinEcran);
 
-  // À la fermeture du plein écran, l'heure est notée : l'écran de séance
-  // ignore les taps des 400 ms suivantes (double tap sur « Voir la séance »).
+  // Quand le plein écran s'ouvre ou se ferme, un voile invisible absorbe les taps
+  // une demi-seconde : la deuxième touche d'un double tap ne fait rien d'autre.
+  let voile = $state(false);
   let etaitPlein = false;
   $effect(() => {
-    if (etaitPlein && !plein) ui.reposFermeA = Date.now();
+    if (plein === etaitPlein) return;
     etaitPlein = plein;
+    voile = true;
+    const t = setTimeout(() => (voile = false), 500);
+    return () => clearTimeout(t);
   });
 
   // Retour dans l'appli pendant un repos : plein écran à nouveau.
@@ -77,6 +81,8 @@
   </div>
 {/if}
 
+{#if voile}<div class="voile" aria-hidden="true"></div>{/if}
+
 {#if minuteur.termine}
   <div class="flash" aria-hidden="true"></div>
 {/if}
@@ -103,6 +109,11 @@
 {/if}
 
 <style>
+  .voile {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+  }
   .barre {
     position: fixed;
     left: 8px;

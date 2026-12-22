@@ -19,7 +19,7 @@
   import { deverrouillerAudio, vibrer } from '../lib/son';
   import { lireReglages, pasPourMateriel, REGLAGES_DEFAUT, type Reglages } from '../lib/reglages';
   import { ui } from '../lib/ui.svelte';
-  import { erreurSaisie, preRemplir, seriesTravail } from '../lib/calculs';
+  import { erreurSaisie, preRemplir, seriesTravail, suiveurs } from '../lib/calculs';
   import { dateLocale, formatChrono, formatDateCourte, formatDateLongue, formatDuree } from '../lib/dates';
   import { legendeCharge } from '../lib/disques';
   import { blocs, normaliser, prochainDuGroupe, type EtatExercice } from '../lib/superset';
@@ -280,11 +280,42 @@
     if (brouillon) void ecrireBrouillon(id, $state.snapshot(brouillon));
   }
 
-  function definirValeur(exId: number, index: number, v: SerieProposee) {
+  /** Valeurs choisies sur une ligne à faire ; on garde celles qui étaient proposées. */
+  function definirValeur(exId: number, l: Ligne, v: SerieProposee) {
     if (!brouillon) return;
+    const { charge, reps } = l.valeurs;
     brouillon.val[exId] ??= {};
-    brouillon.val[exId][index] = v;
+    brouillon.val[exId][l.index] = { ...v, propose: l.valeurs.propose ?? { charge, reps } };
     sauverBrouillon();
+  }
+
+  // Série faite en cours de correction : les séries à faire qui la suivent. Fixé à la
+  // première touche, pour que « + + + » n'entraîne pas une autre série au passage.
+  let correction: { id: number; charge: number[]; reps: number[] } | null = null;
+  $effect(() => {
+    void choix;
+    correction = null;
+  });
+
+  async function corriger(exId: number, l: Ligne, champ: 'charge' | 'reps', valeur: number) {
+    const s = l.serie!;
+    const ls = lignes.get(exId) ?? [];
+    if (!s.echauffement && correction?.id !== s.id) {
+      const index = (c: 'charge' | 'reps') => suiveurs(ls, l.index, s, c).map((x) => x.index);
+      correction = { id: s.id!, charge: index('charge'), reps: index('reps') };
+    }
+    if (brouillon && !s.echauffement) {
+      brouillon.val[exId] ??= {};
+      for (const i of correction![champ]) if (ls[i] && !ls[i].serie) brouillon.val[exId][i] = suivre(ls[i].valeurs, champ, valeur);
+      sauverBrouillon();
+    }
+    if (valeur < s[champ]) seriesRecord = seriesRecord.filter((x) => x !== s.id);
+    await modifierSerie(s.id!, { [champ]: valeur });
+  }
+
+  /** Une série à faire reprend la valeur d'une série précédente. */
+  function suivre(v: SerieProposee, champ: 'charge' | 'reps', valeur: number): SerieProposee {
+    return { ...v, [champ]: valeur, ...(v.propose ? { propose: { ...v.propose, [champ]: valeur } } : {}) };
   }
 
   // ——— Actions ———
@@ -293,8 +324,8 @@
     const v = { ...l.valeurs };
     v[champ] = Math.max(champ === 'reps' ? 1 : 0, arrondi(v[champ] + delta));
     if (delta > 0 && erreurSaisie(champ, v[champ], exos.get(exId)?.materiel)) return;
-    if (l.serie) await modifierSerie(l.serie.id!, { [champ]: v[champ] });
-    else definirValeur(exId, l.index, v);
+    if (l.serie) await corriger(exId, l, champ, v[champ]);
+    else definirValeur(exId, l, v);
   }
 
   async function saisir(exId: number, l: Ligne, champ: 'charge' | 'reps', el: HTMLInputElement) {
@@ -308,8 +339,8 @@
       return;
     }
     const v = { ...l.valeurs, [champ]: champ === 'reps' ? Math.round(n) : arrondi(n) };
-    if (l.serie) await modifierSerie(l.serie.id!, { [champ]: v[champ] });
-    else definirValeur(exId, l.index, v);
+    if (l.serie) await corriger(exId, l, champ, v[champ]);
+    else definirValeur(exId, l, v);
   }
 
   function pas(exId: number) {
@@ -318,7 +349,7 @@
 
   async function basculerEchauffement(exId: number, l: Ligne) {
     if (l.serie) await modifierSerie(l.serie.id!, { echauffement: !l.serie.echauffement });
-    else definirValeur(exId, l.index, { ...l.valeurs, echauffement: !l.valeurs.echauffement });
+    else definirValeur(exId, l, { ...l.valeurs, echauffement: !l.valeurs.echauffement });
   }
 
   function reposDe(exId: number): number {
@@ -338,7 +369,7 @@
 
   /** Empêche un double tap d'enregistrer deux séries. */
   let validation = false;
-  /** Superset : l'exercice suivant prend la place du bouton, un double tap ne doit pas le valider. */
+  /** Série suivante sans repos : elle prend la place du bouton, un double tap ne doit pas la valider. */
   let enchaineA = 0;
 
   async function valider(exId: number, l: Ligne) {
@@ -356,31 +387,27 @@
     deverrouillerAudio();
     const v = { ...l.valeurs };
     const suite = suiteSuperset(exId, l);
-    const nbValidees = validees(exId).length;
-    // Le brouillon de cet exercice est réindexé : la série validée prend la place nbValidees.
-    const ancien = brouillon.val[exId] ?? {};
-    const nouveau: Record<number, SerieProposee> = {};
-    for (const [k, val] of Object.entries(ancien)) {
-      const i = Number(k);
-      if (i === l.index) continue;
-      if (i >= nbValidees && i < l.index) nouveau[i + 1] = val;
-      else nouveau[i] = val;
-    }
-    // Valeurs modifiées par rapport à la dernière fois : on les propage aux séries suivantes.
-    // Une valeur déjà notée mais identique à la dernière fois (ajout d'un échauffement) n'est pas un choix.
+    // Charge ou reps modifiées : les séries suivantes prévues pareil suivent.
     const ls = lignes.get(exId) ?? [];
-    const visees = itemsModele.get(exId)?.reps;
-    const reference = (x: Ligne) => {
-      const p = precedente(exId, ls, x);
-      return p ? { charge: p.charge, reps: visees ?? p.reps } : valeurParDefaut(exId, x.index);
-    };
-    const pareil = (x: SerieProposee, y: { charge: number; reps: number }) => x.charge === y.charge && x.reps === y.reps;
-    if (!v.echauffement && !pareil(v, reference(l))) {
-      for (const x of ls) {
-        if (x.index <= l.index || x.serie || x.valeurs.echauffement) continue;
-        if (!nouveau[x.index] || pareil(nouveau[x.index], reference(x))) nouveau[x.index] = { ...v };
-      }
-    }
+    const avant = v.propose ?? v;
+    const suivent = (champ: 'charge' | 'reps') => new Set(v.echauffement || v[champ] === avant[champ] ? [] : suiveurs(ls, l.index, avant, champ));
+    const charges = suivent('charge');
+    const repsSuivies = suivent('reps');
+    // La série validée passe après celles déjà faites. Si elle n'était pas la première à faire,
+    // les autres sont décalées et gardent leurs valeurs.
+    const aFaire = ls.filter((x) => !x.serie);
+    const decale = aFaire[0]?.index !== l.index;
+    const premier = (aFaire[0]?.index ?? 0) + 1;
+    const nouveau: Record<number, SerieProposee> = {};
+    aFaire
+      .filter((x) => x.index !== l.index)
+      .forEach((x, i) => {
+        if (!decale && !brouillon!.val[exId]?.[x.index] && !charges.has(x) && !repsSuivies.has(x)) return;
+        let w = { ...x.valeurs };
+        if (charges.has(x)) w = suivre(w, 'charge', v.charge);
+        if (repsSuivies.has(x)) w = suivre(w, 'reps', v.reps);
+        nouveau[premier + i] = w;
+      });
     brouillon.val[exId] = nouveau;
     sauverBrouillon();
     choix = null;
@@ -395,6 +422,7 @@
       void minuteur.lancer(duree, exId);
       // Le repos s'affiche en plein écran ; « Voir la séance » le réduit en barre.
       ui.reposPlein = duree > 0;
+      if (duree <= 0) enchaineA = Date.now();
     }
     if (records.length) {
       // Le record est marqué sur la ligne ; le message reste court et en bas.
@@ -407,8 +435,8 @@
   }
 
   /** Amène l'exercice actif en haut de l'écran, juste sous l'en-tête. */
-  function defilerVersFocus() {
-    document.getElementById('panneau-actif')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  function defilerVersFocus(exId?: number) {
+    document.getElementById(exId === undefined || focus?.exId === exId ? 'panneau-actif' : `exo-${exId}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
 
   // À l'ouverture d'une séance en direct, l'exercice actif est en haut.
@@ -419,12 +447,20 @@
     void tick().then(() => defilerVersFocus());
   });
 
-  // Superset : l'exercice suivant s'affiche sans repos, on l'amène en haut.
+  // Changement d'exercice (superset, exercice fini, ordre modifié) : on l'amène en haut.
   let exoAffiche: number | undefined;
   $effect(() => {
     const exId = focus?.exId;
-    if (exoAffiche !== undefined && exId !== undefined && exId !== exoAffiche && groupeDe(exId)?.includes(exoAffiche)) void tick().then(() => defilerVersFocus());
+    if (enDirect && exoAffiche !== undefined && exId !== undefined && exId !== exoAffiche) void tick().then(() => defilerVersFocus());
     exoAffiche = exId;
+  });
+
+  // Fin du repos : la série à faire est à l'écran, même si on avait fait défiler la page.
+  let enRepos = false;
+  $effect(() => {
+    const plein = ui.reposPlein;
+    if (enRepos && !plein && enDirect) void tick().then(() => defilerVersFocus());
+    enRepos = plein;
   });
 
   /** Ajoute une série d'échauffement juste avant la prochaine série à faire (≈ 50 % de la charge). */
@@ -455,16 +491,11 @@
       return;
     }
     // Série pas encore faite : on la retire du plan.
-    const v = validees(exId).length;
-    const nb = Math.max(nbPrevu(exId, v), v);
-    brouillon.nb[exId] = Math.max(v, nb - 1);
-    const ancien = brouillon.val[exId] ?? {};
+    // Les suivantes remontent d'un rang en gardant leurs valeurs.
+    const ls = lignes.get(exId) ?? [];
+    brouillon.nb[exId] = ls.length - 1;
     const nouveau: Record<number, SerieProposee> = {};
-    for (const [k, val] of Object.entries(ancien)) {
-      const i = Number(k);
-      if (i < l.index) nouveau[i] = val;
-      else if (i > l.index) nouveau[i - 1] = val;
-    }
+    for (const x of ls) if (!x.serie && x.index !== l.index) nouveau[x.index > l.index ? x.index - 1 : x.index] = { ...x.valeurs };
     brouillon.val[exId] = nouveau;
     choix = null;
     sauverBrouillon();
@@ -500,7 +531,7 @@
       },
     });
     await tick();
-    document.getElementById(`exo-${nouveauId}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    defilerVersFocus(nouveauId);
   }
 
   async function retirer(exId: number) {
@@ -509,9 +540,8 @@
     toasts.afficher(`${exos.get(exId)?.nom ?? 'Exercice'} retiré`, { annuler: () => annulerRetrait(a) });
   }
 
-  /** « Terminer » : taps ignorés juste après la fermeture du repos, confirmation s'il reste des séries. */
+  /** « Terminer » : confirmation s'il reste des séries. */
   function demanderFin() {
-    if (Date.now() - ui.reposFermeA < 400) return;
     if (restantes > 0) confirmerFin = true;
     else void terminer();
   }
@@ -530,7 +560,15 @@
     }
   }
 
+  /** Supprimer la séance : confirmation si quelque chose a été noté. */
+  let confirmerAbandon = $state(false);
+  function demanderAbandon() {
+    if (seriesQ.valeur.length || cardioQ.valeur.length) confirmerAbandon = true;
+    else void abandonner();
+  }
+
   async function abandonner() {
+    confirmerAbandon = false;
     await minuteur.passer();
     const inst = await supprimerSeance(id);
     aller(enDirect ? '/' : '/historique', true);
@@ -813,10 +851,10 @@
     <div class="pile fin">
       {#if enDirect}
         <button class={['btn bloc grand', { primaire: toutFait }]} onclick={demanderFin}>Terminer la séance</button>
-        <button class="btn bloc danger discret" onclick={abandonner}>Abandonner la séance</button>
+        <button class="btn bloc danger discret" onclick={demanderAbandon}>Abandonner la séance</button>
       {:else}
         <button class="btn bloc grand" onclick={() => aller('/historique')}>Fermer</button>
-        <button class="btn bloc danger discret" onclick={abandonner}>Supprimer la séance</button>
+        <button class="btn bloc danger discret" onclick={demanderAbandon}>Supprimer la séance</button>
       {/if}
     </div>
   </div>
@@ -866,6 +904,16 @@
       <p class="gris">Les séries pas faites ne seront pas enregistrées.</p>
       <button class="btn bloc grand primaire" onclick={() => (confirmerFin = false)}>Continuer la séance</button>
       <button class="btn bloc grand" onclick={terminer}>Terminer quand même</button>
+    </div>
+  {/if}
+  {#if confirmerAbandon}
+    {const n = $derived(seriesQ.valeur.length)}
+    <div class="fond-feuille" role="presentation" onclick={() => (confirmerAbandon = false)}></div>
+    <div class="feuille" role="dialog" aria-modal="true" aria-labelledby="titre-abandon">
+      <h2 id="titre-abandon">Supprimer la séance ?</h2>
+      <p class="gris">{n ? `${n} série${n > 1 ? 's' : ''} déjà notée${n > 1 ? 's' : ''} ser${n > 1 ? 'ont' : 'a'} effacée${n > 1 ? 's' : ''}.` : 'Le cardio noté sera effacé.'}</p>
+      <button class="btn bloc grand primaire" onclick={() => (confirmerAbandon = false)}>Garder la séance</button>
+      <button class="btn bloc grand danger" onclick={abandonner}>Supprimer la séance</button>
     </div>
   {/if}
   {#if reorganiser}
@@ -973,6 +1021,7 @@
     border: 0;
     padding-bottom: 20px;
   }
+  .exo,
   .panneau {
     scroll-margin-top: calc(var(--haut) + 76px);
   }

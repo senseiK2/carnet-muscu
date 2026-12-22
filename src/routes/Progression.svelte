@@ -17,11 +17,12 @@
   let indexChoisi = $state<number | null>(null);
   const indexSemaine = $derived(indexChoisi ?? ((semaines.valeur[0]?.muscles.size ?? 0) > 0 ? 0 : 1));
   const semaine = $derived(semaines.valeur[indexSemaine]);
-  // Vue « Moyenne 4 sem. » : moyenne des 4 semaines qui finissent par la semaine affichée.
+  // Vue « Moyenne 4 sem. » : 4 semaines complètes, jamais celle en cours (elle ferait baisser la moyenne).
   let moyenne = $state(false);
+  const indexMoyenne = $derived(Math.max(1, indexSemaine));
   const valeurs = $derived.by(() => {
     if (!moyenne) return semaine?.muscles ?? new Map<Muscle, number>();
-    const l = semaines.valeur.slice(indexSemaine, indexSemaine + 4);
+    const l = semaines.valeur.slice(indexMoyenne, indexMoyenne + 4);
     const m = new Map<Muscle, number>();
     for (const x of l) for (const [k, v] of x.muscles) m.set(k, (m.get(k) ?? 0) + v / l.length);
     return m;
@@ -86,7 +87,7 @@
       <button class="btn bloc discret" onclick={() => (ouvert = true)}>Aucune série sur l’année : afficher quand même</button>
     {:else}
       <div class="ligne">
-        <button class="btn icone" aria-label="Semaine précédente" disabled={indexSemaine >= NB_SEMAINES - 1} onclick={() => (indexChoisi = indexSemaine + 1)}><Icone nom="retour" /></button>
+        <button class="btn icone" aria-label="Semaine précédente" disabled={indexSemaine >= NB_SEMAINES - 1} onclick={() => (indexChoisi = (moyenne ? indexMoyenne : indexSemaine) + 1)}><Icone nom="retour" /></button>
         <div class="flex1 centre">
           <div class="gras">
             Séries effectives
@@ -95,14 +96,14 @@
           {#if semaine}
             <div class="petit gris">
               {#if moyenne}
-                Moyenne du {formatDateCourte(semaines.valeur[Math.min(indexSemaine + 3, semaines.valeur.length - 1)].semaine)} au {formatDateCourte(ajouterJours(semaine.semaine, 6))}
+                Moyenne du {formatDateCourte(semaines.valeur[Math.min(indexMoyenne + 3, semaines.valeur.length - 1)].semaine)} au {formatDateCourte(ajouterJours(semaines.valeur[indexMoyenne].semaine, 6))}
               {:else}
                 {indexSemaine === 0 ? 'Cette semaine' : indexSemaine === 1 ? 'Semaine dernière' : `Semaine du ${formatDateCourte(semaine.semaine)}`}
               {/if}
             </div>
           {/if}
         </div>
-        <button class="btn icone" aria-label="Semaine suivante" disabled={indexSemaine === 0} onclick={() => (indexChoisi = indexSemaine - 1)}><span class="miroir"><Icone nom="retour" /></span></button>
+        <button class="btn icone" aria-label="Semaine suivante" disabled={indexSemaine <= (moyenne ? 1 : 0)} onclick={() => (indexChoisi = indexSemaine - 1)}><span class="miroir"><Icone nom="retour" /></span></button>
       </div>
       {#if aide}
         <p class="lecture explication">

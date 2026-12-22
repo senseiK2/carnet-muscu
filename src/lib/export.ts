@@ -217,9 +217,11 @@ export function validerImport(texte: string): ResultatValidation {
       erreurs.push(`« ${t} » devrait être une liste.`);
       continue;
     }
-    d[t] = l;
+    // D'anciennes versions acceptaient une pesée ou un cardio sans date : on les laisse de côté.
+    const lignes = t === 'poids' || t === 'cardio' ? l.filter((x) => x?.date !== '') : l;
+    d[t] = lignes;
     const ids = new Set<unknown>();
-    l.forEach((x, i) => {
+    lignes.forEach((x, i) => {
       if (!x || typeof x !== 'object') {
         erreurs.push(`${t}[${i}] : enregistrement invalide.`);
         return;

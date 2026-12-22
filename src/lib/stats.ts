@@ -55,9 +55,9 @@ function meilleureSerie(series: Serie[]) {
   return best ? { charge: best.charge, reps: best.reps } : undefined;
 }
 
-function totaux(series: Serie[]) {
+function totaux(series: Serie[], exercices: Map<number, Exercice>) {
   const t = seriesTravail(series);
-  return t.length ? { reps: t.reduce((a, s) => a + s.reps, 0), volume: volume(t), series: t.length } : undefined;
+  return t.length ? { reps: t.reduce((a, s) => a + s.reps, 0), volume: volume(t, exercices), series: t.length } : undefined;
 }
 
 /** Résumé de fin de séance : durée, volume, records, écart avec la dernière du même modèle. */
@@ -77,6 +77,7 @@ export async function resumeSeance(seanceId: number, base: BaseMuscu = db): Prom
         .toArray()),
     );
   }
+  const exercices = await carteExercices(base);
   let precedente: ResumeSeance['precedente'];
   const ecarts: EcartExercice[] = [];
   if (seance.modeleId !== undefined) {
@@ -86,20 +87,20 @@ export async function resumeSeance(seanceId: number, base: BaseMuscu = db): Prom
     const p = memes[0];
     if (p) {
       const sp = await base.series.where('seanceId').equals(p.id!).toArray();
-      precedente = { id: p.id!, date: p.date, volume: volume(sp), nbSeries: seriesTravail(sp).length };
+      precedente = { id: p.id!, date: p.date, volume: volume(sp, exercices), nbSeries: seriesTravail(sp).length };
       const tous = [...new Set([...seance.exercices, ...exoIds, ...p.exercices])];
       for (const id of tous) {
         const sa = sp.filter((s) => s.exerciceId === id);
         const sm = series.filter((s) => s.exerciceId === id);
         const avant = meilleureSerie(sa);
         const maintenant = meilleureSerie(sm);
-        if (avant || maintenant) ecarts.push({ exerciceId: id, avant, maintenant, totalAvant: totaux(sa), totalMaintenant: totaux(sm) });
+        if (avant || maintenant) ecarts.push({ exerciceId: id, avant, maintenant, totalAvant: totaux(sa, exercices), totalMaintenant: totaux(sm, exercices) });
       }
     }
   }
   return {
     dureeMs: seance.fin !== undefined ? seance.fin - seance.debut : undefined,
-    volume: volume(series),
+    volume: volume(series, exercices),
     nbSeries: seriesTravail(series).length,
     nbEchauffements: series.length - seriesTravail(series).length,
     records: recordsDeSeance(series, historique),

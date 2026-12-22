@@ -27,7 +27,9 @@ Ce fichier liste les choix faits sans consigne explicite, avec l'option la plus 
 - **Pas de record pour la toute première série d'un exercice** : il faut un historique à battre. Égaler un record ne compte pas.
 - **Exercices au poids du corps (charge 0)** : record de répétitions max au lieu des records de charge ; max estimé non calculé.
 - **Pré-remplissage** : on reprend aussi le statut échauffement de la série correspondante ; au-delà des séries de la dernière fois, la série reprise est une série de travail.
-- **Propagation** : si vous modifiez la charge ou les reps d'une série avant de la valider, les séries suivantes non touchées reprennent ces nouvelles valeurs.
+- **Propagation** : si vous modifiez la charge ou les reps d'une série (avant ou après l'avoir validée), les séries suivantes qui prévoyaient la même valeur la reprennent, champ par champ. Une pyramide (80, 85, 90) ou une ligne réglée à la main ne bouge pas.
+- **Kg soulevés** : aux haltères la charge est notée par haltère, les deux sont comptés (sauf exercice à un seul haltère tenu à deux mains).
+- **Séance oubliée** : terminée plus de 3 h après la dernière série, elle finit à l'heure de cette série.
 - **Valeurs par défaut sans historique** : 20 kg (barre), 0 kg (poids du corps), 10 kg sinon ; 10 reps ; 3 séries.
 - **Durées de repos par défaut** : 2 min 30 pour les polyarticulaires, 1 min 30 pour l'isolation (d'après le champ `mechanic` de la source), 3 min pour squat, soulevé de terre et front squat. Un modèle peut surcharger la durée par exercice.
 - **« Écart avec la dernière séance du même modèle »** : volume, nombre de séries et meilleure série (au max estimé) de chaque exercice.
@@ -93,7 +95,7 @@ Ce fichier liste les choix faits sans consigne explicite, avec l'option la plus 
 - **Vocabulaire** : « Max estimé (1 rep) » au lieu de « 1RM estimé », « poids du corps » au lieu de « PDC » (une série au poids du corps s'écrit « 8 reps »), « Total soulevé » au lieu de « volume », « à 1 rep » au singulier.
 - **Historique** : recherche (modèle, exercice ou date : « septembre », « 3 sept »), sélecteur de mois, filtre par modèle, en-têtes de mois collants, suppression par balayage vers la gauche (au-delà d'un tiers de la largeur) avec « Annuler ». Toucher une séance terminée ouvre son résumé. Les « kg soulevés » ne sont plus listés (incomparables entre Push et Pull).
 - **Fiche exercice** : périodes 3 mois / 1 an / Tout (granularité semaine, ou mois pour « Tout » au-delà d'un an) ; explications derrière « ? » ; dates des records avec l'année ; 12 dernières séances puis « Voir les N séances ».
-- **Séries par muscle** : vue « Semaine » ou « Moyenne 4 sem. », valeurs arrondies à l'unité.
+- **Séries par muscle** : vue « Semaine » ou « Moyenne 4 sem. » (4 semaines complètes, sans celle en cours), valeurs arrondies à l'unité.
 - **Création d'un modèle** : titre « Nouveau modèle », nom vide avec exemple, choix de plusieurs exercices d'un coup (dans ce mode, toucher coche ; « Ajouter N exercices »), filtre « Jambes » (quadriceps, ischios, fessiers, mollets, adducteurs, abducteurs), puis « Enregistrer le modèle » → message « Modèle enregistré » avec « Lancer ». Un nouveau modèle quitté vide est supprimé ; sans nom, il s'appelle « Mon modèle ».
 - **Sauvegarde sans jargon** : « Faire une copie de mes données » (JSON), « Tableur (Excel, Numbers…) » (CSV), « Récupérer une copie » pour l'import (« Nouveau téléphone… Inutile au quotidien ») ; rappel « Tes séances sont seulement sur ce téléphone ».
 - **Filtre par muscle** (bibliothèque et sélecteur) : seulement les exercices où le muscle est principal ; ceux où il n'est que secondaire (ex. développé couché pour les triceps) sont derrière un bouton « + N exercices qui sollicitent aussi… » en fin de liste.

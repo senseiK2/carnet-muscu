@@ -135,4 +135,12 @@ describe('Export / import', () => {
     expect(lignes[2]).toContain('82,5;8;non');
     expect(lignes[1]).toContain(';oui;');
   });
+
+  it('une pesée ou un cardio sans date n’empêche pas de récupérer le reste', async () => {
+    const a = await baseRemplie('export-sans-date');
+    await a.poids.add({ date: '', kg: 80 });
+    await a.cardio.add({ date: '', type: 'Vélo', dureeSec: 600 });
+    const v = validerImport(JSON.stringify(await exporterDonnees(a)));
+    expect(v.ok && [v.apercu.poids, v.apercu.cardio, v.apercu.seances]).toEqual([2, 1, 1]);
+  });
 });
