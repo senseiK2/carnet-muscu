@@ -148,9 +148,9 @@ const ok = (c, m) => { if (!c) throw new Error('ÉCHEC : ' + m); console.log('�
   ok((await p.evaluate(() => window.db.seances.toArray().then((l) => l.at(-1).statut))) === 'en_cours', '« Continuer » : la séance reste ouverte');
   await p.click('header .btn:has-text("Terminer")');
   await p.click('.feuille >> text=Terminer quand même');
-  await p.waitForSelector('h1:has-text("Résumé")');
+  await p.waitForSelector('.fiche .chiffres-cles');
   const resume = await p.locator('.page').textContent();
-  ok(/Séance enregistrée/.test(resume), 'résumé : « Séance enregistrée ! »');
+  ok(/Séance enregistrée/.test(resume), 'résumé : « Séance enregistrée »');
   ok(/Record/.test(resume) && /82,5/.test(resume), 'résumé : records battus');
   ok(/Par rapport au/.test(resume), 'résumé : écart avec la dernière séance du même modèle');
   ok(/Mettre à jour « Push A »/.test(resume) && resume.includes(nomAvant + ' → ' + nomApres), 'résumé : propose seulement le remplacement');

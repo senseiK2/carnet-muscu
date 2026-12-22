@@ -518,6 +518,8 @@
 
   async function terminer() {
     confirmerFin = false;
+    // Les « Annuler » de la séance n'ont plus de sens une fois celle-ci terminée.
+    toasts.liste = [];
     await minuteur.passer();
     ui.termineeId = id;
     const garde = await terminerSeance(id);

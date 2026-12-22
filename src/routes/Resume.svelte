@@ -2,14 +2,16 @@
   import { db } from '../lib/db';
   import { live } from '../lib/live.svelte';
   import { resumeSeance } from '../lib/stats';
-  import { formatDateCourte, formatDateLongue, formatDuree } from '../lib/dates';
+  import { horodatage, formatDateCourte, formatDateLongue, formatDuree } from '../lib/dates';
   import { kg, nombre, serieTexte } from '../lib/format';
   import { aller, retour } from '../lib/router.svelte';
   import { scoreSerie, type Changement } from '../lib/calculs';
   import { changementsSeance, mettreAJourModele } from '../lib/seance';
   import { toasts } from '../lib/toast.svelte';
   import { ui } from '../lib/ui.svelte';
-  import type { Exercice } from '../lib/types';
+  import type { Exercice, Serie } from '../lib/types';
+  import { poidsBarre } from '../lib/disques';
+  import Charge from '../components/Charge.svelte';
   import Icone from '../components/Icone.svelte';
 
   let { id }: { id: number } = $props();
@@ -28,14 +30,39 @@
   const valeurKg = (type: string, v: number) => (type === 'unrm' ? nombre(v, 1) : kg(v));
   const nomExo = (i: number) => exos.valeur.find((e) => e.id === i)?.nom ?? '—';
 
-  // Records regroupés par exercice, le plus marquant en premier.
-  const parExercice = $derived.by(() => {
-    const m = new Map<number, NonNullable<typeof resume.valeur>['records']>();
+  /** Record le plus marquant de chaque exercice. */
+  const recordDe = $derived.by(() => {
     const rang = (t: string) => (t === 'unrm' ? 0 : t === 'charge' ? 1 : t === 'reps' ? 2 : 3);
-    for (const r of resume.valeur?.records ?? []) m.set(r.exerciceId, [...(m.get(r.exerciceId) ?? []), r]);
-    for (const l of m.values()) l.sort((a, b) => rang(a.type) - rang(b.type));
-    return [...m.entries()];
+    const m = new Map<number, NonNullable<typeof resume.valeur>['records'][number]>();
+    for (const r of resume.valeur?.records ?? []) {
+      const deja = m.get(r.exerciceId);
+      if (!deja || rang(r.type) < rang(deja.type)) m.set(r.exerciceId, r);
+    }
+    return m;
   });
+
+  const series = live(() => () => db.series.where('seanceId').equals(id).toArray(), [] as Serie[]);
+  /** Meilleure série de travail de chaque exercice, dans l'ordre de la séance. */
+  const meilleures = $derived.by(() => {
+    const m = new Map<number, Serie>();
+    for (const x of seance.valeur?.exercices ?? []) {
+      for (const y of series.valeur) {
+        if (y.exerciceId !== x || y.echauffement) continue;
+        const b = m.get(x);
+        if (!b || scoreSerie(y) > scoreSerie(b)) m.set(x, y);
+      }
+    }
+    return m;
+  });
+  /** Série dessinée : un record d'abord, à la barre si possible, puis la plus lourde. */
+  const vedette = $derived.by(() => {
+    const materiel = (x: Serie) => exos.valeur.find((e) => e.id === x.exerciceId)?.materiel;
+    const note = (x: Serie) => (recordDe.has(x.exerciceId) ? 1e6 : 0) + (poidsBarre(materiel(x)) !== undefined ? 1e4 : 0) + x.charge;
+    const l = [...meilleures.values()].sort((a, b) => note(b) - note(a))[0];
+    return l && { ...l, materiel: materiel(l) };
+  });
+  /** Séance saisie après coup : elle est datée de midi pile, sa durée ne veut rien dire. */
+  const saisieApres = $derived(!!seance.valeur && seance.valeur.debut === horodatage(seance.valeur.date, 12));
 
   // « Séance enregistrée ! » seulement juste après « Terminer » ; depuis
   // l'historique, le résumé est une simple fiche de la séance.
@@ -64,10 +91,10 @@
       }
       return { ...e, etat, totaux: totaux.join(' · '), hausse: !!a && !!m && m.volume + m.reps > a.volume + a.reps };
     });
-    // Les exercices faits d'abord ; les exercices sautés en dernier, grisés.
-    return [...l.filter((x) => x.etat !== 'saute'), ...l.filter((x) => x.etat === 'saute')];
+    return new Map(l.map((x) => [x.exerciceId, x]));
   });
-  const nbProgres = $derived(comparaison.filter((x) => x.etat === 'progres').length);
+  const sautes = $derived([...comparaison.values()].filter((x) => x.etat === 'saute').map((x) => nomExo(x.exerciceId)));
+  const nbProgres = $derived([...comparaison.values()].filter((x) => x.etat === 'progres').length);
   const nbSeancesFinies = live(() => () => db.seances.where('statut').equals('terminee').count(), 0);
 
   // Proposer de mettre à jour le modèle avec les seuls vrais changements
@@ -108,84 +135,65 @@
   }
 </script>
 
-<div class="page">
-  <header class="entete">
-    <button class="btn icone discret" aria-label="Retour" onclick={fermer}><Icone nom="retour" /></button>
-    <h1>{justeTerminee ? 'Résumé' : (modele.valeur?.nom ?? 'Séance libre')}</h1>
+<div class="page fiche">
+  <header>
+    <div class="haut">
+      <button class="btn icone discret" aria-label="Retour" onclick={fermer}><Icone nom="retour" /></button>
+      <span>{seance.valeur ? formatDateLongue(seance.valeur.date) : ''}</span>
+    </div>
+    <h1>{modele.valeur?.nom ?? 'Séance libre'}</h1>
+    {#if justeTerminee || nbProgres > 0 || recordDe.size > 0}
+      <p class="phrase">
+        {justeTerminee ? (nbSeancesFinies.valeur === 1 ? 'Première séance enregistrée. ' : 'Séance enregistrée. ') : ''}{#if recordDe.size}<strong class="or">{recordDe.size} record{recordDe.size > 1 ? 's' : ''}</strong>{nbProgres ? ', ' : '.'}{/if}{#if nbProgres}<strong class="vert">{nbProgres} exercice{nbProgres > 1 ? 's' : ''} en progrès</strong>.{/if}
+      </p>
+    {/if}
   </header>
 
   {#if resume.valeur && seance.valeur}
     {const r = $derived(resume.valeur)}
-    {#if justeTerminee}
-      <div class="bravo">
-        <div class="coche-ok" aria-hidden="true"><Icone nom="ok" taille={30} /></div>
-        <div>
-          <div class="gras grand-titre">{nbSeancesFinies.valeur === 1 ? 'Première séance enregistrée !' : 'Séance enregistrée !'}</div>
-          <div class="gris">{modele.valeur?.nom ?? 'Séance libre'} · {formatDateLongue(seance.valeur.date)}</div>
-        </div>
+    {#if vedette}
+      <Charge charge={vedette.charge} reps={vedette.reps} materiel={vedette.materiel} entiere />
+      <div class="legende">
+        <strong>{recordDe.has(vedette.exerciceId) ? 'Record, ' : ''}{serieTexte(vedette.charge, vedette.reps)}</strong>
+        <span>{nomExo(vedette.exerciceId)}</span>
       </div>
-    {:else}
-      <p class="gris date-seance">{formatDateLongue(seance.valeur.date)}</p>
     {/if}
 
-    <div class="grille2 stats">
-      <div class="stat"><div class="valeur">{r.dureeMs !== undefined ? formatDuree(r.dureeMs) : '—'}</div><div class="libelle">Durée</div></div>
-      <div class="stat"><div class="valeur">{r.nbSeries}</div><div class="libelle">Séries de travail{r.nbEchauffements ? ` (+${r.nbEchauffements} échauff.)` : ''}</div></div>
-      {#if nbProgres > 0}
-        <div class="stat"><div class="valeur vert">{nbProgres}</div><div class="libelle">Exercice{nbProgres > 1 ? 's' : ''} en progrès</div></div>
-      {/if}
-      {#if parExercice.length > 0}
-        <div class="stat"><div class="valeur or">{parExercice.length}</div><div class="libelle">Exercice{parExercice.length > 1 ? 's' : ''} avec un record</div></div>
-      {/if}
+    <div class="chiffres-cles">
+      {#if r.dureeMs !== undefined && !saisieApres}<div><strong>{formatDuree(r.dureeMs)}</strong><span>durée</span></div>{/if}
+      <div><strong>{r.nbSeries}</strong><span>série{r.nbSeries > 1 ? 's' : ''}{r.nbEchauffements ? `, ${r.nbEchauffements} échauff.` : ''}</span></div>
+      {#if r.volume > 0}<div><strong>{nombre(r.volume, 0)}</strong><span>kg soulevés</span></div>{/if}
     </div>
+    {#if r.precedente && r.volume > 0}<p class="gris total">La dernière fois : {nombre(r.precedente.volume, 0)} kg soulevés.</p>{/if}
 
-    {#if r.records.length}
-      <section class="carte">
-        <h2><Icone nom="trophee" taille={20} /> Records</h2>
-        <ul class="liste">
-          {#each parExercice as [exId, recs] (exId)}
-            {const principal = $derived(recs[0])}
-            <li class="rec">
-              <div class="gras">{nomExo(exId)}</div>
-              <div class="petit">
-                {principal.libelle} : <strong class="or">{principal.type === 'reps' ? `${principal.valeur} reps` : `${valeurKg(principal.type, principal.valeur)} kg`}</strong>
-                <span class="gris">(avant : {principal.type === 'reps' ? principal.ancien : valeurKg(principal.type, principal.ancien)})</span>
+    {#if meilleures.size}
+      <section>
+        <h2>{r.precedente ? `Par rapport au ${formatDateCourte(r.precedente.date)}` : 'Meilleures séries'}</h2>
+        <ul class="exos">
+          {#each meilleures as [exId, s] (exId)}
+            {const c = $derived(comparaison.get(exId))}
+            {const rec = $derived(recordDe.get(exId))}
+            <li>
+              <div class="rang">
+                <span>{nomExo(exId)}</span>
+                <strong class={{ vert: c?.etat === 'progres' }}>{serieTexte(s.charge, s.reps)}{#if c?.etat === 'progres'}<span aria-label="En progrès">&nbsp;↑</span>{/if}</strong>
               </div>
-            </li>
-          {/each}
-        </ul>
-      </section>
-    {/if}
-
-    {#if r.precedente}
-      <section class="carte">
-        <h2>Par rapport au {formatDateCourte(r.precedente.date)}</h2>
-        <ul class="liste">
-          {#each comparaison as e (e.exerciceId)}
-            <li class={['ecart', e.etat]}>
-              <div class="ligne-ecart">
-                <span class="flex1">{nomExo(e.exerciceId)}</span>
-                {#if e.etat === 'saute'}
-                  <span class="petit">pas fait cette fois</span>
-                {:else}
-                  <span class="chiffres gris">{e.avant ? serieTexte(e.avant.charge, e.avant.reps) : 'nouveau'}</span>
-                  <span class="gris">→</span>
-                  <span class="chiffres gras maintenant">{e.maintenant ? serieTexte(e.maintenant.charge, e.maintenant.reps) : '—'}</span>
-                  {#if e.etat === 'progres'}<span class="fleche" aria-label="En progrès">↑</span>{/if}
-                {/if}
-              </div>
-              {#if e.totaux}
-                <div class={['petit totaux', { hausse: e.hausse }]}>{e.totaux}</div>
+              {#if r.precedente}
+                <div class="detail">{c?.avant ? `Avant ${serieTexte(c.avant.charge, c.avant.reps)}` : 'Nouveau dans cette séance'}{c?.totaux ? `. ${c.totaux.replace(' · ', ', ')}` : ''}</div>
+              {/if}
+              {#if rec}
+                <div class="or">Record, {rec.libelle.toLowerCase()} : {rec.type === 'reps' ? `${rec.valeur} reps` : `${valeurKg(rec.type, rec.valeur)} kg`} (avant {rec.type === 'reps' ? rec.ancien : valeurKg(rec.type, rec.ancien)})</div>
               {/if}
             </li>
           {/each}
         </ul>
+        {#if sautes.length}<p class="gris">Pas fait cette fois : {sautes.join(', ')}.</p>{/if}
       </section>
     {/if}
 
     {#if changements.valeur.length > 0 && modele.valeur}
-      <section class="carte maj">
-        <div class="gras">Mettre à jour « {modele.valeur.nom} » ?</div>
+      <section class="maj">
+        <h2>Mettre à jour « {modele.valeur.nom} » ?</h2>
         <ul class="liste">
           {#each changements.valeur as c, i (i)}
             <li>
@@ -200,11 +208,9 @@
             </li>
           {/each}
         </ul>
-        <button class="btn bloc discret" disabled={retenus.length === 0} onclick={majModele}>Mettre à jour le modèle</button>
+        <button class="btn bloc" disabled={retenus.length === 0} onclick={majModele}>Mettre à jour le modèle</button>
       </section>
     {/if}
-
-    <p class="petit gris total">Total soulevé : {nombre(r.volume, 0)} kg{r.precedente ? ` (la dernière fois : ${nombre(r.precedente.volume, 0)} kg)` : ''}</p>
 
     <div class="pile">
       {#if justeTerminee}
@@ -218,33 +224,98 @@
 </div>
 
 <style>
-  .stats {
-    margin: 12px 0;
+  .fiche {
+    font-family: var(--police-titre);
+    font-size: 1.35rem;
+    line-height: 1.25;
+  }
+  .haut {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: -12px;
+  }
+  h1 {
+    font-size: 4.4rem;
+    font-weight: 800;
+    line-height: 1;
+    overflow-wrap: anywhere;
   }
   h2 {
-    display: flex;
-    align-items: center;
-    gap: 8px;
     margin-bottom: 6px;
   }
-  .rec,
-  .ecart {
-    padding: 8px 0;
+  header {
+    margin-bottom: 12px;
   }
-  .ligne-ecart {
+  .phrase {
+    margin: 4px 0 0;
+  }
+  .grand {
+    font-size: 1.7rem;
+  }
+  .legende {
     display: flex;
-    gap: 8px;
-    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding-top: 8px;
   }
-  .totaux {
-    color: var(--texte-2);
-    margin-top: 2px;
+  .legende strong {
+    flex: none;
   }
-  .totaux.hausse {
+  .legende span {
+    text-align: right;
+    color: var(--gris);
+  }
+  .chiffres-cles {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 16px;
+  }
+  .chiffres-cles strong,
+  .chiffres-cles span {
+    display: block;
+    white-space: nowrap;
+  }
+  .chiffres-cles strong {
+    font-size: 3rem;
+    font-weight: 800;
+    line-height: 1;
+  }
+  .chiffres-cles span {
+    color: var(--gris);
+  }
+  .total {
+    margin: 6px 0 0;
+  }
+  section {
+    margin: 24px 0;
+  }
+  .exos {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .exos li {
+    padding: 8px 0;
+    border-top: 1px solid var(--bord);
+  }
+  .rang {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .rang strong {
+    flex: none;
+  }
+  .detail {
+    color: var(--gris);
+  }
+  .or {
+    color: var(--or);
+  }
+  .vert {
     color: var(--hausse);
-  }
-  .date-seance {
-    margin: 0 0 10px;
   }
   .case {
     display: flex;
@@ -254,51 +325,12 @@
     cursor: pointer;
   }
   .case input {
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
     flex: none;
-    accent-color: var(--bleu);
-  }
-  .or {
-    color: var(--or);
-  }
-  .vert {
-    color: var(--hausse);
-  }
-  .bravo {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin: 4px 0 12px;
-  }
-  .coche-ok {
-    width: 52px;
-    height: 52px;
-    flex: none;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--accent);
-    color: var(--accent-texte);
-  }
-  .grand-titre {
-    font-size: 1.3rem;
-  }
-  .ecart.progres .maintenant,
-  .fleche {
-    color: var(--hausse);
-  }
-  .fleche {
-    font-weight: 800;
-  }
-  .ecart.saute {
-    color: var(--gris);
+    accent-color: var(--accent);
   }
   .maj .liste {
     margin: 4px 0 8px;
-  }
-  .total {
-    margin: 8px 0 14px;
   }
 </style>
