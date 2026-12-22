@@ -48,7 +48,7 @@
     align-items: center;
     gap: 8px;
     padding: 6px 6px 6px 16px;
-    border-radius: 14px;
+    border-radius: var(--rayon);
     background: var(--carte-2);
     border: 1px solid var(--bord);
     box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);

@@ -90,17 +90,17 @@
     if (!c) return undefined;
     return aligner(
       enReps
-        ? [{ libelle: 'Reps max', couleur: '#4fd17a', points: c.repsMax, unite: 'reps' }]
+        ? [{ libelle: 'Reps max', couleur: 'var(--accent)', points: c.repsMax, unite: 'reps' }]
         : [
-            { libelle: 'Max estimé', couleur: '#5aa9ff', points: c.unRM, unite: 'kg' },
-            { libelle: 'Charge max', couleur: '#4fd17a', points: c.chargeMax, unite: 'kg' },
+            { libelle: 'Max estimé', couleur: 'var(--bleu)', points: c.unRM, unite: 'kg' },
+            { libelle: 'Charge max', couleur: 'var(--accent)', points: c.chargeMax, unite: 'kg' },
           ],
     );
   });
   const grapheLest = $derived.by(() => {
     const c = prog.valeur?.courbes;
     if (!c || !auPoidsDuCorps || c.chargeMax.length === 0) return undefined;
-    return aligner([{ libelle: 'Lest max', couleur: '#ffb547', points: c.chargeMax, unite: 'kg' }]);
+    return aligner([{ libelle: 'Lest max', couleur: 'var(--orange)', points: c.chargeMax, unite: 'kg' }]);
   });
   const formatGraphe = $derived(granularite === 'semaine' ? 'jour' : granularite);
 

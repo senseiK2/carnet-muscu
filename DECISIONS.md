@@ -56,6 +56,17 @@ Ce fichier liste les choix faits sans consigne explicite, avec l'option la plus 
 - **Remplacement** : pas de pop-up de confirmation ; une copie de sécurité est gardée en mémoire et un « Annuler » de 10 secondes permet de revenir en arrière.
 - **« Dernière sauvegarde »** : mise à jour quand le partage aboutit ou que le téléchargement est lancé.
 
+## Style « La fonte »
+
+- **Direction** : fond fonte, texte craie, couleurs des disques olympiques. L'action principale est un bouton craie (plus de vert) ; le jaune marque la série active, l'élément choisi et les records ; le vert ne sert qu'aux progrès. Remplace les règles « vert » décrites plus bas.
+- **Police** : Saira Extra Condensed (licence OFL), embarquée dans l'appli pour rester hors-ligne ; titres partout, tous les textes en séance et au repos.
+- **Exercice actif en grand** : dessin de la charge, poids et reps en grands chiffres (toujours modifiables au clavier), séries du jour face à la dernière fois. Les autres exercices tiennent sur une ligne à toucher ; les pastilles d'en-tête disparaissent. La photo de l'exercice est dans le menu ⋯.
+- **Dessin selon le matériel** : barre (20 kg) et barre EZ (10 kg) avec les disques de chaque côté, haltère, kettlebell, pile de plaques (machine, poulie), lest suspendu ; sans charge, un bâton de craie par rep (60 au plus). Les crans de la pile sont indicatifs. Disques supposés : 25, 20, 15, 10, 5, 2,5 et 1,25 kg ; ce qui ne tombe pas juste est signalé.
+- **Repos** : le minuteur est un disque rouge qui se vide ; réduit, il tient sur une ligne pour ne pas cacher « Valider ».
+- **Saisies refusées** : charge au-delà de 700 kg, 0 rep, plus de 100 reps (600 au poids du corps, pour le gainage en secondes). L'ancienne valeur revient, avec un message.
+- **Premier record** : la première séance d'un exercice fixe la référence ; un type de record n'est battu que s'il existait dans une séance précédente.
+- **Séance passée quittée vide** : supprimée en quittant l'écran.
+
 ## Interface
 
 - **Une seule série « active »** à la fois : la ligne active EST le panneau ± (boutons de 60 px, 64 px de large sous 360 px), sans ligne en double, et seul son bouton « Valider la série » valide (1 tap pour une série faite comme prévu). Sur les autres lignes, le ✓ des séries à faire est gris, en pointillés : le toucher choisit la ligne, il ne valide pas (on validait la mauvaise série). Après une validation, on reste sur l'exercice en cours tant qu'il lui reste des séries ; en passant à l'exercice suivant, l'écran défile jusqu'au début de sa carte (nom et « Dernière fois » visibles).

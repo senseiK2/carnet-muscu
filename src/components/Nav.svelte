@@ -31,9 +31,7 @@
     bottom: 0;
     z-index: 30;
     display: flex;
-    background: color-mix(in srgb, var(--fond-2) 94%, transparent);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    background: var(--fond-2);
     border-top: 1px solid var(--bord);
     padding: 0 var(--droite) var(--bas) var(--gauche);
   }

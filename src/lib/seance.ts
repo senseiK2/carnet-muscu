@@ -134,7 +134,7 @@ export async function validerSerie(
       await base.seances.update(seanceId, { exercices: [...seance.exercices, exerciceId] });
     }
     const hist = await historiqueAvant(exerciceId, faiteA, serie.id, base);
-    return { serie, records: recordsBattus(serie, hist) };
+    return { serie, records: recordsBattus(serie, hist, hist.filter((s) => s.seanceId !== seanceId)) };
   });
 }
 
@@ -235,6 +235,19 @@ export async function terminerSeance(seanceId: number, base: BaseMuscu = db): Pr
       fin: s.statut === 'en_cours' ? Date.now() : (s.fin ?? derniere),
       exercices: s.exercices.filter((e) => faits.has(e)),
     });
+    return true;
+  });
+}
+
+/** Supprime une séance terminée qui ne contient ni série ni cardio (séance passée ouverte puis quittée). */
+export async function supprimerSiVide(seanceId: number, base: BaseMuscu = db): Promise<boolean> {
+  return base.transaction('rw', base.seances, base.series, base.cardio, base.reglages, async () => {
+    const s = await base.seances.get(seanceId);
+    if (!s || s.statut !== 'terminee') return false;
+    if (await base.series.where('seanceId').equals(seanceId).count()) return false;
+    if (await base.cardio.where('seanceId').equals(seanceId).count()) return false;
+    await base.reglages.delete(cleBrouillon(seanceId));
+    await base.seances.delete(seanceId);
     return true;
   });
 }

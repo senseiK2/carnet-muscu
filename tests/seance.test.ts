@@ -10,6 +10,7 @@ import {
   restaurerSeance,
   seanceEnCours,
   supprimerSeance,
+  supprimerSiVide,
   terminerSeance,
   validerSerie,
   changerDateSeance,
@@ -189,5 +190,17 @@ describe('Déroulé d’une séance', () => {
     expect(m?.items[0]).toMatchObject({ exerciceId: a, series: push.items[0].series + 1 });
     expect(m?.items[1]).toMatchObject({ exerciceId: autre, series: push.items[1].series });
     expect(await changementsSeance(id, base)).toEqual([]); // plus rien à changer
+  });
+
+  it('une séance passée quittée vide est supprimée, jamais une séance remplie ou en cours', async () => {
+    const push = (await base.modeles.toArray())[0];
+    const vide = await demarrerSeance({ modeleId: push.id, date: '2025-01-06' }, base);
+    expect(await supprimerSiVide(vide, base)).toBe(true);
+    expect(await base.seances.get(vide)).toBeUndefined();
+    const remplie = await demarrerSeance({ date: '2025-01-07' }, base);
+    await validerSerie(remplie, push.items[0].exerciceId, tr(80, 8), base);
+    expect(await supprimerSiVide(remplie, base)).toBe(false);
+    const enCours = await demarrerSeance({}, base);
+    expect(await supprimerSiVide(enCours, base)).toBe(false);
   });
 });

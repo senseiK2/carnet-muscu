@@ -49,6 +49,7 @@
     const el = conteneur;
     if (!el) return;
     const style = getComputedStyle(document.documentElement);
+    const teinte = (c: string) => (c.startsWith('var(') ? style.getPropertyValue(c.slice(4, -1)).trim() : c);
     const gris = style.getPropertyValue('--gris').trim() || '#7d879a';
     const grille = style.getPropertyValue('--bord').trim() || '#2f3542';
     const axe = { stroke: gris, grid: { stroke: grille, width: 1 }, ticks: { stroke: grille, width: 1 }, font: '12px system-ui' };
@@ -100,9 +101,9 @@
         { label: 'Date' },
         ...series.map((s) => ({
           label: s.libelle,
-          stroke: s.couleur,
+          stroke: teinte(s.couleur),
           width: s.pointsSeuls ? 0 : (s.epaisseur ?? 2.5),
-          points: { show: true, size: s.pointsSeuls ? 6 : 7, fill: s.couleur, stroke: s.couleur },
+          points: { show: true, size: s.pointsSeuls ? 6 : 7, fill: teinte(s.couleur), stroke: teinte(s.couleur) },
           spanGaps: true,
 
         })),

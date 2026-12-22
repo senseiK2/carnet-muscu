@@ -13,6 +13,7 @@ import {
   libelleRecord,
   preRemplir,
   records,
+  erreurSaisie,
   recordsBattus,
   recordsDeSeance,
   seriesParMuscle,
@@ -86,6 +87,13 @@ describe('Records', () => {
   it('reps max au poids du corps', () => {
     const b = recordsBattus(serie(0, 12), [serie(0, 10)]);
     expect(b.map((x) => x.type)).toEqual(['reps']);
+  });
+  it('la première séance d’un exercice fixe la référence, sans record', () => {
+    expect(recordsDeSeance([serie(20, 10, { seanceId: 2 }), serie(22.5, 10, { seanceId: 2 })], [])).toEqual([]);
+    expect(recordsBattus(serie(22.5, 10), [serie(20, 10)], [])).toEqual([]);
+    // Premier lest après des séances sans lest : rien à battre non plus.
+    const sansLest = [serie(0, 10, { seanceId: 1 })];
+    expect(recordsDeSeance([serie(5, 8, { seanceId: 2 }), serie(10, 8, { seanceId: 2 })], sansLest)).toEqual([]);
   });
   it('records de séance : meilleure valeur par exercice et type', () => {
     const hist = [serie(80, 8, { seanceId: 0 })];
@@ -364,5 +372,18 @@ describe('Pente du poids', () => {
   });
   it('null avec trop peu de pesées', () => {
     expect(pentePoids([{ date: '2026-03-29', valeur: 80 }], '2026-03-30')).toBeNull();
+  });
+});
+
+describe('erreurSaisie', () => {
+  it('refuse les valeurs impossibles et accepte les autres', () => {
+    expect(erreurSaisie('charge', 8000)).toMatch(/700/);
+    expect(erreurSaisie('charge', -1)).not.toBeNull();
+    expect(erreurSaisie('charge', NaN)).not.toBeNull();
+    expect(erreurSaisie('charge', 0)).toBeNull();
+    expect(erreurSaisie('charge', 82.5)).toBeNull();
+    expect(erreurSaisie('reps', 0)).not.toBeNull();
+    expect(erreurSaisie('reps', 120, 'Barre')).not.toBeNull();
+    expect(erreurSaisie('reps', 120, 'Poids du corps')).toBeNull(); // gainage : secondes
   });
 });

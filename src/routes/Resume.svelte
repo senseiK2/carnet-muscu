@@ -240,7 +240,7 @@
     margin-top: 2px;
   }
   .totaux.hausse {
-    color: var(--accent);
+    color: var(--hausse);
   }
   .date-seance {
     margin: 0 0 10px;
@@ -262,7 +262,7 @@
     color: var(--or);
   }
   .vert {
-    color: var(--accent);
+    color: var(--hausse);
   }
   .bravo {
     display: flex;
@@ -286,7 +286,7 @@
   }
   .ecart.progres .maintenant,
   .fleche {
-    color: var(--accent);
+    color: var(--hausse);
   }
   .fleche {
     font-weight: 800;

@@ -4,6 +4,10 @@
 export interface Ensuite {
   /** « Développé couché · 65 kg × 8 » */
   texte: string;
+  /** « Série 3 », « 97,5 kg × 8 » et « Développé couché · Par côté : 25 + 10 » (repos plein écran). */
+  numero: string;
+  serie: string;
+  detail: string;
   /** Id de l'élément à faire défiler quand on touche le texte. */
   cible: string;
 }

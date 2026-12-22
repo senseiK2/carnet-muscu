@@ -185,8 +185,8 @@
           <Graphique
             x={graphe.x}
             series={[
-              { libelle: 'Mesure', couleur: '#7d879a', valeurs: graphe.brut, pointsSeuls: true },
-              { libelle: 'Moyenne 7 j', couleur: '#4fd17a', valeurs: graphe.moyenne, epaisseur: 3 },
+              { libelle: 'Mesure', couleur: 'var(--gris)', valeurs: graphe.brut, pointsSeuls: true },
+              { libelle: 'Moyenne 7 j', couleur: 'var(--accent)', valeurs: graphe.moyenne, epaisseur: 3 },
             ]}
           />
         {/key}

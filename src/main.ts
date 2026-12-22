@@ -1,3 +1,7 @@
+import '@fontsource/saira-extra-condensed/latin-500.css';
+import '@fontsource/saira-extra-condensed/latin-600.css';
+import '@fontsource/saira-extra-condensed/latin-700.css';
+import '@fontsource/saira-extra-condensed/latin-800.css';
 import './app.css';
 import { mount } from 'svelte';
 import App from './App.svelte';

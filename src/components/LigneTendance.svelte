@@ -72,7 +72,7 @@
   }
   .ecart.hausse,
   .courbe.hausse {
-    color: var(--accent);
+    color: var(--hausse);
   }
   .ecart.baisse,
   .courbe.baisse {

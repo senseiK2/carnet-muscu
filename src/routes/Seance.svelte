@@ -5,9 +5,10 @@
   // - chaque tap est enregistré immédiatement (séries en base, brouillon en base) ;
   // - minuteur de repos automatique, écran maintenu allumé ;
   // - séance en direct en plein écran (pas de barre d'onglets), en-tête collant
-  //   avec chrono, compteur de séries et pastilles pour sauter d'un exercice à l'autre ;
-  // - la ligne active EST le panneau de réglage (pas de doublon) ; les exercices
-  //   terminés se replient sur une ligne.
+  //   avec chrono et compteur de séries ;
+  // - style « La fonte » : l'exercice actif occupe l'écran (dessin de la charge,
+  //   grands chiffres, séries du jour face à la dernière fois) ; les autres
+  //   exercices tiennent sur une ligne, à toucher pour y aller.
   import { tick, untrack } from 'svelte';
   import { db } from '../lib/db';
   import { live } from '../lib/live.svelte';
@@ -18,8 +19,9 @@
   import { deverrouillerAudio, vibrer } from '../lib/son';
   import { lireReglages, pasPourMateriel, REGLAGES_DEFAUT, type Reglages } from '../lib/reglages';
   import { ui } from '../lib/ui.svelte';
-  import { preRemplir, seriesTravail } from '../lib/calculs';
+  import { erreurSaisie, preRemplir, seriesTravail } from '../lib/calculs';
   import { dateLocale, formatChrono, formatDateCourte, formatDateLongue, formatDuree } from '../lib/dates';
+  import { legendeCharge } from '../lib/disques';
   import { arrondi, kg, nombre, serieTexte } from '../lib/format';
   import { seriesTexte } from '../lib/calculs';
   import {
@@ -38,12 +40,14 @@
     retirerExercice,
     supprimerSeance,
     supprimerSerie,
+    supprimerSiVide,
     terminerSeance,
     validerSerie,
     type Brouillon,
   } from '../lib/seance';
   import type { Cardio, Exercice, Modele, Seance, Serie, SerieProposee } from '../lib/types';
   import ChoixExercice from '../components/ChoixExercice.svelte';
+  import Charge from '../components/Charge.svelte';
   import Vignette from '../components/Vignette.svelte';
   import Icone from '../components/Icone.svelte';
   import FormCardio from '../components/FormCardio.svelte';
@@ -80,8 +84,6 @@
   let reorganiser = $state(false);
   /** Feuille « Il reste N séries — Terminer quand même ? ». */
   let confirmerFin = $state(false);
-  /** Exercices terminés que l'utilisateur a rouverts (ou repliés à la main). */
-  let ouverture = $state<Record<number, boolean>>({});
   /** Séries validées pendant cet écran qui ont battu un record (bordure dorée). */
   let seriesRecord = $state<number[]>([]);
 
@@ -121,6 +123,19 @@
       ui.pleinEcran = false;
       ui.ensuite = null;
       ui.terminer = null;
+    };
+  });
+
+  // Séance passée ouverte puis quittée sans rien saisir : elle ne reste pas dans
+  // l'historique. Si des séries ont existé, on n'y touche pas (« Annuler » peut les rendre).
+  let remplie = false;
+  $effect(() => {
+    if (seriesQ.valeur.length || cardioQ.valeur.length) remplie = true;
+  });
+  $effect(() => {
+    const seanceId = id;
+    return () => {
+      if (!remplie) void supprimerSiVide(seanceId);
     };
   });
 
@@ -214,14 +229,22 @@
 
   async function ajuster(exId: number, l: Ligne, champ: 'charge' | 'reps', delta: number) {
     const v = { ...l.valeurs };
-    v[champ] = Math.max(0, arrondi(v[champ] + delta));
+    v[champ] = Math.max(champ === 'reps' ? 1 : 0, arrondi(v[champ] + delta));
+    if (delta > 0 && erreurSaisie(champ, v[champ], exos.get(exId)?.materiel)) return;
     if (l.serie) await modifierSerie(l.serie.id!, { [champ]: v[champ] });
     else definirValeur(exId, l.index, v);
   }
 
-  async function saisir(exId: number, l: Ligne, champ: 'charge' | 'reps', texte: string) {
-    const n = Number(texte.replace(',', '.').replace(/\s/g, ''));
-    if (!Number.isFinite(n) || n < 0) return;
+  async function saisir(exId: number, l: Ligne, champ: 'charge' | 'reps', el: HTMLInputElement) {
+    const texte = el.value.replace(',', '.').replace(/\s/g, '');
+    const n = texte === '' ? NaN : Number(texte);
+    const erreur = erreurSaisie(champ, n, exos.get(exId)?.materiel);
+    if (erreur) {
+      // On remet l'ancienne valeur et on dit pourquoi.
+      el.value = nombre(l.valeurs[champ], 2);
+      toasts.afficher(erreur, { type: 'erreur' });
+      return;
+    }
     const v = { ...l.valeurs, [champ]: champ === 'reps' ? Math.round(n) : arrondi(n) };
     if (l.serie) await modifierSerie(l.serie.id!, { [champ]: v[champ] });
     else definirValeur(exId, l.index, v);
@@ -251,7 +274,20 @@
     }
   }
 
+  /** Empêche un double tap d'enregistrer deux séries. */
+  let validation = false;
+
   async function valider(exId: number, l: Ligne) {
+    if (validation) return;
+    validation = true;
+    try {
+      await enregistrer(exId, l);
+    } finally {
+      validation = false;
+    }
+  }
+
+  async function enregistrer(exId: number, l: Ligne) {
     if (l.serie || !brouillon) return;
     deverrouillerAudio();
     const v = { ...l.valeurs };
@@ -266,10 +302,15 @@
       else nouveau[i] = val;
     }
     // Valeurs modifiées par rapport à la dernière fois : on les propage aux séries suivantes.
-    const defaut = valeurParDefaut(exId, l.index);
-    if (!v.echauffement && (v.charge !== defaut.charge || v.reps !== defaut.reps)) {
-      const nb = Math.max(nbPrevu(exId, nbValidees), nbValidees);
-      for (let i = l.index + 1; i < nb; i++) if (!nouveau[i]) nouveau[i] = { ...v };
+    // Une valeur déjà notée mais identique à la dernière fois (ajout d'un échauffement) n'est pas un choix.
+    const ls = lignes.get(exId) ?? [];
+    const reference = (x: Ligne) => precedente(exId, ls, x) ?? valeurParDefaut(exId, x.index);
+    const pareil = (x: SerieProposee, y: { charge: number; reps: number }) => x.charge === y.charge && x.reps === y.reps;
+    if (!v.echauffement && !pareil(v, reference(l))) {
+      for (const x of ls) {
+        if (x.index <= l.index || x.serie || x.valeurs.echauffement) continue;
+        if (!nouveau[x.index] || pareil(nouveau[x.index], reference(x))) nouveau[x.index] = { ...v };
+      }
     }
     brouillon.val[exId] = nouveau;
     sauverBrouillon();
@@ -288,24 +329,19 @@
     if (records.length) {
       // Le record est marqué sur la ligne ; le message reste court et en bas.
       seriesRecord = [...seriesRecord, serie.id!];
-      toasts.afficher(`🏆 Record : ${serieTexte(v.charge, v.reps)}`, { type: 'record', duree: 3500 });
+      toasts.afficher(`Record : ${serieTexte(v.charge, v.reps)}`, { type: 'record', duree: 3500 });
       vibrer([60, 60, 60, 60, 120]);
     }
     await tick();
-    defilerVersFocus(exId);
+    defilerVersFocus();
   }
 
-  /**
-   * Après une validation : si la prochaine série est dans un autre exercice, on
-   * montre le début de sa carte (nom + « Dernière fois ») ; sinon on centre le panneau.
-   */
-  function defilerVersFocus(exAvant?: number) {
-    const f = focus;
-    if (f && f.exId !== exAvant) document.getElementById(`exo-${f.exId}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-    else document.getElementById('panneau-actif')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  /** Amène l'exercice actif en haut de l'écran, juste sous l'en-tête. */
+  function defilerVersFocus() {
+    document.getElementById('panneau-actif')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
 
-  // À l'ouverture d'une séance en direct, la série active est centrée.
+  // À l'ouverture d'une séance en direct, l'exercice actif est en haut.
   let centre = false;
   $effect(() => {
     if (centre || !enDirect || !brouillon || !focus || !seriesQ.pret) return;
@@ -448,26 +484,25 @@
     return ls.length > 0 && ls.every((l) => l.serie);
   }
 
-  function estReplie(exId: number): boolean {
-    if (focus?.exId === exId) return false;
-    return ouverture[exId] !== undefined ? !ouverture[exId] : estTermine(exId);
+  /** Ouvre un exercice replié : sa première série à faire, sinon la première. */
+  async function ouvrir(exId: number) {
+    const ls = lignes.get(exId) ?? [];
+    if (ls.length === 0) return ajouterSerie(exId);
+    choix = { exId, index: Math.max(0, ls.findIndex((l) => !l.serie)) };
+    await tick();
+    defilerVersFocus();
   }
 
-  /**
-   * Nom court et distinctif pour les pastilles : « Développé couché haltères »
-   * → « Dév. couché halt… ». Le premier mot long est abrégé, la fin reste lisible.
-   */
-  function nomCourt(nom = ''): string {
-    const mots = nom.split(' ');
-    if (mots.length > 1 && mots[0].length > 6) mots[0] = mots[0].slice(0, 3) + '.';
-    const court = mots.join(' ');
-    return court.length > 18 ? court.slice(0, 17).trimEnd() + '…' : court;
+  /** Série équivalente de la dernière fois : même rang, échauffements et travail comptés à part. */
+  function precedente(exId: number, ls: Ligne[], l: Ligne): Serie | undefined {
+    const rang = ls.filter((x) => x.index < l.index && x.valeurs.echauffement === l.valeurs.echauffement).length;
+    return dernieres[exId]?.series.filter((x) => x.echauffement === l.valeurs.echauffement)[rang];
   }
 
-  function allerA(exId: number) {
-    if (estReplie(exId) && !estTermine(exId)) ouverture[exId] = true;
-    document.getElementById(`exo-${exId}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  }
+  const courte = (v: { charge: number; reps: number }) => (v.charge === 0 ? `${v.reps} reps` : `${kg(v.charge)} × ${v.reps}`);
+
+  /** Largeur du champ : juste ses chiffres, pour que l'unité reste collée. */
+  const largeur = (t: string) => `${t.length - (t.includes(',') ? 0.5 : 0)}ch`;
 
   // « Ensuite : … » dans le minuteur de repos : la prochaine série à faire.
   $effect(() => {
@@ -482,7 +517,15 @@
       return;
     }
     const nom = exos.get(f.exId)?.nom ?? 'Exercice';
-    ui.ensuite = { texte: `${nom} · ${serieTexte(l.valeurs.charge, l.valeurs.reps)}${l.valeurs.echauffement ? ' (échauff.)' : ''}`, cible: 'panneau-actif' };
+    const materiel = exos.get(f.exId)?.materiel;
+    const legende = materiel?.startsWith('Barre') ? legendeCharge(l.valeurs.charge, materiel) : '';
+    ui.ensuite = {
+      numero: l.valeurs.echauffement ? 'Échauffement' : `Série ${l.numero}`,
+      serie: serieTexte(l.valeurs.charge, l.valeurs.reps),
+      detail: legende ? `${nom}. ${legende}` : nom,
+      texte: `${nom} · ${serieTexte(l.valeurs.charge, l.valeurs.reps)}${l.valeurs.echauffement ? ' (échauff.)' : ''}`,
+      cible: 'panneau-actif',
+    };
   });
 
   function texteResume(exId: number): string {
@@ -491,14 +534,6 @@
 
   function finSaisie(ev: KeyboardEvent) {
     if (ev.key === 'Enter') (ev.currentTarget as HTMLInputElement).blur();
-  }
-
-  function texteDerniere(exId: number): string | null {
-    const d = dernieres[exId];
-    if (!d || d.series.length === 0) return null;
-    const travail = d.series.filter((s) => !s.echauffement);
-    const l = seriesTexte(travail.length ? travail : d.series, kg);
-    return `Dernière fois${d.date ? ` (${formatDateCourte(d.date)})` : ''} : ${l}`;
   }
 </script>
 
@@ -523,18 +558,6 @@
           <button class={['btn', { primaire: toutFait }]} onclick={demanderFin}>Terminer</button>
         {/if}
       </div>
-      {#if seance.exercices.length > 1}
-        <div class="puces pastilles" role="navigation" aria-label="Exercices de la séance">
-          {#each seance.exercices as exId (exId)}
-            {const ls = $derived(lignes.get(exId) ?? [])}
-            {const faites = $derived(ls.filter((l) => l.serie && !l.valeurs.echauffement).length)}
-            {const prevues = $derived(ls.filter((l) => !l.valeurs.echauffement).length)}
-            <button class={['puce pastille', { fini: estTermine(exId), actuel: focus?.exId === exId }]} onclick={() => allerA(exId)}>
-              {nomCourt(exos.get(exId)?.nom)} <span class="chiffres">{faites}/{prevues}</span>
-            </button>
-          {/each}
-        </div>
-      {/if}
     </header>
 
     {#if !enDirect}
@@ -543,146 +566,133 @@
           <span class="petit gris">Date de la séance</span>
           <input type="date" value={seance.date} max={dateLocale()} onchange={changerDate} />
         </label>
-        <button class="btn" onclick={() => aller(`/resume/${id}`)}>Résumé</button>
+        <button class="btn" disabled={seriesQ.valeur.length === 0} onclick={() => aller(`/resume/${id}`)}>Résumé</button>
       </div>
     {/if}
 
     {#each seance.exercices as exId (exId)}
       {const e = $derived(exos.get(exId))}
       {const ls = $derived(lignes.get(exId) ?? [])}
-      {const derniere = $derived(texteDerniere(exId))}
-      {const replie = $derived(estReplie(exId))}
-      <section class={['carte exo', { replie, termine: estTermine(exId) }]} id={`exo-${exId}`}>
-        <div class="tete-exo">
-          <Vignette exercice={e} taille={replie ? 40 : 48} />
-          {#if replie}
-            <button class="flex1 resume-exo" aria-expanded="false" onclick={() => (ouverture[exId] = true)}>
-              <span class="nom">{e?.nom ?? 'Exercice supprimé'}</span>
-              <span class="derniere"><span class="ok-vert">✓</span> {texteResume(exId) || 'échauffements seulement'}</span>
-            </button>
-          {:else}
-            <div class="flex1">
-              <h2 class="nom">{e?.nom ?? 'Exercice supprimé'}</h2>
-              <div class="derniere">{derniere ?? 'Première fois : commence léger'}</div>
-            </div>
-            {#if estTermine(exId)}
-              <button class="btn icone discret" aria-label="Replier" onclick={() => (ouverture[exId] = false)}><Icone nom="haut" /></button>
+      {const actif = $derived(focus?.exId === exId)}
+      {const l = $derived(actif ? ls[focus!.index] : undefined)}
+      <section class={['exo', { actif, termine: estTermine(exId) }]} id={`exo-${exId}`}>
+        <div class={{ panneau: actif }} id={actif ? 'panneau-actif' : undefined}>
+          <div class="tete-exo">
+            {#if actif}
+              <h2 class={['nom flex1', { long: (e?.nom.length ?? 0) > 20 }]}>{e?.nom ?? 'Exercice supprimé'}</h2>
+            {:else}
+              <button class="flex1 resume-exo" onclick={() => ouvrir(exId)}>
+                <h2 class="nom">{e?.nom ?? 'Exercice supprimé'}</h2>
+                <span class="fait"
+                  >{ls.some((x) => x.serie) ? texteResume(exId) || 'échauffement fait' : `${ls.length} × ${ls[0]?.valeurs.reps ?? 0}`}{#if !estTermine(exId) && ls.some((x) => x.serie)}{`, reste ${ls.filter((x) => !x.serie).length}`}{/if}</span
+                >
+              </button>
             {/if}
-          {/if}
-          <button class="btn icone discret" aria-label="Options de l’exercice" aria-expanded={outils === exId} onclick={() => (outils = outils === exId ? null : exId)}>
-            <Icone nom="points" />
-          </button>
-        </div>
+            <button class="btn icone discret" aria-label="Options de l’exercice" aria-expanded={outils === exId} onclick={() => (outils = outils === exId ? null : exId)}>
+              <Icone nom="points" />
+            </button>
+          </div>
 
-        {#if outils === exId}
-          <div class="outils">
-            <button class="btn" onclick={() => ((outils = null), (remplacement = exId))}>Remplacer</button>
-            <button class="btn" disabled={seance.exercices.length < 2} onclick={() => ((outils = null), (reorganiser = true))}>Réordonner</button>
-            <div class="repos">
-              <span class="petit gris">Repos</span>
-              <button class="btn" aria-label="Repos −15 s" onclick={() => changerRepos(exId, -15)}>−15</button>
-              <span class="chiffres"><Icone nom="chrono" taille={16} /> {formatChrono(reposDe(exId))}</span>
-              <button class="btn" aria-label="Repos +15 s" onclick={() => changerRepos(exId, 15)}>+15</button>
+          {#if outils === exId}
+            <div class="outils">
+              <Vignette exercice={e} taille={52} />
+              <button class="btn" onclick={() => ((outils = null), (remplacement = exId))}>Remplacer</button>
+              <button class="btn" disabled={seance.exercices.length < 2} onclick={() => ((outils = null), (reorganiser = true))}>Réordonner</button>
+              <button class="btn danger" onclick={() => retirer(exId)}>Retirer</button>
+              <div class="repos">
+                <span class="gris">Repos</span>
+                <button class="btn" aria-label="Repos −15 s" onclick={() => changerRepos(exId, -15)}>−15</button>
+                <span class="chiffres">{formatChrono(reposDe(exId))}</span>
+                <button class="btn" aria-label="Repos +15 s" onclick={() => changerRepos(exId, 15)}>+15</button>
+              </div>
             </div>
-            <button class="btn danger" onclick={() => retirer(exId)}>Retirer</button>
-          </div>
-        {/if}
+          {/if}
 
-        {#if !replie}
-          <div class="series">
-            {#each ls as l (l.index)}
-              {const estFocus = $derived(focus?.exId === exId && focus.index === l.index)}
-              {const record = $derived(!!l.serie && seriesRecord.includes(l.serie.id!))}
-              {#if estFocus}
-                <div class={['panneau', { valide: !!l.serie }]} id="panneau-actif">
-                  <div class="tete-panneau">
-                    <span class={['num', { ech: l.valeurs.echauffement }]}>{l.valeurs.echauffement ? 'É' : l.numero}</span>
-                    <span class="flex1 gras"
-                      >{l.valeurs.echauffement ? 'Échauffement' : `Série ${l.numero}`}{#if e?.materiel === 'Haltères'}<span class="petit gris normal">{' · kg par haltère'}</span>{/if}</span
-                    >
-                    {#if l.serie}
-                      <!-- Correction après coup ; pour ajouter un échauffement : « + Échauffement ». -->
-                      <button
-                        class={['btn ech', { actif: l.valeurs.echauffement }]}
-                        aria-pressed={l.valeurs.echauffement}
-                        onclick={() => basculerEchauffement(exId, l)}>Échauff.</button
-                      >
-                    {/if}
-                    <button class="btn icone danger" aria-label={l.serie ? 'Supprimer la série' : 'Retirer cette série'} onclick={() => supprimerLigne(exId, l)}><Icone nom="poubelle" /></button>
-                  </div>
-                  <div class="reglage">
-                    <button class="btn pas" aria-label={`Moins ${nombre(pas(exId), 2)} kg`} onclick={() => ajuster(exId, l, 'charge', -pas(exId))}>−{nombre(pas(exId), 2)}</button>
-                    <label class="valeur">
-                      <input
-                        class="chiffres"
-                        inputmode="decimal"
-                        enterkeyhint="done"
-                        aria-label="Charge en kg"
-                        value={nombre(l.valeurs.charge, 2)}
-                        onchange={(ev) => saisir(exId, l, 'charge', ev.currentTarget.value)}
-                        onfocus={(ev) => ev.currentTarget.select()}
-                        onkeydown={finSaisie}
-                      />
-                      <span>kg</span>
-                    </label>
-                    <button class="btn pas" aria-label={`Plus ${nombre(pas(exId), 2)} kg`} onclick={() => ajuster(exId, l, 'charge', pas(exId))}>+{nombre(pas(exId), 2)}</button>
-                  </div>
-                  <div class="reglage">
-                    <button class="btn pas" aria-label="Une rep de moins" onclick={() => ajuster(exId, l, 'reps', -reglages.pasReps)}>−{reglages.pasReps}</button>
-                    <label class="valeur">
-                      <input
-                        class="chiffres"
-                        inputmode="numeric"
-                        enterkeyhint="done"
-                        aria-label="Répétitions"
-                        value={l.valeurs.reps}
-                        onchange={(ev) => saisir(exId, l, 'reps', ev.currentTarget.value)}
-                        onfocus={(ev) => ev.currentTarget.select()}
-                        onkeydown={finSaisie}
-                      />
-                      <span>reps</span>
-                    </label>
-                    <button class="btn pas" aria-label="Une rep de plus" onclick={() => ajuster(exId, l, 'reps', reglages.pasReps)}>+{reglages.pasReps}</button>
-                  </div>
-                  {#if l.serie}
-                    <button class="btn bloc" onclick={() => (choix = null)}>OK</button>
-                  {:else}
-                    <button class="btn primaire bloc grand" onclick={() => valider(exId, l)}><Icone nom="ok" /> Valider la série</button>
-                  {/if}
-                </div>
-              {:else}
-                <div class={['rangee', { validee: !!l.serie, record }]}>
-                  <button class={['num', { ech: l.valeurs.echauffement }]} aria-label={`Modifier la série ${l.valeurs.echauffement ? 'd’échauffement' : l.numero}`} onclick={() => (choix = { exId, index: l.index })}
-                    >{l.valeurs.echauffement ? 'É' : l.numero}</button
+          {#if l}
+            {const charge = $derived(nombre(l.valeurs.charge, 2))}
+            {const reps = $derived(String(l.valeurs.reps))}
+            {const deja = $derived(dernieres[exId])}
+            <Charge charge={l.valeurs.charge} reps={l.valeurs.reps} materiel={e?.materiel} />
+            <div class="tete-panneau">
+              <strong>{legendeCharge(l.valeurs.charge, e?.materiel)}</strong>
+              <span class="gris">{l.valeurs.echauffement ? 'Échauffement' : `Série ${l.numero}`}</span>
+            </div>
+
+            <div class="reglage">
+              <button class="btn pas" aria-label={`Moins ${nombre(pas(exId), 2)} kg`} onclick={() => ajuster(exId, l, 'charge', -pas(exId))}>−</button>
+              <label class={['valeur poids', { long: charge.length > 4 }]}>
+                <input
+                  inputmode="decimal"
+                  enterkeyhint="done"
+                  aria-label="Charge en kg"
+                  value={charge}
+                  style:width={largeur(charge)}
+                  onchange={(ev) => saisir(exId, l, 'charge', ev.currentTarget)}
+                  onfocus={(ev) => ev.currentTarget.select()}
+                  onkeydown={finSaisie}
+                />
+                <span>kg</span>
+              </label>
+              <button class="btn pas" aria-label={`Plus ${nombre(pas(exId), 2)} kg`} onclick={() => ajuster(exId, l, 'charge', pas(exId))}>+</button>
+            </div>
+            <div class="reglage">
+              <button class="btn pas" aria-label="Une rep de moins" onclick={() => ajuster(exId, l, 'reps', -reglages.pasReps)}>−</button>
+              <label class="valeur">
+                <input
+                  inputmode="numeric"
+                  enterkeyhint="done"
+                  aria-label="Répétitions"
+                  value={reps}
+                  style:width={largeur(reps)}
+                  onchange={(ev) => saisir(exId, l, 'reps', ev.currentTarget)}
+                  onfocus={(ev) => ev.currentTarget.select()}
+                  onkeydown={finSaisie}
+                />
+                <span>reps</span>
+              </label>
+              <button class="btn pas" aria-label="Une rep de plus" onclick={() => ajuster(exId, l, 'reps', reglages.pasReps)}>+</button>
+            </div>
+
+            <div class="tableau">
+              <div class="dates gris" aria-hidden="true">
+                <span>{enDirect ? 'Auj.' : 'Fait'}</span>
+                {#if deja?.date}<span>{formatDateCourte(deja.date)}</span>{/if}
+              </div>
+              <div class="series">
+                {#each ls as x (x.index)}
+                  {const avant = $derived(precedente(exId, ls, x))}
+                  {const record = $derived(!!x.serie && seriesRecord.includes(x.serie.id!))}
+                  <button
+                    class={['rangee', { validee: !!x.serie, 'a-faire': !x.serie && x.index !== l.index, active: x.index === l.index, record }]}
+                    aria-current={x.index === l.index ? 'step' : undefined}
+                    aria-label={`${x.valeurs.echauffement ? 'Échauffement' : `Série ${x.numero}`}, ${serieTexte(x.valeurs.charge, x.valeurs.reps)}, ${x.serie ? 'faite' : 'à faire'}${record ? ', record' : ''}`}
+                    onclick={() => (choix = { exId, index: x.index })}
                   >
-                  <button class="valeurs" onclick={() => (choix = { exId, index: l.index })}>
-                    {#if l.valeurs.charge === 0}
-                      <span class="pdc">Poids du corps</span>
-                    {:else}
-                      <span class="chiffres">{kg(l.valeurs.charge)}<small> kg</small></span>
-                    {/if}
-                    <span class="x">×</span>
-                    <span class="chiffres">{l.valeurs.reps}</span>
-                    {#if record}<span class="trophee" aria-label="Record">🏆</span>{/if}
+                    <span class="jour">{x.valeurs.echauffement ? 'É ' : ''}{courte(x.valeurs)}</span>
+                    {#if deja?.date}<span class="avant">{avant ? courte(avant) : '–'}</span>{/if}
                   </button>
-                  {#if l.serie}
-                    <span class="coche" aria-label="Série validée"><Icone nom="ok" /></span>
-                  {:else}
-                    <!-- Seul le panneau actif valide : ici, le tap sélectionne la série. -->
-                    <button class="a-faire" aria-label={`Choisir la série ${l.valeurs.echauffement ? 'd’échauffement' : l.numero}`} onclick={() => (choix = { exId, index: l.index })}
-                      ><Icone nom="ok" taille={24} /></button
-                    >
-                  {/if}
-                </div>
-              {/if}
-            {/each}
-          </div>
+                {/each}
+              </div>
+            </div>
+            {#if deja && !deja.date}<p class="gris premiere">Première fois : commence léger.</p>{/if}
 
-          <div class="ajouts">
-            <button class="btn discret ajout" onclick={() => ajouterSerie(exId)}><Icone nom="plus" taille={20} /> Série</button>
-            <button class="btn discret ajout" onclick={() => ajouterEchauffement(exId)}><Icone nom="plus" taille={20} /> Échauffement</button>
-          </div>
-        {/if}
+            {#if l.serie}
+              <button class="btn bloc valider" onclick={() => (choix = null)}>OK</button>
+            {:else}
+              <button class="btn primaire bloc valider" onclick={() => valider(exId, l)}>Valider {l.valeurs.echauffement ? 'l’échauffement' : `la série ${l.numero}`}</button>
+            {/if}
+
+            <div class="ajouts">
+              <button class="btn discret ajout" onclick={() => ajouterSerie(exId)}>+ Série</button>
+              <button class="btn discret ajout" onclick={() => ajouterEchauffement(exId)}>+ Échauffement</button>
+              {#if l.serie}
+                <!-- Correction après coup ; pour ajouter un échauffement : « + Échauffement ». -->
+                <button class={['btn discret ajout ech', { actif: l.valeurs.echauffement }]} aria-pressed={l.valeurs.echauffement} onclick={() => basculerEchauffement(exId, l)}>Échauff.</button>
+              {/if}
+              <button class="btn discret ajout danger" aria-label={l.serie ? 'Supprimer la série' : 'Retirer cette série'} onclick={() => supprimerLigne(exId, l)}>{l.serie ? 'Supprimer' : 'Retirer'}</button>
+            </div>
+          {/if}
+        </div>
       </section>
     {:else}
       <div class="carte vide">Séance vide : ajoute un premier exercice.</div>
@@ -761,7 +771,7 @@
 <style>
   .seance.direct {
     /* Pas de barre d'onglets : place pour le minuteur en bas. */
-    padding-bottom: calc(var(--bas) + 140px);
+    padding-bottom: calc(var(--bas) + 80px);
   }
   .collant {
     position: sticky;
@@ -784,7 +794,7 @@
     text-overflow: ellipsis;
   }
   .seance h1 {
-    font-size: 1.25rem;
+    font-size: 1.5rem;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -792,267 +802,213 @@
   .compte {
     color: var(--texte);
   }
-  .pastilles {
-    padding-bottom: 2px;
+  .seance {
+    font-family: var(--police-titre);
+    font-size: 1.25rem;
+    line-height: 1.25;
   }
-  .pastille {
-    min-height: 44px;
-    font-size: 0.85rem;
-    padding: 0 12px;
-  }
-  .pastille.fini {
-    color: var(--accent);
-    border-color: color-mix(in srgb, var(--accent) 50%, var(--bord));
-  }
-  .pastille.actuel {
-    border-color: var(--bleu);
-    color: var(--texte);
+  .seance :global(.petit) {
+    font-size: 1.15rem;
   }
   .exo {
-    padding: 10px;
-    scroll-margin-top: calc(var(--haut) + 130px);
+    border-bottom: 1px solid var(--bord);
   }
-  .exo.replie {
-    padding: 6px 10px;
+  .exo.actif {
+    border: 0;
+    padding-bottom: 20px;
+  }
+  .panneau {
+    scroll-margin-top: calc(var(--haut) + 66px);
   }
   .tete-exo {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
   }
-  .nom {
-    font-size: 1.08rem;
-    font-weight: 700;
+  .panneau .nom {
+    font-size: 2.35rem;
+    line-height: 1;
+    padding: 8px 0;
   }
   .resume-exo {
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    min-width: 0;
-    min-height: 52px;
-    justify-content: center;
-    padding: 0;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 56px;
+    padding: 14px 0;
     border: 0;
     background: none;
     text-align: left;
   }
   .resume-exo .nom {
-    font-size: 1rem;
+    font-size: 1.4rem;
+    font-weight: 600;
   }
-  .resume-exo .derniere {
-    max-width: 100%;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .fait {
+    flex: 0 1 auto;
+    max-width: 55%;
+    text-align: right;
+    color: var(--gris);
   }
-  .ok-vert {
-    color: var(--accent);
-    font-weight: 800;
+  .termine .nom {
+    color: var(--gris);
   }
-  .derniere {
-    color: var(--texte-2);
-    font-size: 0.88rem;
-    margin-top: 2px;
+  .termine .fait {
+    color: var(--texte);
+  }
+  .panneau .nom.long {
+    font-size: 1.8rem;
+    padding: 0;
+  }
+  .panneau .nom {
+    color: var(--texte);
   }
   .outils {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 6px;
-    margin-top: 10px;
-    padding: 8px;
-    border-radius: 12px;
-    background: var(--fond-2);
+    padding: 0 0 12px;
+  }
+  .outils .btn {
+    padding: 0 12px;
   }
   .repos {
     display: flex;
     align-items: center;
-    gap: 6px;
-    flex: 1;
-    justify-content: center;
-  }
-  .repos .btn {
-    padding: 0 8px;
-  }
-  .series {
-    margin-top: 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .rangee {
-    display: flex;
-    align-items: stretch;
-    gap: 6px;
-    min-height: 56px;
-  }
-  .num {
-    width: 52px;
-    flex: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 12px;
-    border: 1px solid var(--bord);
-    background: var(--fond-2);
-    color: var(--texte-2);
-    font-weight: 800;
-    font-size: 1.05rem;
-  }
-  .num.ech {
-    color: var(--orange);
-    border-color: var(--orange);
-  }
-  .valeurs {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: baseline;
-    justify-content: center;
     gap: 10px;
-    padding: 0 8px;
-    border-radius: 12px;
-    border: 1px solid var(--bord);
-    background: var(--fond-2);
-    color: var(--texte-2);
-    font-size: 1.35rem;
-    font-weight: 700;
-    line-height: 54px;
-  }
-  .valeurs small {
-    font-size: 0.8rem;
-    color: var(--gris);
-  }
-  .pdc {
-    font-size: 0.95rem;
-  }
-  .x {
-    color: var(--gris);
-    font-size: 1rem;
-  }
-  .trophee {
-    font-size: 1rem;
-  }
-  .validee .valeurs {
-    color: var(--texte);
-    background: color-mix(in srgb, var(--accent) 12%, var(--fond-2));
-    border-color: color-mix(in srgb, var(--accent) 40%, var(--bord));
-  }
-  .record .valeurs {
-    border: 2px solid var(--or);
-    background: color-mix(in srgb, var(--or) 14%, var(--fond-2));
-  }
-  .a-faire,
-  .coche {
-    width: 60px;
-    flex: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 12px;
-  }
-  .a-faire {
-    border: 1px dashed var(--bord-champ);
-    background: transparent;
-    color: var(--gris);
-    opacity: 0.6;
-  }
-  .coche {
-    color: var(--accent);
-  }
-  .panneau {
-    border: 2px solid var(--bleu);
-    border-radius: 14px;
-    padding: 8px;
-    background: var(--fond-2);
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    scroll-margin: 140px;
-  }
-  .panneau.valide {
-    border-color: var(--accent);
+    width: 100%;
   }
   .tete-panneau {
     display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .normal {
-    font-weight: 400;
-  }
-  .tete-panneau .num {
-    height: 44px;
-    width: 44px;
-    background: var(--carte);
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 8px;
   }
   .reglage {
     display: flex;
-    gap: 8px;
-    align-items: stretch;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 2px;
   }
   .pas {
-    width: 80px;
     flex: none;
-    min-height: 60px;
-    padding: 0 4px;
-    font-size: 1.15rem;
-    font-variant-numeric: tabular-nums;
+    width: 64px;
+    height: 64px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    font-size: 2.1rem;
+    line-height: 1;
   }
   .valeur {
-    flex: 1;
-    min-width: 0;
     display: flex;
     align-items: baseline;
     justify-content: center;
     gap: 6px;
-    border-radius: 12px;
-    background: var(--carte);
-    padding: 0 6px;
+    font-size: 4.4rem;
+  }
+  .valeur.poids {
+    font-size: 7.2rem;
+  }
+  .valeur.poids.long {
+    font-size: 5.7rem;
   }
   .valeur input {
-    /* Largeur pour « 102,5 » sans troncature ; l'unité reste visible à côté. */
-    flex: 0 1 auto;
-    width: 5.2ch;
-    min-width: 3ch;
-    border: 0;
-    background: transparent;
-    text-align: right;
-    font-size: clamp(1.4rem, 7vw, 1.9rem);
-    font-weight: 800;
+    min-height: 0;
+    height: 1.02em;
     padding: 0;
-    line-height: 58px;
-    min-height: 58px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    text-align: center;
+    font-size: inherit;
+    font-weight: 800;
+    line-height: 1;
   }
   .valeur input:focus {
-    outline: none;
-    text-decoration: underline;
+    outline: 3px solid var(--accent);
   }
   .valeur span {
+    font-size: 1.6rem;
+  }
+  .tableau {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .dates {
     flex: none;
+    width: 52px;
+    display: flex;
+    flex-direction: column;
+    padding-top: 5px;
+    line-height: 26px;
+    white-space: nowrap;
+  }
+  .series {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .rangee {
+    min-height: 60px;
+    padding: 4px 0;
+    display: flex;
+    flex-direction: column;
+    border: 0;
+    border-top: 3px solid transparent;
+    background: none;
+    text-align: left;
+    line-height: 26px;
+    white-space: nowrap;
+  }
+  .jour {
+    font-weight: 700;
+    color: var(--texte);
+  }
+  .a-faire .jour {
+    font-weight: 500;
     color: var(--gris);
-    font-size: 0.9rem;
   }
-  .btn.ech {
-    padding: 0 12px;
-    font-size: 0.95rem;
-    color: var(--orange);
+  .active .jour {
+    color: var(--accent);
   }
-  .btn.ech.actif {
-    background: color-mix(in srgb, var(--orange) 25%, transparent);
-    border-color: var(--orange);
+  .avant {
+    color: var(--gris);
+  }
+  .record {
+    border-top-color: var(--or);
+  }
+  .premiere {
+    margin: 0;
+  }
+  .valider {
+    min-height: 68px;
+    margin-top: 10px;
+    border-radius: 6px;
+    font-size: 1.8rem;
+    font-weight: 700;
   }
   .ajouts {
     display: flex;
-    gap: 6px;
-    margin-top: 6px;
+    margin-top: 4px;
   }
   .ajout {
-    flex: 1;
-    color: var(--texte-2);
+    flex: 1 1 auto;
     padding: 0 6px;
+    color: var(--texte-2);
   }
-  .ajout :global(svg) {
-    flex: none;
+  .ajout.danger {
+    color: var(--rouge);
+  }
+  .ech.actif {
+    color: var(--accent);
+    background: none;
+    border-color: transparent;
+    text-decoration: underline;
   }
   .fond-feuille {
     position: fixed;
@@ -1076,7 +1032,7 @@
     gap: 10px;
   }
   .feuille h2 {
-    font-size: 1.2rem;
+    font-size: 1.6rem;
   }
   .cardio {
     margin-top: 12px;
@@ -1087,13 +1043,31 @@
   .fin {
     margin-top: 16px;
   }
-  @media (max-width: 360px) {
-    .pas {
-      width: 64px;
+  /* Petits iPhone (SE) : tout l'exercice doit tenir au-dessus de « Valider ». */
+  @media (max-width: 360px), (max-height: 700px) {
+    .panneau .nom {
+      font-size: 1.8rem;
+      padding: 0;
     }
-    .valeurs {
-      gap: 6px;
-      font-size: 1.2rem;
+    .pas {
+      width: 56px;
+      height: 56px;
+    }
+    .valeur {
+      font-size: 3.4rem;
+    }
+    .valeur.poids {
+      font-size: 4.8rem;
+    }
+    .valeur.poids.long {
+      font-size: 4.2rem;
+    }
+    .tableau {
+      margin-top: 4px;
+    }
+    .valider {
+      min-height: 56px;
+      margin-top: 4px;
     }
   }
 </style>

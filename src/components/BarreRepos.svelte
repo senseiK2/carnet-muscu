@@ -45,6 +45,7 @@
     </div>
     <div class="anneau">
       <svg viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r="43.5" class="fonte" />
         <circle cx="50" cy="50" r={RAYON} class="piste" />
         <circle
           cx="50"
@@ -62,15 +63,16 @@
       <button class="btn" aria-label="Ajouter 15 secondes" onclick={() => minuteur.ajouter(15)}>+15 s</button>
     </div>
     {#if ui.ensuite}
-      <button class="carte suivant" onclick={allerEnsuite}>
-        <span class="petit gris">Ensuite</span>
-        <span class="gras">{ui.ensuite.texte}</span>
+      <button class="suivant" onclick={allerEnsuite}>
+        <span class="gris">Ensuite, {ui.ensuite.numero.toLowerCase()}</span>
+        <span class="serie">{ui.ensuite.serie}</span>
+        <span>{ui.ensuite.detail}</span>
       </button>
     {/if}
     {#if !ui.ensuite && ui.terminer}
       <button class="btn primaire bloc grand" onclick={() => ui.terminer?.()}>Terminer la séance</button>
     {/if}
-    <button class="btn bloc grand" onclick={() => minuteur.passer()}>Passer le repos</button>
+    <button class={['btn bloc grand', { primaire: !!ui.ensuite }]} onclick={() => minuteur.passer()}>Passer le repos</button>
   </div>
 {/if}
 
@@ -83,20 +85,19 @@
     <div class="progres" style:transform={`scaleX(${minuteur.progression})`}></div>
     <div class="contenu">
       <button class="flex1 gauche" aria-label="Afficher le repos en plein écran" onclick={() => (ui.reposPlein = true)}>
-        <div class="petit gris">Repos</div>
         <div class="temps chiffres">{formatChrono(minuteur.restantSec)}</div>
       </button>
       <button class="btn reglage" aria-label="Retirer 15 secondes" onclick={() => minuteur.ajouter(-15)}>−15</button>
       <button class="btn reglage" aria-label="Ajouter 15 secondes" onclick={() => minuteur.ajouter(15)}>+15</button>
       <button class="btn" onclick={() => minuteur.passer()}>Passer</button>
     </div>
-    {#if ui.ensuite}
+    {#if ui.ensuite && !ui.pleinEcran}
       <button class="ensuite" onclick={allerEnsuite}>Ensuite : <strong>{ui.ensuite.texte}</strong></button>
     {/if}
   </div>
 {:else if minuteur.termine}
   <div class={['barre fini', { plein: ui.pleinEcran }]}>
-    <div class="contenu"><div class="temps">Repos terminé — c’est parti !</div></div>
+    <div class="contenu"><div class="temps">Repos terminé, c’est parti !</div></div>
   </div>
 {/if}
 
@@ -107,9 +108,10 @@
     right: 8px;
     bottom: calc(var(--nav) + var(--bas) + 8px);
     z-index: 40;
-    border-radius: 16px;
+    border-radius: 6px;
     background: var(--carte-2);
-    border: 1px solid var(--bleu);
+    font-family: var(--police-titre);
+    font-size: 1.3rem;
     overflow: hidden;
     box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
     max-width: 704px;
@@ -134,6 +136,8 @@
     gap: 14px;
     padding: calc(var(--haut) + 8px) calc(var(--droite) + 16px) calc(var(--bas) + 16px) calc(var(--gauche) + 16px);
     background: var(--fond);
+    font-family: var(--police-titre);
+    font-size: 1.3rem;
     max-width: 720px;
     margin: 0 auto;
     animation: monte 0.2s ease-out;
@@ -143,7 +147,7 @@
     align-items: center;
     justify-content: space-between;
     font-weight: 700;
-    font-size: 1.1rem;
+    font-size: 1.35rem;
   }
   .anneau {
     position: relative;
@@ -154,8 +158,10 @@
     justify-content: center;
   }
   .anneau svg {
-    width: min(78vw, 46vh, 340px);
-    height: min(78vw, 46vh, 340px);
+    max-width: 340px;
+    width: 100%;
+    height: 100%;
+    max-height: 340px;
     transform: rotate(-90deg);
   }
   .piste,
@@ -163,17 +169,21 @@
     fill: none;
     stroke-width: 5;
   }
+  .fonte {
+    fill: #a91d15;
+  }
   .piste {
-    stroke: var(--carte-2);
+    stroke: var(--bord);
   }
   .arc {
-    stroke: var(--bleu);
-    stroke-linecap: round;
+    stroke: #d8392e;
     transition: stroke-dashoffset 0.25s linear;
   }
   .grand-temps {
     position: absolute;
-    font-size: clamp(3.5rem, 18vw, 5.5rem);
+    font-size: clamp(3.6rem, min(34vw, 17vh), 8.4rem);
+    line-height: 1;
+    color: #fff;
     font-weight: 800;
     letter-spacing: -0.02em;
   }
@@ -184,17 +194,27 @@
   }
   .reglages-repos .btn {
     min-height: 60px;
-    font-size: 1.2rem;
+    font-size: 1.6rem;
+  }
+  .ecran-repos .grand {
+    font-size: 1.8rem;
+    border-radius: 6px;
   }
   .suivant {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 2px;
-    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    line-height: 1.25;
     text-align: left;
     color: var(--texte);
-    font-size: 1.05rem;
+  }
+  .serie {
+    font-size: 2.6rem;
+    font-weight: 700;
+    line-height: 1.1;
   }
   @keyframes monte {
     from {
@@ -222,13 +242,17 @@
     padding: 0 10px;
     min-width: 52px;
   }
+  .contenu .btn {
+    border: 0;
+    background: none;
+  }
   .barre.fini {
     border-color: var(--accent);
   }
   .progres {
     position: absolute;
     inset: 0;
-    background: color-mix(in srgb, var(--bleu) 22%, transparent);
+    background: color-mix(in srgb, var(--rouge) 22%, transparent);
     transform-origin: left;
   }
   .contenu {
@@ -236,11 +260,11 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 8px 8px 8px 14px;
-    min-height: 68px;
+    padding: 0 0 0 14px;
+    min-height: 54px;
   }
   .temps {
-    font-size: 1.7rem;
+    font-size: 2.2rem;
     font-weight: 800;
     line-height: 1.1;
   }

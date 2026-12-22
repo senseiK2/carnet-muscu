@@ -1,25 +1,27 @@
-/* Feuille de style maison. Mode sombre par défaut, gros boutons, une main. */
+/* Feuille de style maison, « La fonte » : fond fonte, craie, couleurs des disques. Mode sombre par défaut, gros boutons, une main. */
 
 :root {
-  --fond: #0f1115;
-  --fond-2: #171a21;
-  --carte: #1d212a;
-  --carte-2: #262b36;
-  --bord: #2f3542;
-  --bord-champ: #6b7487;
-  --texte: #f2f4f8;
-  --texte-2: #a3acbd;
-  --gris: #8b95a8;
-  --accent: #4fd17a;
-  --accent-fonce: #1f6f3c;
-  --accent-texte: #06210f;
-  --bleu: #5aa9ff;
-  --orange: #ffb547;
-  --rouge: #ff6b6b;
-  --or: #ffd54a;
-  --fond-record: #3a3010;
-  --texte-record: #ffd54a;
-  --rayon: 14px;
+  --fond: #1b1a19;
+  --fond-2: #232120;
+  --carte: #2a2826;
+  --carte-2: #393633;
+  --bord: #45413d;
+  --bord-champ: #8a847a;
+  --texte: #f1eee6;
+  --texte-2: #c9c4ba;
+  --gris: #b3aea4;
+  --accent: #f2bd1d;
+  --accent-fonce: #51430f;
+  --accent-texte: #1b1a19;
+  --hausse: #62bd86;
+  --bleu: #82aeee;
+  --orange: #ff9f4a;
+  --rouge: #ff7a6e;
+  --or: #f2bd1d;
+  --fond-record: #51430f;
+  --texte-record: #ffe08a;
+  --police-titre: 'Saira Extra Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --rayon: 6px;
   --cible: 52px; /* cible tactile minimale (> 48 px) */
   --haut: env(safe-area-inset-top, 0px);
   --bas: env(safe-area-inset-bottom, 0px);
@@ -37,24 +39,25 @@
 }
 
 :root.clair {
-  --fond: #f4f5f8;
-  --fond-2: #e9ecf1;
+  --fond: #f2f1ef;
+  --fond-2: #e6e5e2;
   --carte: #ffffff;
-  --carte-2: #eef1f5;
-  --bord: #d6dbe3;
-  --bord-champ: #8a93a3;
-  --texte: #12151b;
-  --texte-2: #4b5466;
-  --gris: #5a6376;
-  --accent: #177a3a;
-  --accent-fonce: #cdebd7;
+  --carte-2: #e6e5e2;
+  --bord: #cfcdc8;
+  --bord-champ: #87837b;
+  --texte: #1b1a19;
+  --texte-2: #45413d;
+  --gris: #5e5a54;
+  --accent: #7d5a00;
+  --accent-fonce: #f7dc87;
   --accent-texte: #ffffff;
-  --bleu: #1a63c4;
-  --orange: #9a5b00;
-  --rouge: #c62828;
-  --or: #8a6500;
-  --fond-record: #fff4cc;
-  --texte-record: #5c4300;
+  --hausse: #1b6b3c;
+  --bleu: #1d55b0;
+  --orange: #9a4b00;
+  --rouge: #b3221a;
+  --or: #7d5a00;
+  --fond-record: #f7dc87;
+  --texte-record: #3d2d00;
   color-scheme: light;
 }
 
@@ -80,11 +83,16 @@ h3 {
   margin: 0;
   line-height: 1.2;
 }
+h1,
+h2 {
+  font-family: var(--police-titre);
+  font-weight: 700;
+}
 h1 {
-  font-size: 1.6rem;
+  font-size: 2.2rem;
 }
 h2 {
-  font-size: 1.2rem;
+  font-size: 1.55rem;
 }
 h3 {
   font-size: 1.05rem;
@@ -188,7 +196,7 @@ button {
   min-height: var(--cible);
   min-width: var(--cible);
   padding: 0 16px;
-  border-radius: 12px;
+  border-radius: var(--rayon);
   border: 1px solid var(--bord);
   background: var(--carte-2);
   color: var(--texte);
@@ -204,9 +212,9 @@ button {
   opacity: 0.45;
 }
 .btn.primaire {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-texte);
+  background: var(--texte);
+  border-color: var(--texte);
+  color: var(--fond);
 }
 .btn.danger {
   color: var(--rouge);
@@ -252,7 +260,7 @@ textarea {
   width: 100%;
   min-height: var(--cible);
   padding: 8px 12px;
-  border-radius: 12px;
+  border-radius: var(--rayon);
   border: 1px solid var(--bord-champ);
   background: var(--fond-2);
   font-size: 1rem;
@@ -332,7 +340,7 @@ textarea:focus {
 .segment {
   display: flex;
   background: var(--fond-2);
-  border-radius: 12px;
+  border-radius: var(--rayon);
   padding: 3px;
   gap: 3px;
 }
@@ -369,7 +377,7 @@ textarea:focus {
 
 .stat {
   background: var(--fond-2);
-  border-radius: 12px;
+  border-radius: var(--rayon);
   padding: 10px;
 }
 .stat .valeur {

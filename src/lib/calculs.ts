@@ -84,10 +84,13 @@ export interface RecordBattu {
  * Records battus par une nouvelle série par rapport à l'historique (séries
  * antérieures du même exercice). Un record n'est « battu » que s'il existait
  * déjà une valeur pour ce type : la toute première série ne déclenche rien.
+ * `anterieur` : séries des séances précédentes. Un type de record qui n'y existe
+ * pas encore n'est pas battu (la première séance fixe la référence).
  */
-export function recordsBattus(nouvelle: Serie, historique: Serie[]): RecordBattu[] {
+export function recordsBattus(nouvelle: Serie, historique: Serie[], anterieur: Serie[] = historique): RecordBattu[] {
   if (nouvelle.echauffement) return [];
   const avant = records(historique);
+  const reference = anterieur === historique ? avant : records(anterieur);
   const apres = records([nouvelle]);
   const res: RecordBattu[] = [];
   // Pour les records « charge à N reps », seul le N le plus proche (≤ reps) est
@@ -96,7 +99,7 @@ export function recordsBattus(nouvelle: Serie, historique: Serie[]): RecordBattu
   for (const [type, r] of apres) {
     if (type.startsWith('rm') && Number(type.slice(2)) !== nPertinent) continue;
     const ancien = avant.get(type);
-    if (ancien && r.valeur > ancien.valeur + 1e-9) {
+    if (ancien && reference.has(type) && r.valeur > ancien.valeur + 1e-9) {
       res.push({ type, libelle: r.libelle, valeur: r.valeur, ancien: ancien.valeur });
     }
   }
@@ -122,7 +125,7 @@ export function recordsDeSeance(seriesSeance: Serie[], historiqueAnterieur: Seri
   const tri = [...seriesSeance].sort((a, b) => a.faiteA - b.faiteA || a.ordre - b.ordre);
   for (const s of tri) {
     const hist = parExo.get(s.exerciceId) ?? [];
-    for (const r of recordsBattus(s, hist)) {
+    for (const r of recordsBattus(s, hist, historiqueAnterieur.filter((x) => x.exerciceId === s.exerciceId))) {
       const cle = `${s.exerciceId}:${r.type}`;
       const deja = meilleurs.get(cle);
       if (!deja) meilleurs.set(cle, { ...r, exerciceId: s.exerciceId });
@@ -180,6 +183,20 @@ export function seriesParMuscleParSemaine(
 
 export const CIBLE_MIN = 10;
 export const CIBLE_MAX = 20;
+
+/** Au-delà, c'est presque sûrement une faute de frappe (8000 kg au lieu de 80). */
+export const CHARGE_MAX = 700;
+export const REPS_MAX = 100;
+/** Au poids du corps, la colonne « reps » sert aussi aux secondes de gainage. */
+export const REPS_MAX_CORPS = 600;
+
+/** Message d'erreur si la valeur saisie est impossible, sinon null. */
+export function erreurSaisie(champ: 'charge' | 'reps', n: number, materiel?: string): string | null {
+  if (!Number.isFinite(n)) return 'Tape un nombre';
+  if (champ === 'charge') return n < 0 || n > CHARGE_MAX ? `La charge doit être entre 0 et ${CHARGE_MAX} kg` : null;
+  const max = materiel === 'Poids du corps' ? REPS_MAX_CORPS : REPS_MAX;
+  return Math.round(n) < 1 || n > max ? `Les reps doivent être entre 1 et ${max}` : null;
+}
 
 /** Valeurs proposées par défaut pour un exercice jamais fait. */
 export function valeursParDefaut(materiel?: string): SerieProposee {
