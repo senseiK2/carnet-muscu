@@ -39,7 +39,7 @@
   </header>
 
   <div class="pile filtres">
-    <input type="search" placeholder="Rechercher (ex. « dev couche »)" bind:value={requete} />
+    <input type="search" placeholder="Rechercher (ex. « dev couche »)" aria-label="Rechercher un exercice" bind:value={requete} />
     <div class="puces">
       <button class={['puce', { actif: muscle === '' }]} onclick={() => ((muscle = ''), (voirSecondaires = false))}>Tous</button>
       {#each MUSCLES as m (m)}

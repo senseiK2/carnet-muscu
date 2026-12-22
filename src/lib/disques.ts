@@ -32,6 +32,30 @@ export function disquesParCote(charge: number, barre: number): { disques: Disque
   return { disques, reste: arrondi(reste) };
 }
 
+export interface ChangementDisques {
+  /** Disques de la prochaine série, d'un côté ; `neuf` : à ajouter. */
+  cote: { disque: Disque; neuf: boolean }[];
+  texte: string;
+}
+
+/** Ce qu'il faut changer de chaque côté pour passer d'une charge à l'autre ; undefined si rien. */
+export function changerDisques(de: number, vers: number, barre: number): ChangementDisques | undefined {
+  if (de === vers || de < barre || vers < barre) return undefined;
+  const avant = disquesParCote(de, barre).disques.map((d) => d.kg as number);
+  const apres = disquesParCote(vers, barre).disques;
+  const reste = [...avant];
+  const cote = apres.map((disque) => {
+    const i = reste.indexOf(disque.kg);
+    if (i >= 0) reste.splice(i, 1);
+    return { disque, neuf: i < 0 };
+  });
+  const liste = (l: number[]) => l.map((k) => nombre(k, 2)).join(' + ');
+  const mettre = cote.filter((c) => c.neuf).map((c) => c.disque.kg as number);
+  if (!mettre.length && !reste.length) return undefined;
+  const texte = [mettre.length ? `Mets ${liste(mettre)}` : '', reste.length ? `${mettre.length ? 'enlève' : 'Enlève'} ${liste(reste)}` : ''].filter(Boolean).join(', ');
+  return { cote, texte: `${texte} de chaque côté` };
+}
+
 /** « Par côté : 25 + 10 + 2,5 », « 26 kg par haltère »… (vide s'il n'y a rien d'utile à dire). */
 export function legendeCharge(charge: number, materiel?: string): string {
   const barre = poidsBarre(materiel);

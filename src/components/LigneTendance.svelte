@@ -3,20 +3,29 @@
   // flèche et écart sur 4 semaines (ou 12), mini-courbe des 12 dernières semaines.
   import type { Tendance } from '../lib/calculs';
   import type { Exercice } from '../lib/types';
+  import { ecartJours, formatDateAnnee, formatDateCourte } from '../lib/dates';
   import { nombre } from '../lib/format';
+  import { jour } from '../lib/jour.svelte';
   import MiniCourbe from './MiniCourbe.svelte';
 
   let { exercice, tendance }: { exercice: Exercice; tendance: Tendance } = $props();
 
   const libelle = $derived(
-    tendance.mesure === 'unrm' ? 'Max estimé' : tendance.mesure === 'serie' ? 'Meilleure série' : tendance.mesure === 'lest' ? 'Lest max' : 'Reps max',
+    tendance.mesure === 'unrm' ? 'Max estimé' : tendance.mesure === 'serie' ? 'Meilleure série' : 'Reps max',
   );
   const ecart = $derived(
     tendance.ecart4 !== undefined
       ? { v: tendance.ecart4, periode: '4 sem.', ref: tendance.serie4 }
       : tendance.ecart12 !== undefined
         ? { v: tendance.ecart12, periode: '12 sem.', ref: tendance.serie12 }
-        : null,
+        : tendance.ecartDebut !== undefined
+          ? { v: tendance.ecartDebut, periode: `depuis le ${formatDateCourte(tendance.premiere)}`, ref: tendance.serieDebut }
+          : null,
+  );
+  /** Plus de 4 semaines sans le faire : la flèche ne voudrait plus rien dire. */
+  const perime = $derived(ecartJours(tendance.derniere, jour.valeur) > 28);
+  const sens = $derived(
+    perime ? 'stable' : tendance.ecart4 !== undefined || tendance.ecart12 !== undefined || !ecart ? tendance.sens : Math.abs(ecart.v) < 0.25 ? 'stable' : ecart.v > 0 ? 'hausse' : 'baisse',
   );
   // Mesure « serie » : l'écart est en kg si la charge a changé, sinon en reps.
   const unite = $derived(
@@ -28,19 +37,21 @@
       : nombre(tendance.actuel, tendance.mesure === 'reps' ? 0 : 1) + (tendance.mesure === 'reps' ? '' : ' kg'),
   );
   const texteEcart = $derived.by(() => {
-    if (!ecart) return 'Nouveau';
-    if (tendance.sens === 'stable') return `Stable sur ${ecart.periode}`;
+    if (perime) return `Pas fait depuis le ${tendance.derniere.slice(0, 4) === jour.valeur.slice(0, 4) ? formatDateCourte(tendance.derniere) : formatDateAnnee(tendance.derniere)}`;
+    if (!ecart) return `Première fois le ${formatDateCourte(tendance.premiere)}`;
+    const depuis = ecart.periode.startsWith('depuis') ? ecart.periode : `sur ${ecart.periode}`;
+    if (sens === 'stable') return `Stable ${depuis}`;
     const signe = ecart.v > 0 ? '+' : '−';
-    return `${tendance.sens === 'hausse' ? '↑' : '↓'} ${signe}${nombre(Math.abs(ecart.v), unite === 'reps' ? 0 : tendance.mesure === 'unrm' ? 1 : 2)} ${unite} sur ${ecart.periode}`;
+    return `${sens === 'hausse' ? '↑' : '↓'} ${signe}${nombre(Math.abs(ecart.v), unite === 'reps' ? 0 : tendance.mesure === 'unrm' ? 1 : 2)} ${unite} ${depuis}`;
   });
 </script>
 
 <a class="element tendance" href={`#/progression/${exercice.id}`}>
   <span class="flex1 texte">
     <span class="gras nom">{exercice.nom}</span>
-    <span class={['ecart', tendance.sens]}>{texteEcart}</span>
+    <span class={['ecart', sens]}>{texteEcart}</span>
   </span>
-  <span class={['courbe', tendance.sens]}><MiniCourbe points={tendance.points} largeur={72} /></span>
+  <span class={['courbe', sens]}><MiniCourbe points={tendance.points} largeur={72} /></span>
   <span class="valeur">
     <span class="chiffres gras">{valeur}</span>
     {#if tendance.mesure !== 'unrm'}<span class="petit gris">{libelle}</span>{/if}

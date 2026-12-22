@@ -10,6 +10,7 @@
   let {
     titre = 'Choisir un exercice',
     exclus = [],
+    dejaPris = [],
     muscleInitial = '',
     sousTitre = '',
     multiple = false,
@@ -19,6 +20,8 @@
   }: {
     titre?: string;
     exclus?: number[];
+    /** Remplaçants déjà choisis d'autres fois : en tête de liste. */
+    dejaPris?: number[];
     /** Filtre muscle pré-sélectionné (ex. remplacer un exercice par un autre du même muscle). */
     muscleInitial?: Muscle | '';
     sousTitre?: string;
@@ -49,6 +52,11 @@
   const JAMBES: Muscle[] = ['Quadriceps', 'Ischios', 'Fessiers', 'Mollets', 'Adducteurs', 'Abducteurs'];
   const cible = (m: Muscle | 'Jambes'): Muscle[] => (m === 'Jambes' ? JAMBES : [m]);
   let choisis = $state<number[]>([]);
+  // Filtre choisi d'avance (remplacement) : il doit être visible dans la rangée.
+  let puces = $state<HTMLElement>();
+  $effect(() => {
+    puces?.querySelector('.actif')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  });
 
   function choisir(id: number) {
     if (!multiple) return onchoisir(id);
@@ -67,7 +75,9 @@
     } else if (!principal) return [];
     if (materiel) l = l.filter((e) => e.materiel === materiel);
     const rang = new Map(recents.valeur.map((id, i) => [id, i]));
-    l = [...l].sort((a, b) => (rang.get(a.id!) ?? 99) - (rang.get(b.id!) ?? 99) || a.nom.localeCompare(b.nom, 'fr'));
+    // Déjà pris une autre fois, puis récents ; ceux qui sont déjà dans la séance, à la fin.
+    const place = (e: Exercice) => (exclus.includes(e.id!) ? 200 : dejaPris.includes(e.id!) ? dejaPris.indexOf(e.id!) - 10 : (rang.get(e.id!) ?? 99));
+    l = [...l].sort((a, b) => place(a) - place(b) || a.nom.localeCompare(b.nom, 'fr'));
     // Les muscles principaux comptent aussi dans la recherche (« pec » trouve les pectoraux).
     return rechercher(l, requete, (e) => `${e.nom} ${e.musclesPrincipaux.join(' ')}`);
   }
@@ -110,9 +120,9 @@
     </div>
     <div class="recherche">
       <Icone nom="recherche" taille={20} />
-      <input type="search" placeholder="Rechercher (ex. « dev couche »)" bind:value={requete} autocomplete="off" enterkeyhint="search" />
+      <input type="search" placeholder="Rechercher (ex. « dev couche »)" aria-label="Rechercher un exercice" bind:value={requete} autocomplete="off" enterkeyhint="search" />
     </div>
-    <div class="puces">
+    <div class="puces" bind:this={puces}>
       <button class={['puce', { actif: muscle === '' }]} onclick={() => ((muscle = ''), (voirSecondaires = false))}>Tous</button>
       <button class={['puce', { actif: muscle === 'Jambes' }]} onclick={() => ((muscle = muscle === 'Jambes' ? '' : 'Jambes'), (voirSecondaires = false))}>Jambes</button>
       {#each MUSCLES as m (m)}
@@ -134,7 +144,7 @@
           <span class="flex1">
             <span class="gras">{e.nom}</span>
             <span class="petit gris" style="display:block">
-              {#if !requete && recents.valeur.includes(e.id!)}<span class="recent">Récent.</span>&nbsp;{/if}{e.musclesPrincipaux.join(', ') || '—'}, {e.materiel}{deja ? ', déjà dans la liste' : ''}
+              {#if !requete && dejaPris.includes(e.id!) && !deja}<span class="recent">Déjà pris à la place.</span>&nbsp;{:else if !requete && !deja && recents.valeur.includes(e.id!)}<span class="recent">Récent.</span>&nbsp;{/if}{e.musclesPrincipaux.join(', ') || '—'}, {e.materiel}{deja ? ', déjà dans la liste' : ''}
             </span>
           </span>
           {#if choisis.includes(e.id!)}<span class="marque"><Icone nom="ok" taille={22} /></span>{/if}
@@ -174,7 +184,7 @@
           <span class="vignette plus"><Icone nom="plus" /></span>
           <span class="flex1">
             <span class="gras">Créer « {requete.trim()} »</span>
-            <span class="petit gris" style="display:block">Exercice perso{muscle ? ` · ${muscle}` : ''}{materiel ? ` · ${materiel}` : ''} — modifiable ensuite</span>
+            <span class="petit gris" style="display:block">Exercice perso{muscle ? `, ${muscle.toLowerCase()}` : ''}{materiel ? `, ${materiel.toLowerCase()}` : ''}. Modifiable ensuite.</span>
           </span>
         </button>
       </li>

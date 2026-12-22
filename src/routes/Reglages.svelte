@@ -72,7 +72,7 @@
   <section class="carte">
     <h2>Fin du repos</h2>
     <label class="interrupteur">
-      <span class="flex1">Son</span>
+      <span class="flex1">Son <small class="gris">(muet si l’iPhone est en silencieux)</small></span>
       <input type="checkbox" checked={r.son} onchange={(e) => maj({ son: e.currentTarget.checked })} />
     </label>
     <label class="interrupteur">

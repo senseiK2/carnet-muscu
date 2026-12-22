@@ -17,12 +17,15 @@
   import { minuteur } from '../lib/minuteur.svelte';
   import { activerEcranAllume } from '../lib/wakelock';
   import { ecrire, signalerEchec } from '../lib/secours';
+  import { copierIci } from '../lib/copies';
   import { deverrouillerAudio, vibrer } from '../lib/son';
   import { lireReglages, pasPourMateriel, REGLAGES_DEFAUT, type Reglages } from '../lib/reglages';
   import { ui } from '../lib/ui.svelte';
-  import { erreurSaisie, preRemplir, seriesTravail, suiveurs, conseilCharge } from '../lib/calculs';
+  import { erreurSaisie, preRemplir, seriesPleines, suiveurs } from '../lib/calculs';
+  import { conseilSeance, conseilSuite, montee, type Conseil } from '../lib/coach';
+  import { enSecondes, estIsolation } from '../lib/db';
   import { dateLocale, formatChrono, formatDateCourte, formatDateLongue, formatDuree } from '../lib/dates';
-  import { legendeCharge } from '../lib/disques';
+  import { changerDisques, legendeCharge, poidsBarre } from '../lib/disques';
   import { blocs, normaliser, prochainDuGroupe, type EtatExercice } from '../lib/superset';
   import { arrondi, kg, nombre, serieTexte } from '../lib/format';
   import { seriesTexte } from '../lib/calculs';
@@ -36,7 +39,7 @@
     ordonnerExercices,
     remplacerExercice,
     changerDateSeance,
-    derniereFois,
+    passagesExercice,
     ecrireBrouillon,
     lireBrouillon,
     modifierSerie,
@@ -49,6 +52,7 @@
     terminerSeance,
     validerSerie,
     type Brouillon,
+    type PassageExercice,
   } from '../lib/seance';
   import type { Cardio, Exercice, Modele, Seance, Serie, SerieProposee } from '../lib/types';
   import ChoixExercice from '../components/ChoixExercice.svelte';
@@ -80,7 +84,7 @@
 
   let reglages = $state<Reglages>({ ...REGLAGES_DEFAUT });
   let brouillon = $state<Brouillon | null>(null);
-  let dernieres = $state<Record<number, { series: Serie[]; date?: string }>>({});
+  let dernieres = $state<Record<number, { series: Serie[]; date?: string; passages: PassageExercice[] }>>({});
   let choix = $state<{ exId: number; index: number } | null>(null);
   let outils = $state<number | null>(null);
   let selecteur = $state(false);
@@ -109,9 +113,17 @@
     const avant = s.statut === 'en_cours' ? Date.now() + 60_000 : s.debut;
     for (const exId of s.exercices) {
       if (untrack(() => dernieres[exId]) !== undefined) continue;
-      void derniereFois(exId, avant, id, db, s.modeleId).then((d) => (dernieres[exId] = d));
+      void lireDerniere(exId, avant, s.modeleId).then((d) => (dernieres[exId] = d));
     }
   });
+
+  /** Tout l'historique de l'exercice ; « la dernière fois » est celle du même modèle, sinon la plus récente. */
+  async function lireDerniere(exId: number, avant: number, modeleId?: number) {
+    const passages = await passagesExercice(exId, avant, id);
+    const d = passages.findLast((p) => modeleId !== undefined && p.modeleId === modeleId) ?? passages.at(-1);
+    // Une dégressive n'est pas reprise d'office : elle se rajoute d'un tap après la série.
+    return { series: d?.series.filter((x) => !x.degressive) ?? [], date: d?.date, passages };
+  }
 
   // Écran allumé et chrono pendant une séance en direct.
   $effect(() => {
@@ -188,9 +200,9 @@
     for (let i = 0; i < nb; i++) {
       const serie = v[i];
       const valeurs = serie
-        ? { charge: serie.charge, reps: serie.reps, echauffement: serie.echauffement }
+        ? { charge: serie.charge, reps: serie.reps, echauffement: serie.echauffement, degressive: serie.degressive }
         : (brouillon?.val[exId]?.[i] ?? valeurParDefaut(exId, i));
-      if (!valeurs.echauffement) numero++;
+      if (!valeurs.echauffement && !valeurs.degressive) numero++;
       res.push({ index: i, serie, valeurs, numero });
     }
     return res;
@@ -214,7 +226,10 @@
     }
     // Après un rechargement, l'exercice en cours est celui de la dernière série faite.
     const courant = exoCourant ?? derniere(seriesQ.valeur)?.exerciceId;
-    for (const depart of [...(courant === undefined ? [] : [courant]), ...(seance?.exercices ?? [])]) {
+    // Puis les suivants dans l'ordre, et enfin ceux qu'on avait sautés.
+    const ordre = seance?.exercices ?? [];
+    const k = courant === undefined ? 0 : Math.max(0, ordre.indexOf(courant));
+    for (const depart of [...ordre.slice(k), ...ordre.slice(0, k)]) {
       const g = groupeDe(depart);
       const exId = g ? prochainDuGroupe(g, etatsDe(g), dernierTravail(g))?.id : depart;
       const l = exId === undefined ? undefined : lignes.get(exId)?.find((x) => !x.serie);
@@ -232,7 +247,7 @@
     return l.reduce<Serie | undefined>((m, s) => (!m || s.faiteA > m.faiteA ? s : m), undefined);
   }
   /** Exercice de la dernière série de travail faite dans le superset. */
-  const dernierTravail = (g: number[]) => derniere(seriesQ.valeur.filter((s) => !s.echauffement && g.includes(s.exerciceId)))?.exerciceId;
+  const dernierTravail = (g: number[]) => derniere(seriesPleines(seriesQ.valeur).filter((s) => g.includes(s.exerciceId)))?.exerciceId;
 
   /** Ce qu'il reste à faire par exercice, sans compter la ligne `sauf` (sur le point d'être validée). */
   function etatsDe(g: number[], sauf?: Ligne): Map<number, EtatExercice> {
@@ -302,17 +317,18 @@
   async function corriger(exId: number, l: Ligne, champ: 'charge' | 'reps', valeur: number) {
     const s = l.serie!;
     const ls = lignes.get(exId) ?? [];
-    if (!s.echauffement && correction?.id !== s.id) {
+    const seule = s.echauffement || !!s.degressive || valeur === 0;
+    if (!seule && correction?.id !== s.id) {
       const index = (c: 'charge' | 'reps') => suiveurs(ls, l.index, s, c).map((x) => x.index);
       correction = { id: s.id!, charge: index('charge'), reps: index('reps') };
     }
-    if (brouillon && !s.echauffement) {
+    if (brouillon && !seule) {
       brouillon.val[exId] ??= {};
       for (const i of correction![champ]) if (ls[i] && !ls[i].serie) brouillon.val[exId][i] = suivre(ls[i].valeurs, champ, valeur);
       sauverBrouillon();
     }
     if (valeur < s[champ]) seriesRecord = seriesRecord.filter((x) => x !== s.id);
-    await modifierSerie(s.id!, { [champ]: valeur });
+    await modifierSerie(s.id!, { [champ]: valeur, ...(champ === 'reps' && valeur === 0 ? { echec: true } : {}) });
   }
 
   /** Une série à faire reprend la valeur d'une série précédente. */
@@ -324,7 +340,8 @@
 
   async function ajuster(exId: number, l: Ligne, champ: 'charge' | 'reps', delta: number) {
     const v = { ...l.valeurs };
-    v[champ] = Math.max(champ === 'reps' ? 1 : 0, arrondi(v[champ] + delta));
+    // 0 rep avec une charge : une barre ratée. Au poids du corps, 1 au moins.
+    v[champ] = Math.max(champ === 'reps' && l.valeurs.charge === 0 ? 1 : 0, arrondi(v[champ] + delta));
     if (delta > 0 && erreurSaisie(champ, v[champ], exos.get(exId)?.materiel)) return;
     if (l.serie) await corriger(exId, l, champ, v[champ]);
     else definirValeur(exId, l, v);
@@ -333,7 +350,7 @@
   async function saisir(exId: number, l: Ligne, champ: 'charge' | 'reps', el: HTMLInputElement) {
     const texte = el.value.replace(',', '.').replace(/\s/g, '');
     const n = texte === '' ? NaN : Number(texte);
-    const erreur = erreurSaisie(champ, n, exos.get(exId)?.materiel);
+    const erreur = erreurSaisie(champ, n, exos.get(exId)?.materiel, l.valeurs.charge > 0 ? 0 : 1);
     if (erreur) {
       // On remet l'ancienne valeur et on dit pourquoi.
       el.value = nombre(l.valeurs[champ], 2);
@@ -345,21 +362,38 @@
     else definirValeur(exId, l, v);
   }
 
-  /** Conseil de charge, avant la première série de travail de l'exercice. */
-  function conseilPour(exId: number, l: Ligne) {
-    if (!enDirect || l.serie || l.valeurs.echauffement || validees(exId).some((s) => !s.echauffement)) return null;
+  /** Plus petite charge possible : la barre vide. */
+  const chargeMin = (exId: number) => poidsBarre(exos.get(exId)?.materiel);
+
+  /** Conseil du moment (voir coach.ts) : avant la première série, puis si une série tombe loin du compte. */
+  function conseilPour(exId: number, l: Ligne): Conseil | null {
+    if (!enDirect || l.serie || l.valeurs.echauffement || l.valeurs.degressive) return null;
     const it = itemsModele.get(exId);
-    const c = conseilCharge(dernieres[exId]?.series ?? [], { pas: pas(exId), series: it?.series, repsVisees: it?.reps });
+    const o = { pas: pas(exId), chargeMin: chargeMin(exId) };
+    const faites = seriesPleines(validees(exId));
+    const c = faites.length
+      ? conseilSuite(faites[faites.length - 1], { ...o, visees: it?.reps, prochaine: l.valeurs.charge })
+      : conseilSeance(dernieres[exId]?.passages ?? [], { ...o, aujourdhui: dateLocale(), series: it?.series, repsVisees: it?.reps, modeleId: seance?.modeleId });
     return c && l.valeurs.charge === c.avant && !erreurSaisie('charge', c.charge, exos.get(exId)?.materiel) ? c : null;
   }
 
-  /** Conseil accepté : toutes les séries prévues à l'ancienne charge montent. */
-  function monter(exId: number, c: { avant: number; charge: number }) {
+  /** Conseil accepté : toutes les séries prévues à l'ancienne charge changent. */
+  function suivreConseil(exId: number, c: Conseil) {
     if (!brouillon) return;
     brouillon.val[exId] ??= {};
-    for (const x of lignes.get(exId) ?? [])
-      if (!x.serie && !x.valeurs.echauffement && x.valeurs.charge === c.avant) brouillon.val[exId][x.index] = suivre(x.valeurs, 'charge', c.charge);
+    for (const x of lignes.get(exId) ?? []) {
+      if (x.serie || x.valeurs.echauffement || x.valeurs.degressive || x.valeurs.charge !== c.avant) continue;
+      const w = suivre(x.valeurs, 'charge', c.charge);
+      brouillon.val[exId][x.index] = c.reps === undefined ? w : suivre(w, 'reps', c.reps);
+    }
     sauverBrouillon();
+  }
+
+  /** Menu ⋯ : ferme la feuille, puis fait l'action sur l'exercice (lu avant la fermeture). */
+  function depuisMenu(f: (exId: number) => void) {
+    const exId = outils;
+    outils = null;
+    if (exId !== null) f(exId);
   }
 
   /** Exercice dont on regarde la photo. */
@@ -417,7 +451,11 @@
     // Charge ou reps modifiées : les séries suivantes prévues pareil suivent.
     const ls = lignes.get(exId) ?? [];
     const avant = v.propose ?? v;
-    const suivent = (champ: 'charge' | 'reps') => new Set(v.echauffement || v[champ] === avant[champ] ? [] : suiveurs(ls, l.index, avant, champ));
+    // Reps visées réglées : une série ratée ne change pas l'objectif des suivantes.
+    const seule = v.echauffement || !!v.degressive;
+    const objectif = itemsModele.get(exId)?.reps !== undefined;
+    const suivent = (champ: 'charge' | 'reps') =>
+      new Set(seule || v[champ] === avant[champ] || (champ === 'reps' && (objectif || v.reps === 0)) ? [] : suiveurs(ls, l.index, avant, champ));
     const charges = suivent('charge');
     const repsSuivies = suivent('reps');
     // La série validée passe après celles déjà faites. Si elle n'était pas la première à faire,
@@ -439,10 +477,12 @@
     sauverBrouillon();
     choix = null;
     exoCourant = exId;
+    derniereFaite = null;
     if (suite.enchaine !== undefined) enchaineA = Date.now();
     if (typeof navigator.vibrate === 'function') navigator.vibrate(25);
 
     const { serie, records } = await ecrire(() => validerSerie(id, exId, v));
+    derniereFaite = { exId, id: serie.id! };
     // Repos court après un échauffement (réglable, 0 = pas de minuteur).
     if (enDirect) {
       const duree = v.echauffement ? reglages.reposEchauffement : suite.repos;
@@ -454,7 +494,18 @@
     if (records.length) {
       // Le record est marqué sur la ligne ; le message reste court et en bas.
       seriesRecord = [...seriesRecord, serie.id!];
-      toasts.afficher(`Record : ${serieTexte(v.charge, v.reps)}`, { type: 'record', duree: 3500 });
+      const temps = enSecondes(exos.get(exId));
+      const r = records[0];
+      const ancien = r.type === 'reps' || r.type === 'endurance' ? `${r.ancien}${temps ? ' s' : ' reps'}` : `${kg(Math.round(r.ancien * 10) / 10)} kg`;
+      // Pendant le repos, le disque l'annonce ; sans repos, un message.
+      if (ui.reposPlein) {
+        const reps = `${v.reps} ${temps ? 's' : v.reps > 1 ? 'reps' : 'rep'}`;
+        ui.exploit = {
+          serie: v.charge > 0 ? `${kg(v.charge)} kg` : reps,
+          reps: v.charge > 0 ? reps : '',
+          avant: r.type === 'unrm' && !estIsolation(exos.get(exId)) ? `max estimé, avant ${ancien}` : r.type === 'unrm' ? 'ta meilleure série' : `avant ${ancien}`,
+        };
+      } else toasts.afficher(`Record : ${serieTexte(v.charge, v.reps, temps)}`, { type: 'record', duree: 3500 });
       vibrer([60, 60, 60, 60, 120]);
     }
     await tick();
@@ -490,24 +541,92 @@
     enRepos = plein;
   });
 
-  /** Ajoute une série d'échauffement juste avant la prochaine série à faire (≈ 50 % de la charge). */
-  function ajouterEchauffement(exId: number) {
+  /** Insère des séries à faire à un rang donné ; les suivantes gardent leurs valeurs. */
+  function inserer(exId: number, position: number, nouvelles: SerieProposee[]) {
     if (!brouillon) return;
     const ls = lignes.get(exId) ?? [];
-    const k = ls.findIndex((l) => !l.serie);
-    const position = k < 0 ? ls.length : k;
-    const suivante = ls[position]?.valeurs ?? ls.at(-1)?.valeurs ?? valeurParDefaut(exId, 0);
-    const p = pas(exId);
-    const charge = suivante.charge > 0 ? Math.max(0, arrondi(Math.round((suivante.charge * 0.5) / p) * p)) : 0;
-    // Les séries à faire décalées gardent leurs valeurs actuelles.
-    const nouveau: Record<number, SerieProposee> = {};
-    for (const l of ls) if (!l.serie) nouveau[l.index >= position ? l.index + 1 : l.index] = { ...l.valeurs };
-    nouveau[position] = { charge, reps: 10, echauffement: true };
-    brouillon.val[exId] = nouveau;
-    brouillon.nb[exId] = ls.length + 1;
+    const val: Record<number, SerieProposee> = {};
+    for (const l of ls) if (!l.serie) val[l.index >= position ? l.index + nouvelles.length : l.index] = { ...l.valeurs };
+    nouvelles.forEach((v, i) => (val[position + i] = v));
+    brouillon.val[exId] = val;
+    brouillon.nb[exId] = ls.length + nouvelles.length;
     sauverBrouillon();
     choix = { exId, index: position };
   }
+
+  const echauffementsAFaire = (exId: number) => (lignes.get(exId) ?? []).filter((l) => !l.serie && l.valeurs.echauffement);
+
+  /** Un tap pose la montée en charge avant la première série ; un second la retire. */
+  function basculerMontee(exId: number) {
+    if (!brouillon) return;
+    const ls = lignes.get(exId) ?? [];
+    const dejaLa = echauffementsAFaire(exId);
+    if (dejaLa.length) {
+      const reste = ls.filter((l) => l.serie || !l.valeurs.echauffement);
+      const val: Record<number, SerieProposee> = {};
+      reste.forEach((l, i) => {
+        if (!l.serie) val[i] = { ...l.valeurs };
+      });
+      brouillon.val[exId] = val;
+      brouillon.nb[exId] = reste.length;
+      choix = null;
+      sauverBrouillon();
+      return;
+    }
+    const k = ls.findIndex((l) => !l.serie);
+    const position = k < 0 ? ls.length : k;
+    const but = ls[position]?.valeurs ?? valeurParDefaut(exId, 0);
+    const e = exos.get(exId);
+    // Muscle déjà travaillé aujourd'hui : un seul palier suffit.
+    const muscles = (x?: Exercice) => [...(x?.musclesPrincipaux ?? []), ...(x?.musclesSecondaires ?? [])];
+    const chauds = new Set(seriesPleines(seriesQ.valeur).filter((s) => s.exerciceId !== exId).flatMap((s) => muscles(exos.get(s.exerciceId))));
+    const paliers = montee(but.charge, but.reps, { pas: pas(exId), barre: chargeMin(exId), dejaChaud: e?.musclesPrincipaux.some((m) => chauds.has(m)) });
+    if (paliers.length === 0) {
+      toasts.afficher(but.charge > 0 ? 'Déjà léger : pas besoin d’échauffement' : 'Fais quelques reps faciles pour t’échauffer');
+      return;
+    }
+    inserer(exId, position, paliers.map((p) => ({ ...p, echauffement: true })));
+  }
+
+  // ——— La série qu'on vient de faire, corrigeable depuis le repos ———
+
+  let derniereFaite = $state<{ exId: number; id: number } | null>(null);
+
+  /** Dégressive : environ 20 % de moins, enchaînée tout de suite. */
+  function degresser(exId: number, s: Serie) {
+    const p = pas(exId);
+    const charge = Math.max(chargeMin(exId) ?? p, arrondi(Math.floor((s.charge * 0.8) / p + 1e-9) * p));
+    const place = validees(exId).length;
+    void minuteur.passer();
+    ui.reposPlein = false;
+    exoCourant = exId;
+    inserer(exId, place, [{ charge, reps: Math.max(1, s.reps), echauffement: false, degressive: true }]);
+  }
+
+  async function basculerEchec(s: Serie) {
+    await modifierSerie(s.id!, { echec: !s.echec });
+  }
+
+  $effect(() => {
+    const f = derniereFaite;
+    const s = f && seriesQ.valeur.find((x) => x.id === f.id);
+    if (!enDirect || !f || !s) {
+      ui.faite = null;
+      return;
+    }
+    const l = lignes.get(f.exId)?.find((x) => x.serie?.id === s.id);
+    ui.faite = {
+      texte: `Fait : ${serieTexte(s.charge, s.reps, enSecondes(exos.get(f.exId)))}`,
+      echec: !!s.echec && s.reps > 0,
+      ...(s.echauffement || s.reps === 0 ? {} : { basculerEchec: () => void basculerEchec(s) }),
+      ...(s.echauffement || s.charge <= (chargeMin(f.exId) ?? pas(f.exId)) ? {} : { degressive: () => degresser(f.exId, s) }),
+      annuler: () => {
+        void minuteur.passer();
+        derniereFaite = null;
+        if (l) void supprimerLigne(f.exId, l);
+      },
+    };
+  });
 
   async function supprimerLigne(exId: number, l: Ligne) {
     if (!brouillon) return;
@@ -519,7 +638,7 @@
       const nb = brouillon.nb[exId];
       const place = validees(exId).filter((x) => x.id !== s.id).length;
       brouillon.nb[exId] = Math.max(nb ?? 0, lignes.get(exId)?.length ?? 0, place + 1);
-      brouillon.val[exId] = { ...brouillon.val[exId], [place]: { charge: s.charge, reps: s.reps, echauffement: s.echauffement } };
+      brouillon.val[exId] = { ...brouillon.val[exId], [place]: { charge: s.charge, reps: s.reps, echauffement: s.echauffement, ...(s.degressive ? { degressive: true } : {}) } };
       sauverBrouillon();
       toasts.afficher('Série supprimée', { annuler: () => restaurerSerie(s) });
       return;
@@ -556,7 +675,7 @@
     if (ancien === null) return;
     const a = await remplacerExercice(id, ancien, nouveauId);
     brouillon = await lireBrouillon(id);
-    if (dernieres[nouveauId] === undefined) dernieres[nouveauId] = await derniereFois(nouveauId, Date.now() + 60_000, id, db, seance?.modeleId);
+    if (dernieres[nouveauId] === undefined) dernieres[nouveauId] = await lireDerniere(nouveauId, Date.now() + 60_000, seance?.modeleId);
     choix = null;
     toasts.afficher(`${exos.get(ancien)?.nom ?? 'Exercice'} → ${exos.get(nouveauId)?.nom ?? 'exercice'}`, {
       annuler: async () => {
@@ -568,6 +687,16 @@
     defilerVersFocus(nouveauId);
   }
 
+  /** Par quoi on a déjà remplacé cet exercice : proposé en premier. */
+  const remplacants = live(() => {
+    const ancien = remplacement;
+    return async () => {
+      if (ancien === null) return [];
+      const l = await db.seances.filter((s) => s.remplacements?.[ancien] !== undefined).toArray();
+      return [...new Set(l.sort((a, b) => b.debut - a.debut).map((s) => s.remplacements![ancien]))].slice(0, 3);
+    };
+  }, [] as number[]);
+
   /** Exercice écourté : les séries faites restent, les autres sortent du plan. */
   function arreterLa(exId: number) {
     outils = null;
@@ -575,7 +704,7 @@
     const nb = brouillon.nb[exId];
     const val = $state.snapshot(brouillon.val[exId]);
     const n = validees(exId).length;
-    const faites = seriesTravail(validees(exId)).length;
+    const faites = seriesPleines(validees(exId)).length;
     brouillon.nb[exId] = n;
     delete brouillon.val[exId];
     choix = null;
@@ -610,7 +739,11 @@
     await minuteur.passer();
     ui.termineeId = id;
     const garde = await terminerSeance(id);
-    if (garde) aller(`/resume/${id}`, true);
+    if (garde) {
+      aller(`/resume/${id}`, true);
+      // Copie automatique, une fois le résumé affiché.
+      setTimeout(() => void copierIci(), 1500);
+    }
     else {
       toasts.afficher('Séance vide : rien n’a été enregistré');
       aller('/', true);
@@ -646,18 +779,18 @@
   }
 
   const titre = $derived(modeleQ.valeur?.nom ?? 'Séance libre');
-  const nbFaites = $derived(seriesTravail(seriesQ.valeur).length);
+  const nbFaites = $derived(seriesPleines(seriesQ.valeur).length);
   /** Séries de travail prévues (validées + à faire), pour « 5/21 séries ». */
   const nbPrevues = $derived.by(() => {
     let n = 0;
-    for (const ls of lignes.values()) n += ls.filter((l) => !l.valeurs.echauffement).length;
+    for (const ls of lignes.values()) n += seriesPleines(ls.map((l) => l.valeurs)).length;
     return Math.max(n, nbFaites);
   });
 
   /** Séries de travail encore à faire. */
   const restantes = $derived.by(() => {
     let n = 0;
-    for (const ls of lignes.values()) n += ls.filter((l) => !l.serie && !l.valeurs.echauffement).length;
+    for (const ls of lignes.values()) n += seriesPleines(ls.filter((l) => !l.serie).map((l) => l.valeurs)).length;
     return n;
   });
   const toutFait = $derived(restantes === 0 && nbFaites > 0);
@@ -678,11 +811,13 @@
 
   /** Série équivalente de la dernière fois : même rang, échauffements et travail comptés à part. */
   function precedente(exId: number, ls: Ligne[], l: Ligne): Serie | undefined {
-    const rang = ls.filter((x) => x.index < l.index && x.valeurs.echauffement === l.valeurs.echauffement).length;
+    if (l.valeurs.degressive) return undefined;
+    const rang = ls.filter((x) => x.index < l.index && !x.valeurs.degressive && x.valeurs.echauffement === l.valeurs.echauffement).length;
     return dernieres[exId]?.series.filter((x) => x.echauffement === l.valeurs.echauffement)[rang];
   }
 
-  const courte = (v: { charge: number; reps: number }) => (v.charge === 0 ? `${v.reps} reps` : `${kg(v.charge)} × ${v.reps}`);
+  const courte = (v: { charge: number; reps: number }, temps = false) => (v.charge === 0 ? `${v.reps} ${temps ? 's' : 'reps'}` : `${kg(v.charge)} × ${v.reps}`);
+  const nomLigne = (l: Ligne) => (l.valeurs.echauffement ? 'Échauffement' : l.valeurs.degressive ? 'Dégressive' : `Série ${l.numero}`);
 
   /** Largeur du champ : juste ses chiffres, pour que l'unité reste collée. */
   const largeur = (t: string) => `${t.length - (t.includes(',') ? 0.5 : 0)}ch`;
@@ -701,21 +836,26 @@
     }
     const nom = exos.get(f.exId)?.nom ?? 'Exercice';
     const materiel = exos.get(f.exId)?.materiel;
+    const temps = enSecondes(exos.get(f.exId));
+    // Même exercice à la barre : ce qu'il faut changer depuis la série précédente.
+    const barre = poidsBarre(materiel);
+    const faite = validees(f.exId).at(-1);
     const legende = materiel?.startsWith('Barre') ? legendeCharge(l.valeurs.charge, materiel) : '';
     const enchaine = suiteSuperset(f.exId, l).enchaine;
     const v2 = enchaine === undefined ? undefined : lignes.get(enchaine)?.find((x) => !x.serie)?.valeurs;
     ui.ensuite = {
-      puis: v2 ? `${exos.get(enchaine!)?.nom ?? 'Exercice'}, ${serieTexte(v2.charge, v2.reps).replace(/ /g, '\u00a0')}` : undefined,
-      numero: l.valeurs.echauffement ? 'Échauffement' : `Série ${l.numero}`,
-      serie: serieTexte(l.valeurs.charge, l.valeurs.reps),
+      puis: v2 ? `${exos.get(enchaine!)?.nom ?? 'Exercice'}, ${serieTexte(v2.charge, v2.reps, enSecondes(exos.get(enchaine!))).replace(/ /g, '\u00a0')}` : undefined,
+      numero: nomLigne(l),
+      serie: serieTexte(l.valeurs.charge, l.valeurs.reps, temps),
+      disques: faite && barre !== undefined ? changerDisques(faite.charge, l.valeurs.charge, barre) : undefined,
       detail: legende ? `${nom}. ${legende}` : nom,
-      texte: `${nom} · ${serieTexte(l.valeurs.charge, l.valeurs.reps)}${l.valeurs.echauffement ? ' (échauff.)' : ''}`,
+      texte: `${nom}, ${serieTexte(l.valeurs.charge, l.valeurs.reps, temps)}${l.valeurs.echauffement ? ' (échauff.)' : ''}`,
       cible: 'panneau-actif',
     };
   });
 
   function texteResume(exId: number): string {
-    return seriesTexte(validees(exId).filter((s) => !s.echauffement), kg);
+    return seriesTexte(validees(exId).filter((s) => !s.echauffement), kg, enSecondes(exos.get(exId)));
   }
 
   function finSaisie(ev: KeyboardEvent) {
@@ -734,9 +874,13 @@
           <h1>{titre}</h1>
           <div class="petit gris chiffres">
             {#if enDirect}
-              {formatDuree(maintenant - seance.debut)} · <strong class="compte">{nbFaites}/{nbPrevues}</strong> séries
+              {#if minuteur.finiA && maintenant - minuteur.finiA > 15_000 && !minuteur.etat}
+                <strong class="fini">Repos fini depuis {formatChrono((maintenant - minuteur.finiA) / 1000)}</strong>, <span class="compte">{nbFaites}/{nbPrevues}</span>
+              {:else}
+                {formatDuree(maintenant - seance.debut)}, <strong class="compte">{nbFaites}/{nbPrevues}</strong> séries
+              {/if}
             {:else}
-              {formatDateLongue(seance.date)} · {nbFaites} série{nbFaites > 1 ? 's' : ''}
+              {formatDateLongue(seance.date)}, {nbFaites} série{nbFaites > 1 ? 's' : ''}
             {/if}
           </div>
         </div>
@@ -768,52 +912,38 @@
           <div class="tete-exo">
             {#if actif}
               <button class="flex1 voir-exo" disabled={!e} aria-label={`${e?.nom ?? 'Exercice supprimé'}, voir l’exercice`} onclick={() => (fiche = exId)}>
-                <h2 class={['nom', { long: (e?.nom.length ?? 0) > 20 }]}>{e?.nom ?? 'Exercice supprimé'}</h2>
+                <h2 class="nom">{e?.nom ?? 'Exercice supprimé'}</h2>
                 {#if e}<Icone nom="aide" taille={22} />{/if}
               </button>
             {:else}
               <button class="flex1 resume-exo" onclick={() => ouvrir(exId)}>
                 <h2 class="nom">{e?.nom ?? 'Exercice supprimé'}</h2>
-                <span class="fait"
+                <span class={['fait', { court: !ls.some((x) => x.serie) }]}
                   >{ls.some((x) => x.serie) ? texteResume(exId) || 'échauffement fait' : `${ls.length} × ${ls[0]?.valeurs.reps ?? 0}`}{#if !estTermine(exId) && ls.some((x) => x.serie)}{`, reste ${ls.filter((x) => !x.serie).length}`}{/if}</span
                 >
               </button>
             {/if}
-            <button class="btn icone discret" aria-label="Options de l’exercice" aria-expanded={outils === exId} onclick={() => (outils = outils === exId ? null : exId)}>
+            <button class="btn icone discret" aria-label="Options de l’exercice" aria-expanded={outils === exId} onclick={() => (outils = exId)}>
               <Icone nom="points" />
             </button>
           </div>
-
-          {#if outils === exId}
-            <div class="outils">
-              <Vignette exercice={e} taille={52} />
-              <button class="btn" onclick={() => ((outils = null), (remplacement = exId))}>Remplacer</button>
-              <button class="btn" disabled={blocs(seance.exercices, groupes).length < 2} onclick={() => ((outils = null), (reorganiser = true))}>Réordonner</button>
-              <button class="btn" onclick={() => ((outils = null), (lierAvec = exId))}>Superset avec…</button>
-              {#if g}<button class="btn" onclick={() => sortir(exId)}>Sortir du superset</button>{/if}
-              {#if ls.some((x) => x.serie) && !estTermine(exId)}<button class="btn" onclick={() => arreterLa(exId)}>Je m’arrête là</button>{/if}
-              <button class="btn danger" onclick={() => retirer(exId)}>Retirer</button>
-              <div class="repos">
-                <span class="gris">Repos</span>
-                <button class="btn" aria-label="Repos −15 s" onclick={() => changerRepos(exId, -15)}>−15</button>
-                <span class="chiffres">{formatChrono(reposDe(exId))}</span>
-                <button class="btn" aria-label="Repos +15 s" onclick={() => changerRepos(exId, 15)}>+15</button>
-              </div>
-            </div>
-          {/if}
 
           {#if l}
             {const charge = $derived(nombre(l.valeurs.charge, 2))}
             {const reps = $derived(String(l.valeurs.reps))}
             {const deja = $derived(dernieres[exId])}
             {const enchaine = $derived(l.serie ? undefined : suiteSuperset(exId, l).enchaine)}
+            {const temps = $derived(enSecondes(e))}
+            {const suivante = $derived(ls.find((x) => !x.serie))}
+            {#if e?.note}<button class="note" onclick={() => (fiche = exId)}>{e.note}</button>{/if}
             <Charge charge={l.valeurs.charge} reps={l.valeurs.reps} materiel={e?.materiel} />
             <div class="tete-panneau">
               <strong>{legendeCharge(l.valeurs.charge, e?.materiel)}</strong>
-              <span class="gris">{g ? `Superset, ${l.valeurs.echauffement ? 'échauffement' : `série ${l.numero}`}` : l.valeurs.echauffement ? 'Échauffement' : `Série ${l.numero}`}</span>
+              <span class="gris">{g ? `Superset, ${nomLigne(l).toLowerCase()}` : nomLigne(l)}{l.serie ? ', déjà faite' : l.valeurs.degressive ? ', sans repos' : ''}</span>
             </div>
 
-            <div class="reglage">
+            <div class={['reglages', { corps: l.valeurs.charge === 0 }]}>
+            <div class="reglage charge-kg">
               <button class="btn pas" aria-label={`Moins ${nombre(pas(exId), 2)} kg`} onclick={() => ajuster(exId, l, 'charge', -pas(exId))}>−</button>
               <label class={['valeur poids', { long: charge.length > 4 }]}>
                 <input
@@ -830,22 +960,23 @@
               </label>
               <button class="btn pas" aria-label={`Plus ${nombre(pas(exId), 2)} kg`} onclick={() => ajuster(exId, l, 'charge', pas(exId))}>+</button>
             </div>
-            <div class="reglage">
-              <button class="btn pas" aria-label="Une rep de moins" onclick={() => ajuster(exId, l, 'reps', -reglages.pasReps)}>−</button>
+            <div class="reglage nb-reps">
+              <button class="btn pas" aria-label={temps ? '5 secondes de moins' : 'Une rep de moins'} onclick={() => ajuster(exId, l, 'reps', temps ? -5 : -reglages.pasReps)}>−</button>
               <label class="valeur">
                 <input
                   inputmode="numeric"
                   enterkeyhint="done"
-                  aria-label="Répétitions"
+                  aria-label={temps ? 'Secondes' : 'Répétitions'}
                   value={reps}
                   style:width={largeur(reps)}
                   onchange={(ev) => saisir(exId, l, 'reps', ev.currentTarget)}
                   onfocus={(ev) => ev.currentTarget.select()}
                   onkeydown={finSaisie}
                 />
-                <span>reps</span>
+                <span>{temps ? 's' : 'reps'}</span>
               </label>
-              <button class="btn pas" aria-label="Une rep de plus" onclick={() => ajuster(exId, l, 'reps', reglages.pasReps)}>+</button>
+              <button class="btn pas" aria-label={temps ? '5 secondes de plus' : 'Une rep de plus'} onclick={() => ajuster(exId, l, 'reps', temps ? 5 : reglages.pasReps)}>+</button>
+            </div>
             </div>
 
             <div class="tableau">
@@ -858,13 +989,13 @@
                   {const avant = $derived(precedente(exId, ls, x))}
                   {const record = $derived(!!x.serie && seriesRecord.includes(x.serie.id!))}
                   <button
-                    class={['rangee', { validee: !!x.serie, 'a-faire': !x.serie && x.index !== l.index, active: x.index === l.index, record }]}
+                    class={['rangee', { validee: !!x.serie, 'a-faire': !x.serie && x.index !== l.index, active: x.index === l.index, record, echec: x.serie?.echec }]}
                     aria-current={x.index === l.index ? 'step' : undefined}
-                    aria-label={`${x.valeurs.echauffement ? 'Échauffement' : `Série ${x.numero}`}, ${serieTexte(x.valeurs.charge, x.valeurs.reps)}, ${x.serie ? 'faite' : 'à faire'}${record ? ', record' : ''}`}
+                    aria-label={`${nomLigne(x)}, ${serieTexte(x.valeurs.charge, x.valeurs.reps, temps)}, ${x.serie ? 'faite' : 'à faire'}${x.serie?.echec ? ', échec' : ''}${record ? ', record' : ''}`}
                     onclick={() => (choix = { exId, index: x.index })}
                   >
-                    <span class="jour">{x.valeurs.echauffement ? 'É ' : ''}{courte(x.valeurs)}</span>
-                    {#if deja?.date}<span class="avant">{avant ? courte(avant) : '–'}</span>{/if}
+                    <span class="jour">{x.valeurs.echauffement ? 'É ' : x.valeurs.degressive ? 'D ' : ''}{courte(x.valeurs, temps)}</span>
+                    {#if deja?.date}<span class="avant">{avant ? courte(avant, temps) : x.valeurs.degressive ? '' : '–'}</span>{/if}
                   </button>
                 {/each}
               </div>
@@ -874,28 +1005,35 @@
             {const conseil = $derived(conseilPour(exId, l))}
             {#if conseil}
               <div class="conseil">
-                <span>{conseil.reps} reps tenues partout la dernière fois.</span>
-                <button class="btn" onclick={() => monter(exId, conseil)}>Essayer {kg(conseil.charge)} kg</button>
+                <span>{conseil.raison}</span>
+                <button class="btn" onclick={() => suivreConseil(exId, conseil)}>{conseil.verbe} {kg(conseil.charge)} kg</button>
               </div>
             {/if}
 
             {#if l.serie}
-              <button class="btn bloc valider" onclick={() => (choix = null)}>OK</button>
+              <button class="btn bloc valider" onclick={() => (choix = null)}>{suivante ? `Revenir à ${suivante.valeurs.echauffement ? 'l’échauffement' : suivante.valeurs.degressive ? 'la dégressive' : `la série ${suivante.numero}`}` : 'OK'}</button>
             {:else}
               <button class="btn primaire bloc valider" onclick={() => valider(exId, l)}
-                ><span>Valider {l.valeurs.echauffement ? 'l’échauffement' : `la série ${l.numero}`}</span>
+                ><span>{l.valeurs.reps === 0 ? 'Noter la barre ratée' : `Valider ${l.valeurs.echauffement ? 'l’échauffement' : l.valeurs.degressive ? 'la dégressive' : `la série ${l.numero}`}`}</span>
                 {#if enchaine !== undefined}<span class="puis">puis {exos.get(enchaine)?.nom ?? 'Exercice'}, sans repos</span>{/if}</button
               >
             {/if}
 
             <div class="ajouts">
-              <button class="btn discret ajout" onclick={() => ajouterSerie(exId)}>+ Série</button>
-              <button class="btn discret ajout" onclick={() => ajouterEchauffement(exId)}>+ Échauffement</button>
               {#if l.serie}
-                <!-- Correction après coup ; pour ajouter un échauffement : « + Échauffement ». -->
-                <button class={['btn discret ajout ech', { actif: l.valeurs.echauffement }]} aria-pressed={l.valeurs.echauffement} onclick={() => basculerEchauffement(exId, l)}>Échauff.</button>
+                <!-- Correction après coup. -->
+                {#if l.serie.reps > 0 && !l.serie.echauffement}
+                  <button class={['btn discret ajout ech', { actif: l.serie.echec }]} aria-pressed={!!l.serie.echec} onclick={() => basculerEchec(l.serie!)}>Échec</button>
+                {/if}
+                <button class={['btn discret ajout ech', { actif: l.valeurs.echauffement }]} aria-pressed={l.valeurs.echauffement} onclick={() => basculerEchauffement(exId, l)}>Échauffement</button>
+                <button class="btn discret ajout danger" aria-label="Supprimer la série" onclick={() => supprimerLigne(exId, l)}>Supprimer</button>
+              {:else}
+                <button class="btn discret ajout" onclick={() => ajouterSerie(exId)}>+ Série</button>
+                <button class="btn discret ajout" aria-label="Retirer cette série" onclick={() => supprimerLigne(exId, l)}>− Série</button>
+                {#if !ls.some((x) => x.serie && !x.valeurs.echauffement) && l.valeurs.charge > 0}
+                  <button class="btn discret ajout" onclick={() => basculerMontee(exId)}>{echauffementsAFaire(exId).length ? '− Échauffement' : '+ Échauffement'}</button>
+                {/if}
               {/if}
-              <button class="btn discret ajout danger" aria-label={l.serie ? 'Supprimer la série' : 'Retirer cette série'} onclick={() => supprimerLigne(exId, l)}>{l.serie ? 'Supprimer' : 'Retirer'}</button>
             </div>
           {/if}
         </div>
@@ -913,7 +1051,7 @@
           <FormCardio cardio={c} seanceId={id} date={seance.date} onfini={() => (formCardio = null)} />
         {:else}
           <button class="element" onclick={() => (formCardio = c)}>
-            <span class="flex1"><span class="gras">{c.type}</span> · {Math.round(c.dureeSec / 60)} min{c.distanceM ? ` · ${nombre(c.distanceM / 1000, 2)} km` : ''}</span>
+            <span class="flex1"><span class="gras">{c.type}</span>, {Math.round(c.dureeSec / 60)} min{c.distanceM ? `, ${nombre(c.distanceM / 1000, 2)} km` : ''}</span>
             <Icone nom="crayon" taille={18} />
           </button>
         {/if}
@@ -928,7 +1066,7 @@
     <div class="pile fin">
       {#if enDirect}
         <button class={['btn bloc grand', { primaire: toutFait }]} onclick={demanderFin}>Terminer la séance</button>
-        <button class="btn bloc danger discret" onclick={demanderAbandon}>Abandonner la séance</button>
+        <button class="btn bloc danger discret" onclick={demanderAbandon}>Supprimer la séance</button>
       {:else}
         <button class="btn bloc grand" onclick={() => aller('/historique')}>Fermer</button>
         <button class="btn bloc danger discret" onclick={demanderAbandon}>Supprimer la séance</button>
@@ -945,6 +1083,7 @@
       titre="Remplacer l’exercice"
       sousTitre={ancien ? `À la place de : ${ancien.nom}` : ''}
       muscleInitial={ancien?.musclesPrincipaux[0] ?? ''}
+      dejaPris={remplacants.valeur}
       exclus={seance.exercices}
       onchoisir={remplacer}
       onfermer={() => (remplacement = null)}
@@ -975,7 +1114,31 @@
     </div>
   {/if}
   {#if fiche !== null && exos.get(fiche)}
-    <FicheExercice exercice={exos.get(fiche)!} onfermer={() => (fiche = null)} />
+    <FicheExercice exercice={exos.get(fiche)!} passages={dernieres[fiche]?.passages} onfermer={() => (fiche = null)} />
+  {/if}
+  {#if outils !== null}
+    {const exId = $derived(outils)}
+    {const ls = $derived(lignes.get(exId) ?? [])}
+    <div class="fond-feuille" role="presentation" onclick={() => (outils = null)}></div>
+    <div class="feuille outils" role="dialog" aria-modal="true" aria-labelledby="titre-outils">
+      <h2 id="titre-outils">{exos.get(exId)?.nom ?? 'Exercice supprimé'}</h2>
+      <div class="actions">
+        <button class="btn" onclick={() => depuisMenu((x) => (remplacement = x))}>Remplacer</button>
+        <button class="btn" disabled={blocs(seance.exercices, groupes).length < 2} onclick={() => depuisMenu(() => (reorganiser = true))}>Réordonner</button>
+        <button class="btn" onclick={() => depuisMenu((x) => (lierAvec = x))}>Superset avec…</button>
+        {#if groupeDe(exId)}<button class="btn" onclick={() => sortir(exId)}>Sortir du superset</button>{/if}
+        {#if ls.some((x) => x.serie) && !estTermine(exId)}<button class="btn" onclick={() => arreterLa(exId)}>Je m’arrête là</button>{/if}
+        <button class="btn" onclick={() => depuisMenu((x) => (fiche = x))}>Photo et note</button>
+      </div>
+      <div class="repos">
+        <span class="flex1">Repos entre les séries</span>
+        <button class="btn" aria-label="Repos −15 s" onclick={() => changerRepos(exId, -15)}>−15</button>
+        <span class="chiffres">{formatChrono(reposDe(exId))}</span>
+        <button class="btn" aria-label="Repos +15 s" onclick={() => changerRepos(exId, 15)}>+15</button>
+      </div>
+      <button class="btn bloc danger discret" onclick={() => retirer(exId)}>Retirer l’exercice</button>
+      <button class="btn bloc" onclick={() => (outils = null)}>Fermer</button>
+    </div>
   {/if}
   {#if confirmerFin}
     <div class="fond-feuille" role="presentation" onclick={() => (confirmerFin = false)}></div>
@@ -1015,10 +1178,6 @@
   .seance.direct {
     /* Pas de barre d'onglets : place pour le minuteur en bas. */
     padding-bottom: calc(var(--bas) + 80px);
-  }
-  /* Repos réduit en barre : le dessin rapetisse pour laisser « Valider » visible. */
-  .serre :global(.charge) {
-    height: 84px;
   }
   .collant {
     position: sticky;
@@ -1103,11 +1262,11 @@
   }
   .exo.actif {
     border: 0;
-    padding-bottom: 20px;
+    padding-bottom: 4px;
   }
   .exo,
   .panneau {
-    scroll-margin-top: calc(var(--haut) + 76px);
+    scroll-margin-top: calc(var(--haut) + 71px);
   }
   .tete-exo {
     display: flex;
@@ -1115,9 +1274,9 @@
     gap: 8px;
   }
   .panneau .nom {
-    font-size: 2.35rem;
+    font-size: 2rem;
     line-height: 1;
-    padding: 8px 0;
+    padding: 6px 0;
   }
   .voir-exo {
     display: flex;
@@ -1141,7 +1300,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    margin-top: 8px;
+    margin-bottom: 10px;
   }
   .conseil .btn {
     flex: none;
@@ -1167,28 +1326,22 @@
     text-align: right;
     color: var(--gris);
   }
+  .fait.court {
+    white-space: nowrap;
+  }
   .termine .nom {
     color: var(--gris);
   }
   .termine .fait {
     color: var(--texte);
   }
-  .panneau .nom.long {
-    font-size: 1.8rem;
-    padding: 0;
-  }
   .panneau .nom {
     color: var(--texte);
   }
-  .outils {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    padding: 0 0 12px;
-  }
-  .outils .btn {
-    padding: 0 12px;
+  .actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
   }
   .repos {
     display: flex;
@@ -1207,6 +1360,41 @@
     align-items: center;
     justify-content: space-between;
     margin-top: 2px;
+  }
+  .reglages {
+    display: flex;
+    flex-direction: column;
+  }
+  /* Hauteur fixe : les boutons ne bougent pas quand le nombre change de taille. */
+  .charge-kg {
+    height: calc(7.2rem * 1.02);
+  }
+  /* Sans charge, ce sont les reps qui comptent : elles passent au-dessus, en grand. */
+  .corps .nb-reps {
+    order: -1;
+    height: calc(7.2rem * 1.02);
+  }
+  .corps .nb-reps .valeur {
+    font-size: 7.2rem;
+  }
+  .corps .charge-kg {
+    height: auto;
+  }
+  .corps .charge-kg .valeur.poids {
+    font-size: 2.9rem;
+  }
+  .note {
+    display: block;
+    width: 100%;
+    margin-top: -4px;
+    padding: 0 0 8px;
+    border: 0;
+    background: none;
+    color: var(--texte-2);
+    text-align: left;
+  }
+  .fini {
+    color: var(--accent);
   }
   .pas {
     flex: none;
@@ -1238,7 +1426,7 @@
     border: 0;
     border-radius: 6px;
     background: transparent;
-    text-align: center;
+    text-align: right;
     font-size: inherit;
     font-weight: 800;
     line-height: 1;
@@ -1259,7 +1447,7 @@
     width: 52px;
     display: flex;
     flex-direction: column;
-    padding-top: 5px;
+    padding-top: 7px;
     line-height: 26px;
     white-space: nowrap;
   }
@@ -1298,8 +1486,48 @@
   .record {
     border-top-color: var(--or);
   }
+  .echec .jour {
+    text-decoration: underline wavy var(--orange) 1.5px;
+    text-underline-offset: 3px;
+  }
   .premiere {
     margin: 0;
+  }
+  /* L'exercice en cours occupe tout l'écran : le dessin prend la place qui reste, « Valider »
+     et les ± ne bougent donc jamais. En bas dépasse le nom de l'exercice suivant. */
+  .direct .panneau {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100dvh - var(--haut) - var(--bas) - 71px - 34px);
+  }
+  .direct.serre .panneau {
+    min-height: calc(100dvh - var(--haut) - var(--bas) - 71px - 66px);
+  }
+  .direct .panneau > :global(*) {
+    flex: none;
+  }
+  .direct .panneau > :global(.charge) {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 56px;
+    max-height: 280px;
+  }
+  .direct .panneau > .valider {
+    margin-top: auto;
+  }
+  .direct .tableau {
+    margin-bottom: 10px;
+  }
+  /* « Valider » reste toujours à l'écran, au-dessus de la barre de repos s'il y en a une. */
+  .direct .valider {
+    position: sticky;
+    bottom: calc(var(--bas) + 8px);
+    z-index: 3;
+    box-shadow: 0 0 0 8px var(--fond);
+    clip-path: inset(-8px 0 -40px);
+  }
+  .direct.serre .valider {
+    bottom: calc(var(--bas) + 70px);
   }
   .valider {
     flex-direction: column;
@@ -1382,8 +1610,15 @@
     .valeur.poids.long {
       font-size: 4.2rem;
     }
-    .serre :global(.charge) {
-      display: none;
+    .charge-kg,
+    .corps .nb-reps {
+      height: calc(4.8rem * 1.02);
+    }
+    .corps .nb-reps .valeur {
+      font-size: 4.8rem;
+    }
+    .corps .charge-kg .valeur.poids {
+      font-size: 2.4rem;
     }
     .tableau {
       margin-top: 4px;

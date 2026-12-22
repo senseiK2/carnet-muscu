@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { db } from '../lib/db';
   import { live } from '../lib/live.svelte';
   import {
@@ -11,10 +12,11 @@
     type Apercu,
     type FichierExport,
   } from '../lib/export';
-  import { appliquerTheme, ecrireReglage } from '../lib/reglages';
+  import { appliquerTheme } from '../lib/reglages';
   import { dateLocale, formatDateLongue } from '../lib/dates';
   import { nombre } from '../lib/format';
   import { aller } from '../lib/router.svelte';
+  import { copierAilleurs, copierIci, copies, type Copie } from '../lib/copies';
   import { toasts } from '../lib/toast.svelte';
   import { minuteur } from '../lib/minuteur.svelte';
   import Icone from '../components/Icone.svelte';
@@ -51,12 +53,8 @@
   async function exporterJson() {
     occupe = true;
     try {
-      const f = await exporterDonnees();
-      const r = await partagerFichier(`carnet-muscu-${dateLocale()}.json`, JSON.stringify(f), 'application/json');
-      if (r !== 'annule') {
-        await ecrireReglage('derniereSauvegarde', Date.now());
-        toasts.afficher(r === 'partage' ? 'Sauvegarde partagée' : 'Sauvegarde téléchargée');
-      }
+      const message = await copierAilleurs();
+      if (message) toasts.afficher(message);
     } catch (e) {
       console.error(e);
       toasts.afficher('Échec de l’export', { type: 'erreur' });
@@ -75,25 +73,34 @@
     }
   }
 
+  /** Copies automatiques gardées sur le téléphone, la plus récente d'abord. */
+  const locales = live(() => () => copies.copies.orderBy('date').reverse().toArray(), [] as Copie[]);
+
+  function ouvrirTexte(texte: string) {
+    erreurs = [];
+    apercu = null;
+    fichier = null;
+    const r = validerImport(texte);
+    if (r.ok) {
+      apercu = r.apercu;
+      fichier = r.fichier;
+      void tick().then(() => document.getElementById('recuperer')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+    } else erreurs = r.erreurs;
+  }
+
   async function lireFichier(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
     const f = input.files?.[0];
     input.value = '';
     if (!f) return;
-    erreurs = [];
-    apercu = null;
-    fichier = null;
-    const r = validerImport(await f.text());
-    if (r.ok) {
-      apercu = r.apercu;
-      fichier = r.fichier;
-    } else erreurs = r.erreurs;
+    ouvrirTexte(await f.text());
   }
 
   async function fusionner() {
     if (!fichier) return;
     occupe = true;
     try {
+      await copierIci();
       const b = await importerFusionner(fichier);
       toasts.afficher(`Fusion terminée : ${fmt(b.seances)} séances et ${fmt(b.series)} séries${b.poids ? `, ${fmt(b.poids)} pesée${b.poids > 1 ? 's' : ''}` : ''} ajoutées`, { duree: 6000 });
       apercu = null;
@@ -113,6 +120,7 @@
       // Copie de sécurité en mémoire pour pouvoir annuler.
       const vide = telephoneVide;
       const avant = await exporterDonnees();
+      await copierIci();
       await importerRemplacer(fichier);
       await appliquerTheme();
       await minuteur.passer();
@@ -148,7 +156,7 @@
     <button class="btn bloc" disabled={occupe} onclick={exporterEnCsv}><Icone nom="telecharger" taille={20} /> Tableur (Excel, Numbers…)</button>
   </section>
 
-  <section class="carte pile">
+  <section class="carte pile" id="recuperer">
     <h2>Récupérer une copie</h2>
     <p class="lecture gris">Nouveau téléphone, ou après une réinstallation. Inutile au quotidien.</p>
     <label class="btn bloc">
@@ -169,8 +177,8 @@
       <div class="bandeau">
         <div class="gros">{fmt(apercu.seances)} séances, {fmt(apercu.series)} séries</div>
         <p class="lecture gris">
-          {fmt(apercu.exercicesPerso)} exercice{apercu.exercicesPerso > 1 ? 's' : ''} perso · {fmt(apercu.modeles)} modèle{apercu.modeles > 1 ? 's' : ''}
-          · {fmt(apercu.poids)} pesée{apercu.poids > 1 ? 's' : ''} · {fmt(apercu.cardio)} cardio
+          {fmt(apercu.exercicesPerso)} exercice{apercu.exercicesPerso > 1 ? 's' : ''} perso, {fmt(apercu.modeles)} modèle{apercu.modeles > 1 ? 's' : ''},
+          {fmt(apercu.poids)} pesée{apercu.poids > 1 ? 's' : ''}, {fmt(apercu.cardio)} cardio
           {#if apercu.orphelines}<br />{apercu.orphelines} série{apercu.orphelines > 1 ? 's' : ''} sans séance, laissée{apercu.orphelines > 1 ? 's' : ''} de côté{/if}
           {#if apercu.exporteLe}<br />Exporté le {new Date(apercu.exporteLe).toLocaleString('fr-FR')}{/if}
         </p>
@@ -187,6 +195,23 @@
     {/if}
   </section>
 
+  {#if locales.valeur.length}
+    <section class="carte">
+      <h2>Copies automatiques</h2>
+      <p class="lecture gris">Faites après chaque séance, gardées sur ce téléphone. Elles servent si tu effaces quelque chose par erreur. Supprimer l’appli les efface aussi.</p>
+      <ul class="liste copies">
+        {#each locales.valeur as c (c.id)}
+          <li>
+            <button class="element" onclick={() => ouvrirTexte(c.fichier)}>
+              <span class="flex1">{formatDateLongue(dateLocale(c.date))}, {new Date(c.date).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span>
+              <span class="gris">{fmt(c.seances)} séance{c.seances > 1 ? 's' : ''}</span>
+            </button>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+
   <p class="lecture gris">
     Stockage : {stockage.persistant ? 'persistant (protégé contre le nettoyage automatique)' : 'standard'}{stockage.utilise
       ? `, ${nombre(stockage.utilise / 1024 / 1024, 1)} Mo utilisés`
@@ -202,7 +227,7 @@
   h2 {
     margin-bottom: 4px;
   }
-  ul {
+  .bandeau ul {
     margin: 6px 0 0;
     padding-left: 18px;
   }

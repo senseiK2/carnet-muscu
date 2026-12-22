@@ -34,6 +34,13 @@
     if (document.visibilityState === 'visible' && minuteur.etat) ui.reposPlein = true;
   }
 
+  // Record : le disque devient jaune trois secondes, puis le décompte revient.
+  $effect(() => {
+    if (!ui.exploit) return;
+    const t = setTimeout(() => (ui.exploit = null), 3200);
+    return () => clearTimeout(t);
+  });
+
   // Anneau de progression.
   const RAYON = 46;
   const CIRCONFERENCE = 2 * Math.PI * RAYON;
@@ -42,12 +49,13 @@
 <svelte:document onvisibilitychange={visibilite} />
 
 {#if plein && minuteur.etat}
+  {const exploit = $derived(ui.exploit)}
   <div class="ecran-repos" role="timer" aria-label="Repos restant">
     <div class="haut">
       <span class="gris">Repos</span>
       <button class="btn discret" onclick={() => (ui.reposPlein = false)}>Voir la séance</button>
     </div>
-    <div class="anneau">
+    <div class={['anneau', { record: exploit }]}>
       <svg viewBox="0 0 100 100" aria-hidden="true">
         <circle cx="50" cy="50" r="43.5" class="fonte" />
         <circle cx="50" cy="50" r={RAYON} class="piste" />
@@ -60,17 +68,50 @@
           stroke-dashoffset={CIRCONFERENCE * minuteur.progression}
         />
       </svg>
-      <div class="grand-temps chiffres">{formatChrono(minuteur.restantSec)}</div>
+      {#if exploit}
+        <div class="exploit" aria-live="assertive">
+          <span>Record</span>
+          <strong>{exploit.serie}</strong>
+          <span class="reps">{exploit.reps}</span>
+          <span>{exploit.avant}</span>
+        </div>
+      {:else}
+        <div class="grand-temps chiffres">{formatChrono(minuteur.restantSec)}</div>
+      {/if}
     </div>
     <div class="reglages-repos">
       <button class="btn" aria-label="Retirer 15 secondes" onclick={() => minuteur.ajouter(-15)}>−15 s</button>
       <button class="btn" aria-label="Ajouter 15 secondes" onclick={() => minuteur.ajouter(15)}>+15 s</button>
     </div>
+    {#if ui.faite}
+      {const f = $derived(ui.faite)}
+      <div class="faite">
+        <span class="gris">{f.texte}{f.echec ? ', échec' : ''}</span>
+        <div>
+          {#if f.basculerEchec}<button class={['btn discret', { oui: f.echec }]} aria-pressed={f.echec} onclick={f.basculerEchec}>Échec</button>{/if}
+          {#if f.degressive}<button class="btn discret" onclick={f.degressive}>Dégressive</button>{/if}
+          <button class="btn discret" onclick={f.annuler}>Annuler</button>
+        </div>
+      </div>
+    {/if}
     {#if ui.ensuite}
       <button class="suivant" onclick={allerEnsuite}>
         <span class="gris">Ensuite, {ui.ensuite.numero.toLowerCase()}</span>
         <span class="serie">{ui.ensuite.serie}</span>
-        <span>{ui.ensuite.detail}</span>
+        {#if ui.ensuite.disques}
+          <span class="changer">
+            <span class="cote" aria-hidden="true">
+              <i class="bague"></i>
+              {#each ui.ensuite.disques.cote as { disque, neuf }, i (i)}
+                <i class={['disque', { neuf }]} style:height={`${disque.hauteur}%`} style:width={`${disque.largeur * 0.42}px`} style:background={disque.fond}></i>
+              {/each}
+              <i class="manchon"></i>
+            </span>
+            {ui.ensuite.disques.texte}
+          </span>
+        {:else}
+          <span>{ui.ensuite.detail}</span>
+        {/if}
         {#if ui.ensuite.puis}<span>puis <strong>{ui.ensuite.puis}</strong></span>{/if}
       </button>
     {/if}
@@ -170,6 +211,8 @@
     justify-content: center;
   }
   .anneau svg {
+    /* Tournée d'un quart de tour, l'image dépasse de sa place : elle ne doit pas prendre les taps. */
+    pointer-events: none;
     max-width: 340px;
     width: 100%;
     height: 100%;
@@ -198,6 +241,99 @@
     color: #fff;
     font-weight: 800;
     letter-spacing: -0.02em;
+  }
+  /* Record : le disque du repos prend la couleur des 15 kg. */
+  .record .fonte {
+    fill: #f2bd1d;
+  }
+  .record .arc {
+    stroke: #d9a514;
+  }
+  .exploit {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    color: #1b1a19;
+    font-size: 1.5rem;
+    font-weight: 600;
+    line-height: 1.15;
+    animation: monte 0.18s ease-out;
+  }
+  .exploit strong {
+    font-size: clamp(3rem, min(24vw, 12vh), 5.8rem);
+    font-weight: 800;
+    line-height: 1;
+  }
+  .exploit .reps {
+    font-size: 2rem;
+    font-weight: 700;
+  }
+  /* La série qu'on vient de faire : une ligne discrète, corrigeable. */
+  .faite {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: -4px 0;
+    border-block: 1px solid var(--bord);
+  }
+  .faite > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .faite > div {
+    display: flex;
+    flex: none;
+  }
+  .faite .btn {
+    min-width: 0;
+    padding: 0 10px;
+    color: var(--texte-2);
+  }
+  .faite .btn:last-child {
+    padding-right: 0;
+  }
+  .faite .oui {
+    color: var(--orange);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .changer {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .cote {
+    flex: none;
+    display: flex;
+    align-items: center;
+    height: 44px;
+  }
+  .cote i {
+    flex: none;
+    margin-right: 2px;
+  }
+  .cote .disque {
+    border-radius: 3px;
+  }
+  .cote .neuf {
+    outline: 2px solid var(--texte);
+    outline-offset: 1px;
+    margin-inline: 2px 4px;
+  }
+  .cote .bague {
+    width: 6px;
+    height: 20px;
+    background: #d2cdc3;
+  }
+  .cote .manchon {
+    width: 26px;
+    height: 10px;
+    border-radius: 0 3px 3px 0;
+    background: #d2cdc3;
   }
   .reglages-repos {
     display: grid;
@@ -259,7 +395,29 @@
     background: none;
   }
   .barre.fini {
-    border-color: var(--accent);
+    top: calc(var(--haut) + 8px);
+    bottom: auto;
+  }
+  @media (max-height: 700px) {
+    .ecran-repos {
+      gap: 8px;
+    }
+    .reglages-repos .btn {
+      min-height: 52px;
+    }
+    .serie {
+      font-size: 2.2rem;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ecran-repos,
+    .exploit {
+      animation: none;
+    }
+    .flash {
+      animation: none;
+      background: color-mix(in srgb, var(--accent) 30%, transparent);
+    }
   }
   .progres {
     position: absolute;

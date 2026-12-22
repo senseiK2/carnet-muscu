@@ -148,6 +148,33 @@ button {
 }
 
 /* Une section : pas de cadre, juste de l'air. */
+.page > .entete:has(> [aria-label='Retour']) {
+  /* Écrans secondaires : la flèche au-dessus, le titre dessous, aligné à gauche. */
+  flex-wrap: wrap;
+}
+.page > .entete > [aria-label='Retour'] {
+  margin-left: -14px;
+}
+.page > .entete:has(> [aria-label='Retour']) > h1 {
+  order: 1;
+  flex: 0 0 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.page > .entete > [aria-label='Retour'] ~ .btn {
+  margin-left: auto;
+}
+
+/* Thème clair : l'heure et la batterie restent blanches sur l'iPhone, il leur faut un fond sombre. */
+:root.clair body::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--haut);
+  background: #1b1a19;
+  z-index: 80;
+}
+
 .carte {
   margin-bottom: 28px;
 }
@@ -307,9 +334,9 @@ textarea:focus {
   font-weight: 600;
 }
 .puce.actif {
-  background: var(--accent-fonce);
-  border-color: var(--accent);
-  color: var(--texte);
+  background: var(--texte);
+  border-color: var(--texte);
+  color: var(--fond);
 }
 
 /* ——— Listes ——— */

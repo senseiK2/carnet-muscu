@@ -1,3 +1,5 @@
+import type { ChangementDisques } from './disques';
+
 // État d'interface partagé entre l'écran de séance et les éléments fixes
 // (barre d'onglets, minuteur, messages).
 
@@ -10,11 +12,33 @@ export interface Ensuite {
   detail: string;
   /** Superset : l'exercice enchaîné juste après, sans repos. */
   puis?: string;
+  /** Même barre, autre charge : disques à mettre et à enlever de chaque côté. */
+  disques?: ChangementDisques;
   /** Id de l'élément à faire défiler quand on touche le texte. */
   cible: string;
 }
 
+/** La série qu'on vient de valider : corrigeable depuis l'écran de repos. */
+export interface Faite {
+  texte: string;
+  echec: boolean;
+  /** Absent pour un échauffement. */
+  basculerEchec?: () => void;
+  /** Enchaîner plus léger, sans repos ; absent sans charge. */
+  degressive?: () => void;
+  annuler: () => void;
+}
+
+export interface Exploit {
+  serie: string;
+  reps: string;
+  avant: string;
+}
+
 class Ui {
+  /** Série qui vient d'être faite, et record battu (affiché quelques secondes sur le disque du repos). */
+  faite = $state.raw<Faite | null>(null);
+  exploit = $state.raw<Exploit | null>(null);
   /** Séance en direct : barre d'onglets masquée, minuteur tout en bas. */
   pleinEcran = $state(false);
   /** Prochaine série à faire, affichée dans le minuteur de repos. */

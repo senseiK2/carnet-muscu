@@ -4,6 +4,7 @@
 import { db, type BaseMuscu } from './db';
 import { dateLocale, horodatage, versDate } from './dates';
 import { appliquerChangements, changementsModele, recordsBattus, type Changement, type RecordBattu } from './calculs';
+import type { Passage } from './coach';
 import { lier, normaliser, regrouper, remplacerDans, sortir, supersetsModifies } from './superset';
 import type { Cardio, ItemModele, Seance, Serie, SerieProposee } from './types';
 
@@ -99,6 +100,28 @@ export async function derniereFois(
   return { series, date: seance?.date };
 }
 
+export interface PassageExercice extends Passage {
+  seanceId: number;
+  series: Serie[];
+}
+
+/** Toutes les séances où l'exercice a été fait avant un instant, de la plus ancienne à la plus récente. */
+export async function passagesExercice(exerciceId: number, avant: number, exclureSeanceId?: number, base: BaseMuscu = db): Promise<PassageExercice[]> {
+  const series = await base.series.where('[exerciceId+faiteA]').between([exerciceId, -Infinity], [exerciceId, avant], true, false).toArray();
+  const parSeance = new Map<number, Serie[]>();
+  for (const s of series) {
+    if (s.seanceId === exclureSeanceId) continue;
+    const l = parSeance.get(s.seanceId);
+    if (l) l.push(s);
+    else parSeance.set(s.seanceId, [s]);
+  }
+  const seances = await base.seances.bulkGet([...parSeance.keys()]);
+  return seances
+    .filter((s) => s !== undefined)
+    .sort((a, b) => a.debut - b.debut)
+    .map((s) => ({ seanceId: s.id!, date: s.date, modeleId: s.modeleId, series: parSeance.get(s.id!)!.sort((a, b) => a.ordre - b.ordre) }));
+}
+
 /** Historique d'un exercice avant un instant (pour la détection des records). */
 async function historiqueAvant(exerciceId: number, avant: number, exclureId: number | undefined, base: BaseMuscu) {
   const l = await base.series
@@ -136,6 +159,9 @@ export async function validerSerie(
       charge: valeurs.charge,
       reps: valeurs.reps,
       echauffement: valeurs.echauffement,
+      ...(valeurs.degressive ? { degressive: true } : {}),
+      // 0 rep : la barre n'est pas montée.
+      ...(valeurs.reps === 0 ? { echec: true } : {}),
       faiteA,
     };
     serie.id = (await base.series.add(serie)) as number;
@@ -147,7 +173,7 @@ export async function validerSerie(
   });
 }
 
-export async function modifierSerie(id: number, modif: Partial<Pick<Serie, 'charge' | 'reps' | 'echauffement'>>, base: BaseMuscu = db) {
+export async function modifierSerie(id: number, modif: Partial<Pick<Serie, 'charge' | 'reps' | 'echauffement' | 'echec'>>, base: BaseMuscu = db) {
   await base.series.update(id, modif);
 }
 
@@ -264,11 +290,14 @@ export async function annulerSuperset(seanceId: number, a: AnnulationSuperset, b
   });
 }
 
+/** « Terminer » touché longtemps après la dernière série (douche, trajet) : la séance finit à cette série. */
+const TRAINE_MS = 20 * 60_000;
+
 /** Au-delà de ce temps sans rien valider, la séance a été oubliée ouverte. */
 const OUBLI_MS = 3 * 3600_000;
 
 /**
- * Termine la séance. Oubliée ouverte, elle finit à la dernière série (plus le cardio), pas maintenant. Les exercices sans aucune série sont retirés de la liste.
+ * Termine la séance. Plus de 20 min après la dernière série, elle finit à cette série (plus le cardio), pas maintenant. Les exercices sans aucune série sont retirés de la liste.
  * Une séance totalement vide (ni série ni cardio) est supprimée : renvoie false.
  */
 export async function terminerSeance(seanceId: number, base: BaseMuscu = db): Promise<boolean> {
@@ -288,7 +317,7 @@ export async function terminerSeance(seanceId: number, base: BaseMuscu = db): Pr
     const maintenant = Date.now();
     await base.seances.update(seanceId, {
       statut: 'terminee',
-      fin: s.statut !== 'en_cours' ? (s.fin ?? derniere) : maintenant - activite > OUBLI_MS ? activite : maintenant,
+      fin: s.statut !== 'en_cours' ? (s.fin ?? derniere) : maintenant - activite > TRAINE_MS ? activite : maintenant,
       exercices: s.exercices.filter((e) => faits.has(e)),
     });
     return true;
@@ -466,7 +495,7 @@ export async function changementsSeance(seanceId: number, base: BaseMuscu = db):
   if (!m) return [];
   const nb = new Map<number, number>();
   for (const x of await base.series.where('seanceId').equals(seanceId).toArray()) {
-    if (!x.echauffement) nb.set(x.exerciceId, (nb.get(x.exerciceId) ?? 0) + 1);
+    if (!x.echauffement && !x.degressive) nb.set(x.exerciceId, (nb.get(x.exerciceId) ?? 0) + 1);
   }
   const res = changementsModele(m.items, s.exercices, nb, s.remplacements ?? {});
   const supersets = s.supersetsModifies ? supersetsModifies(m.supersets, s.supersets, new Set(nb.keys()), s.remplacements) : null;

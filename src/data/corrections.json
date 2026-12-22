@@ -1,0 +1,19 @@
+[
+  {"source": "Barbell_Squat", "avant": {"p": ["Quadriceps"], "s": ["Mollets", "Fessiers", "Ischios", "Lombaires"], "r": 180}, "apres": {"p": ["Quadriceps", "Fessiers"], "s": ["Lombaires", "Adducteurs"], "r": 180}},
+  {"source": "Front_Barbell_Squat", "avant": {"p": ["Quadriceps"], "s": ["Mollets", "Fessiers", "Ischios"], "r": 180}, "apres": {"p": ["Quadriceps"], "s": ["Fessiers", "Adducteurs"], "r": 180}},
+  {"source": "Smith_Machine_Squat", "avant": {"p": ["Quadriceps"], "s": ["Mollets", "Fessiers", "Ischios", "Lombaires"], "r": 150}, "apres": {"p": ["Quadriceps"], "s": ["Fessiers", "Lombaires", "Adducteurs"], "r": 150}},
+  {"source": "Hack_Squat", "avant": {"p": ["Quadriceps"], "s": ["Mollets", "Fessiers", "Ischios"], "r": 150}, "apres": {"p": ["Quadriceps"], "s": ["Fessiers", "Adducteurs"], "r": 150}},
+  {"source": "Leg_Press", "avant": {"p": ["Quadriceps"], "s": ["Mollets", "Fessiers", "Ischios"], "r": 150}, "apres": {"p": ["Quadriceps"], "s": ["Fessiers", "Adducteurs"], "r": 150}},
+  {"source": "Goblet_Squat", "avant": {"p": ["Quadriceps"], "s": ["Mollets", "Fessiers", "Ischios", "Épaules"], "r": 150}, "apres": {"p": ["Quadriceps"], "s": ["Fessiers", "Adducteurs"], "r": 150}},
+  {"source": "Romanian_Deadlift", "avant": {"p": ["Ischios"], "s": ["Mollets", "Fessiers", "Lombaires"], "r": 150}, "apres": {"p": ["Ischios"], "s": ["Fessiers", "Lombaires"], "r": 150}},
+  {"source": "Dumbbell_Lunges", "avant": {"p": ["Quadriceps"], "s": ["Mollets", "Fessiers", "Ischios"], "r": 150}, "apres": {"p": ["Quadriceps"], "s": ["Fessiers", "Ischios"], "r": 150}},
+  {"source": "Barbell_Walking_Lunge", "avant": {"p": ["Quadriceps"], "s": ["Mollets", "Fessiers", "Ischios"], "r": 150}, "apres": {"p": ["Quadriceps"], "s": ["Fessiers", "Ischios"], "r": 150}},
+  {"source": "Barbell_Hip_Thrust", "avant": {"p": ["Fessiers"], "s": ["Mollets", "Ischios"], "r": 150}, "apres": {"p": ["Fessiers"], "s": ["Quadriceps"], "r": 150}},
+  {"source": "Good_Morning", "avant": {"p": ["Ischios"], "s": ["Abdos", "Fessiers", "Lombaires"], "r": 150}, "apres": {"p": ["Ischios"], "s": ["Fessiers", "Lombaires"], "r": 150}},
+  {"source": "Ab_Roller", "avant": {"p": ["Abdos"], "s": ["Épaules"], "r": 150}, "apres": {"p": ["Abdos"], "s": [], "r": 90}},
+  {"source": "Russian_Twist", "avant": {"p": ["Abdos"], "s": ["Lombaires"], "r": 150}, "apres": {"p": ["Abdos"], "s": [], "r": 90}},
+  {"source": "Leverage_Iso_Row", "avant": {"p": ["Dorsaux"], "s": ["Biceps", "Haut du dos"], "r": 150}, "apres": {"p": ["Haut du dos"], "s": ["Biceps", "Dorsaux"], "r": 150}},
+  {"source": "Incline_Dumbbell_Flyes", "avant": {"p": ["Pectoraux"], "s": ["Épaules"], "r": 150}, "apres": {"p": ["Pectoraux"], "s": ["Épaules"], "r": 90}},
+  {"source": "Face_Pull", "avant": {"p": ["Épaules"], "s": ["Haut du dos"], "r": 150}, "apres": {"p": ["Épaules"], "s": ["Haut du dos"], "r": 90}},
+  {"source": "Cable_Seated_Lateral_Raise", "avant": {"p": ["Épaules"], "s": ["Haut du dos", "Trapèzes"], "r": 90}, "apres": {"p": ["Épaules"], "s": [], "r": 90}}
+]

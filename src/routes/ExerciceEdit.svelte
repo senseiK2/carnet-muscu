@@ -113,7 +113,7 @@
 <div class="page">
   <header class="entete">
     <button class="btn icone discret" aria-label="Retour" onclick={() => retour('/exercices')}><Icone nom="retour" /></button>
-    <h1>{id === undefined ? 'Nouvel exercice' : 'Exercice'}</h1>
+    <h1>{id === undefined ? 'Nouvel exercice' : nom || 'Exercice'}</h1>
     {#if id !== undefined && nbSeries > 0}
       <a class="btn" aria-label="Ses progrès" href={`#/progression/${id}`}><Icone nom="progression" taille={20} /></a>
     {/if}

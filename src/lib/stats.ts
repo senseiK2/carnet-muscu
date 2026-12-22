@@ -1,13 +1,14 @@
 // Statistiques calculées à partir des séries en base (jamais stockées).
 
-import { db, type BaseMuscu } from './db';
+import { db, estIsolation, type BaseMuscu } from './db';
 import {
   courbesExercice,
   records,
   recordsDeSeance,
   seriesParMuscleParSemaine,
   seriesTravail,
-  scoreSerie,
+  niveau,
+  seriesPleines,
   tendance,
   volume,
   type Granularite,
@@ -36,28 +37,25 @@ export interface EcartExercice {
 }
 
 export interface ResumeSeance {
-  dureeMs?: number;
   volume: number;
   nbSeries: number;
   nbEchauffements: number;
+  nbDegressives: number;
   records: Awaited<ReturnType<typeof recordsDeSeance>>;
   precedente?: { id: number; date: string; volume: number; nbSeries: number };
   ecarts: EcartExercice[];
 }
 
-/**
- * Meilleure série d'une liste : la plus lourde, puis celle qui a le plus de
- * reps (lisible et juste aussi au-delà de 10 reps, contrairement au max estimé).
- */
+/** Meilleure série d'une liste, charge et reps ensemble : 80 × 10 vaut mieux que 82,5 × 3. */
 function meilleureSerie(series: Serie[]) {
   let best: Serie | undefined;
-  for (const s of seriesTravail(series)) if (!best || scoreSerie(s) > scoreSerie(best)) best = s;
+  for (const s of seriesPleines(series)) if (!best || niveau(s) > niveau(best)) best = s;
   return best ? { charge: best.charge, reps: best.reps } : undefined;
 }
 
 function totaux(series: Serie[], exercices: Map<number, Exercice>) {
   const t = seriesTravail(series);
-  return t.length ? { reps: t.reduce((a, s) => a + s.reps, 0), volume: volume(t, exercices), series: t.length } : undefined;
+  return t.length ? { reps: t.reduce((a, s) => a + s.reps, 0), volume: volume(t, exercices), series: seriesPleines(t).length } : undefined;
 }
 
 /** Résumé de fin de séance : durée, volume, records, écart avec la dernière du même modèle. */
@@ -87,7 +85,7 @@ export async function resumeSeance(seanceId: number, base: BaseMuscu = db): Prom
     const p = memes[0];
     if (p) {
       const sp = await base.series.where('seanceId').equals(p.id!).toArray();
-      precedente = { id: p.id!, date: p.date, volume: volume(sp, exercices), nbSeries: seriesTravail(sp).length };
+      precedente = { id: p.id!, date: p.date, volume: volume(sp, exercices), nbSeries: seriesPleines(sp).length };
       const tous = [...new Set([...seance.exercices, ...exoIds, ...p.exercices])];
       for (const id of tous) {
         const sa = sp.filter((s) => s.exerciceId === id);
@@ -99,10 +97,10 @@ export async function resumeSeance(seanceId: number, base: BaseMuscu = db): Prom
     }
   }
   return {
-    dureeMs: seance.fin !== undefined ? seance.fin - seance.debut : undefined,
     volume: volume(series, exercices),
-    nbSeries: seriesTravail(series).length,
-    nbEchauffements: series.length - seriesTravail(series).length,
+    nbSeries: seriesPleines(series).length,
+    nbEchauffements: series.filter((s) => s.echauffement).length,
+    nbDegressives: series.filter((s) => s.degressive).length,
     records: recordsDeSeance(series, historique),
     precedente,
     ecarts,
@@ -113,7 +111,7 @@ export async function resumeSeance(seanceId: number, base: BaseMuscu = db): Prom
 export async function progressionExercice(exerciceId: number, g: Granularite, base: BaseMuscu = db) {
   const series = await base.series.where('exerciceId').equals(exerciceId).toArray();
   const dates = await datesDesSeances(base);
-  return { courbes: courbesExercice(series, dates, g), records: records(series), nb: seriesTravail(series).length, dates };
+  return { courbes: courbesExercice(series, dates, g), records: records(series), nb: seriesPleines(series).length, dates };
 }
 
 /** Séries par muscle pour les `n` dernières semaines (la courante incluse). */
@@ -130,10 +128,10 @@ export async function seriesParMuscleSemaines(n = 8, base: BaseMuscu = db) {
 }
 
 /**
- * Pas de max estimé pour l'élastique (la « charge » n'y a pas de sens) ni au
- * poids du corps (la charge saisie est un lest, pas la charge soulevée).
+ * Pas de max estimé pour l'élastique (la « charge » n'y a pas de sens), au poids du
+ * corps (la charge saisie est un lest) ni en isolation (personne ne fait un max aux élévations).
  */
-export const sansMaxEstime = (e?: Pick<Exercice, 'materiel'>) => e?.materiel === 'Élastique' || e?.materiel === 'Poids du corps';
+export const sansMaxEstime = (e?: Exercice) => e?.materiel === 'Élastique' || e?.materiel === 'Poids du corps' || estIsolation(e);
 
 /** Exercices épinglés sur l'accueil (réglage « epingles »). */
 export async function lireEpingles(base: BaseMuscu = db): Promise<number[]> {
@@ -157,7 +155,7 @@ export async function exercicesCles(n = 4, base: BaseMuscu = db) {
   let top = epingles;
   if (top.length === 0) {
     const depuis = Date.now() - 90 * 86_400_000;
-    const series = seriesTravail(await base.series.filter((s) => s.faiteA >= depuis).toArray());
+    const series = seriesPleines(await base.series.filter((s) => s.faiteA >= depuis).toArray());
     const compte = new Map<number, number>();
     for (const s of series) compte.set(s.exerciceId, (compte.get(s.exerciceId) ?? 0) + 1);
     top = [...compte.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(([id]) => id);
@@ -168,7 +166,7 @@ export async function exercicesCles(n = 4, base: BaseMuscu = db) {
   for (const id of top) {
     const e = exos.get(id);
     if (!e) continue;
-    const t = tendance(await base.series.where('exerciceId').equals(id).toArray(), dates, { materiel: e.materiel });
+    const t = tendance(await base.series.where('exerciceId').equals(id).toArray(), dates, { materiel: e.materiel, isolation: estIsolation(e) });
     if (t) res.push({ exercice: e, tendance: t });
   }
   return res;

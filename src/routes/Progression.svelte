@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { db } from '../lib/db';
+  import { db, estIsolation } from '../lib/db';
   import { live } from '../lib/live.svelte';
   import { seriesParMuscleSemaines } from '../lib/stats';
-  import { CIBLE_MAX, CIBLE_MIN, tendance, type Tendance } from '../lib/calculs';
+  import { CIBLE_MAX, CIBLE_MIN, EFFET_MIN, EXCES, tendance, type Tendance } from '../lib/calculs';
   import { ajouterJours, formatDateCourte } from '../lib/dates';
   import { nombre } from '../lib/format';
   import { rechercher } from '../lib/recherche';
@@ -20,9 +20,13 @@
   // Vue « Moyenne 4 sem. » : 4 semaines complètes, jamais celle en cours (elle ferait baisser la moyenne).
   let moyenne = $state(false);
   const indexMoyenne = $derived(Math.max(1, indexSemaine));
+  /** Semaine la plus ancienne qui a des séries. */
+  const derniereRemplie = $derived(semaines.valeur.findLastIndex((x) => x.muscles.size > 0));
+  const nbMoyenne = $derived(Math.min(4, Math.max(1, derniereRemplie - indexMoyenne + 1)));
   const valeurs = $derived.by(() => {
     if (!moyenne) return semaine?.muscles ?? new Map<Muscle, number>();
-    const l = semaines.valeur.slice(indexMoyenne, indexMoyenne + 4);
+    // Les premières semaines, on ne divise pas par des semaines d'avant l'appli.
+    const l = semaines.valeur.slice(indexMoyenne, indexMoyenne + 4).slice(0, Math.max(1, derniereRemplie - indexMoyenne + 1));
     const m = new Map<Muscle, number>();
     for (const x of l) for (const [k, v] of x.muscles) m.set(k, (m.get(k) ?? 0) + v / l.length);
     return m;
@@ -51,7 +55,7 @@
       for (const e of exos) {
         const l = parExo.get(e.id!);
         if (!l) continue;
-        const t = tendance(l, dates, { materiel: e.materiel });
+        const t = tendance(l, dates, { materiel: e.materiel, isolation: estIsolation(e) });
         if (t) res.push({ exercice: e, tendance: t });
       }
       return res.sort((a, b) => (a.tendance.derniere < b.tendance.derniere ? 1 : a.tendance.derniere > b.tendance.derniere ? -1 : 0));
@@ -62,22 +66,29 @@
   const filtres = $derived(rechercher(exercices.valeur, requete, (x) => x.exercice.nom));
 
   function couleur(v: number) {
-    return v >= CIBLE_MIN && v <= CIBLE_MAX ? 'var(--accent)' : v > CIBLE_MAX ? 'var(--orange)' : 'var(--bleu)';
+    return v > EXCES ? 'var(--orange)' : v >= CIBLE_MIN ? 'var(--texte)' : v >= EFFET_MIN ? 'var(--gris)' : 'var(--bord-champ)';
   }
+
+  let onglet = $state<'exercices' | 'muscles'>('exercices');
 </script>
 
 <div class="page">
   <header class="entete"><h1>Progrès</h1></header>
 
-  <h2>Tendances par exercice</h2>
+  <div class="segment onglets">
+    <button class={{ actif: onglet === 'exercices' }} onclick={() => (onglet = 'exercices')}>Exercices</button>
+    <button class={{ actif: onglet === 'muscles' }} onclick={() => (onglet = 'muscles')}>Muscles</button>
+  </div>
+
+  {#if onglet === 'exercices'}
   <p class="gris intro">
     Max estimé sauf mention, comparé aux 4 semaines d’avant.
     <button class="aide-btn" aria-label="Qu’est-ce que le max estimé ?" aria-expanded={aideMax} onclick={() => (aideMax = !aideMax)}>?</button>
   </p>
   {#if aideMax}
     <p class="lecture explication">
-      Le <strong>max estimé</strong> est la charge que tu pourrais soulever une seule fois. L’appli le calcule avec tes séries de 1 à 10 reps, donc il est plus
-      haut que ce que tu as vraiment soulevé : 20 kg × 10 donne environ 26,7 kg. Il permet de comparer des séries différentes. Pas besoin de le tester en salle.
+      Le <strong>max estimé</strong> est la charge que tu pourrais soulever une seule fois, calculée avec tes séries de 1 à 10 reps. Il est donc plus haut que ce que
+      tu as vraiment soulevé : 20 kg × 10 donne environ 26,7 kg. Il sert à comparer tes séries entre elles, ce n’est pas une charge à tenter.
     </p>
   {/if}
   {#if exercices.valeur.length > 6}
@@ -91,7 +102,7 @@
     {/each}
   </ul>
 
-  <h2>Séries par muscle</h2>
+  {:else}
   <section class="carte">
     {#if toutAZero && !ouvert}
       <button class="btn bloc discret" onclick={() => (ouvert = true)}>Aucune série sur l’année : afficher quand même</button>
@@ -100,13 +111,13 @@
         <button class="btn icone" aria-label="Semaine précédente" disabled={indexSemaine >= NB_SEMAINES - 1} onclick={() => (indexChoisi = (moyenne ? indexMoyenne : indexSemaine) + 1)}><Icone nom="retour" /></button>
         <div class="flex1 centre">
           <div class="gras">
-            Séries effectives
-            <button class="aide-btn" aria-label="Qu’est-ce qu’une série effective ?" aria-expanded={aide} onclick={() => (aide = !aide)}>?</button>
+            Séries par muscle
+            <button class="aide-btn" aria-label="Comment les séries sont comptées ?" aria-expanded={aide} onclick={() => (aide = !aide)}>?</button>
           </div>
           {#if semaine}
             <div class="petit gris">
               {#if moyenne}
-                Moyenne du {formatDateCourte(semaines.valeur[Math.min(indexMoyenne + 3, semaines.valeur.length - 1)].semaine)} au {formatDateCourte(ajouterJours(semaines.valeur[indexMoyenne].semaine, 6))}
+                Moyenne du {formatDateCourte(semaines.valeur[Math.min(indexMoyenne + nbMoyenne - 1, semaines.valeur.length - 1)].semaine)} au {formatDateCourte(ajouterJours(semaines.valeur[indexMoyenne].semaine, 6))}
               {:else}
                 {indexSemaine === 0 ? 'Cette semaine' : indexSemaine === 1 ? 'Semaine dernière' : `Semaine du ${formatDateCourte(semaine.semaine)}`}
               {/if}
@@ -118,8 +129,7 @@
       {#if aide}
         <p class="lecture explication">
           Une série compte pour 1 pour chaque muscle <strong>principal</strong> de l’exercice et pour ½ pour chaque muscle <strong>secondaire</strong>.
-          Exemple : une série de développé couché = 1 pour les pectoraux, ½ pour les triceps et les épaules. Les échauffements ne comptent pas.
-          Repère courant : 10 à 20 séries par muscle et par semaine.
+          Exemple : une série de développé couché = 1 pour les pectoraux, ½ pour les triceps et les épaules. Les échauffements ne comptent pas, et une dégressive compte avec sa série.
         </p>
       {/if}
 
@@ -137,14 +147,15 @@
                 <div class="cible" style:left={`${(CIBLE_MIN / ECHELLE) * 100}%`} style:width={`${((CIBLE_MAX - CIBLE_MIN) / ECHELLE) * 100}%`}></div>
                 <div class="rempli" style:width={`${Math.min(100, (v / ECHELLE) * 100)}%`} style:background={couleur(v)}></div>
               </div>
-              <span class="val chiffres">{nombre(v, 0)}</span>
+              <span class="val chiffres">{nombre(v, 1)}</span>
             </div>
           {/each}
         </div>
-        <p class="petit gris legende">Bande claire : zone cible de {CIBLE_MIN} à {CIBLE_MAX} séries par semaine.</p>
+        <p class="gris legende">Dès {EFFET_MIN} séries par semaine, un muscle progresse. Bande brune : {CIBLE_MIN} à {CIBLE_MAX}, le repère courant. Au-delà, chaque série rapporte moins.</p>
       {/if}
     {/if}
   </section>
+  {/if}
 </div>
 
 <style>
@@ -190,7 +201,7 @@
   }
   .barre {
     display: grid;
-    grid-template-columns: 84px 1fr 28px;
+    grid-template-columns: 84px 1fr 38px;
     align-items: center;
     gap: 8px;
   }
@@ -225,6 +236,9 @@
   }
   .legende {
     margin-top: 10px;
+  }
+  .onglets {
+    margin-bottom: 12px;
   }
   .vue {
     margin-top: 10px;

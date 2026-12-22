@@ -10,12 +10,27 @@ export function seriesTravail<T extends Pick<Serie, 'echauffement'>>(series: T[]
 }
 
 /**
- * 1RM estimé (formule d'Epley), uniquement pour 1 à 10 répétitions.
+ * Séries « pleines » : ni échauffement, ni dégressive. Ce sont elles qu'on compte, qu'on
+ * compare et qui font les records ; une dégressive n'ajoute que des kg soulevés.
+ */
+export function seriesPleines<T extends Pick<Serie, 'echauffement' | 'degressive'>>(series: T[]): T[] {
+  return series.filter((s) => !s.echauffement && !s.degressive);
+}
+
+/**
+ * Max estimé (formule de Brzycki), uniquement pour 1 à 10 répétitions : elle rejoint la
+ * charge réelle à 1 rep, là où Epley fait un saut (95 × 2 y battait un vrai 100 × 1).
  * Renvoie null hors de cette plage (estimation peu fiable) ou si charge nulle.
  */
 export function unRM(charge: number, reps: number): number | null {
   if (reps < 1 || reps > 10 || charge <= 0) return null;
-  return reps === 1 ? charge : charge * (1 + reps / 30);
+  return (charge * 36) / (37 - reps);
+}
+
+/** Niveau d'une série, pour en comparer deux : charge et reps ensemble, sans limite de reps. */
+export function niveau(s: { charge: number; reps: number }): number {
+  if (s.charge === 0) return s.reps;
+  return s.reps <= 0 ? 0 : (unRM(s.charge, s.reps) ?? s.charge * (1 + s.reps / 30));
 }
 
 /**
@@ -48,13 +63,13 @@ export function suiveurs<L extends { index: number; serie?: unknown; valeurs: Se
 ): L[] {
   return lignes.filter(({ index: i, serie, valeurs: v }) => {
     const choisie = v.propose !== undefined && v.propose[champ] !== v[champ];
-    return i > index && !serie && !v.echauffement && !choisie && v.charge === avant.charge && (champ === 'charge' || v.reps === avant.reps);
+    return i > index && !serie && !v.echauffement && !v.degressive && !choisie && v.charge === avant.charge && (champ === 'charge' || v.reps === avant.reps);
   });
 }
 
 export const REPS_RECORDS = [1, 3, 5, 8, 10] as const;
 
-export type TypeRecord = 'charge' | 'unrm' | 'reps' | `rm${(typeof REPS_RECORDS)[number]}`;
+export type TypeRecord = 'charge' | 'unrm' | 'reps' | 'endurance' | `rm${(typeof REPS_RECORDS)[number]}`;
 
 export interface Record {
   type: TypeRecord;
@@ -68,6 +83,7 @@ export function libelleRecord(type: TypeRecord): string {
   if (type === 'charge') return 'Charge max';
   if (type === 'unrm') return 'Max estimé (1 rep)';
   if (type === 'reps') return 'Reps max (poids du corps)';
+  if (type === 'endurance') return 'Plus de reps à cette charge';
   const n = Number(type.slice(2));
   return `Meilleure charge à ${n} rep${n > 1 ? 's' : ''}`;
 }
@@ -88,7 +104,7 @@ export function records(series: Serie[]): Map<TypeRecord, Record> {
       res.set(type, { type, libelle: libelleRecord(type), valeur, serie });
     }
   };
-  for (const s of seriesTravail(series)) {
+  for (const s of seriesPleines(series)) {
     if (s.reps <= 0) continue;
     if (s.charge > 0) {
       garder('charge', s.charge, s);
@@ -117,7 +133,7 @@ export interface RecordBattu {
  * pas encore n'est pas battu (la première séance fixe la référence).
  */
 export function recordsBattus(nouvelle: Serie, historique: Serie[], anterieur: Serie[] = historique): RecordBattu[] {
-  if (nouvelle.echauffement) return [];
+  if (nouvelle.echauffement || nouvelle.degressive) return [];
   const avant = records(historique);
   const reference = anterieur === historique ? avant : records(anterieur);
   const apres = records([nouvelle]);
@@ -132,9 +148,15 @@ export function recordsBattus(nouvelle: Serie, historique: Serie[], anterieur: S
       res.push({ type, libelle: r.libelle, valeur: r.valeur, ancien: ancien.valeur });
     }
   }
+  // Au-delà de 10 reps, rien d'autre ne verrait le progrès : plus de reps que jamais à cette charge (ou plus lourd).
+  if (res.length === 0 && nouvelle.reps > 10 && nouvelle.charge > 0) {
+    const meilleur = (l: Serie[]) => Math.max(0, ...seriesPleines(l).filter((s) => s.charge >= nouvelle.charge).map((s) => s.reps));
+    const ancien = meilleur(historique);
+    if (ancien > 0 && meilleur(anterieur) > 0 && nouvelle.reps > ancien) res.push({ type: 'endurance', libelle: libelleRecord('endurance'), valeur: nouvelle.reps, ancien });
+  }
   // Ordre d'importance : 1RM, charge max, puis le RM à plus de reps.
   const rang = (t: TypeRecord) =>
-    t === 'unrm' ? 0 : t === 'charge' ? 1 : t === 'reps' ? 2 : 100 - Number(t.slice(2));
+    t === 'unrm' ? 0 : t === 'charge' ? 1 : t === 'reps' || t === 'endurance' ? 2 : 100 - Number(t.slice(2));
   return res.sort((a, b) => rang(a.type) - rang(b.type));
 }
 
@@ -171,11 +193,12 @@ export function recordsDeSeance(seriesSeance: Serie[], historiqueAnterieur: Seri
  * chaque muscle secondaire, séries de travail uniquement.
  */
 export function seriesParMuscle(
-  series: Pick<Serie, 'exerciceId' | 'echauffement'>[],
+  series: Pick<Serie, 'exerciceId' | 'echauffement' | 'degressive' | 'reps'>[],
   exercices: Map<number, Pick<Exercice, 'musclesPrincipaux' | 'musclesSecondaires'>>,
 ): Map<Muscle, number> {
   const res = new Map<Muscle, number>();
-  for (const s of seriesTravail(series)) {
+  for (const s of seriesPleines(series)) {
+    if (s.reps <= 0) continue;
     const e = exercices.get(s.exerciceId);
     if (!e) continue;
     for (const m of e.musclesPrincipaux) res.set(m, (res.get(m) ?? 0) + 1);
@@ -192,7 +215,7 @@ export function seriesParMuscle(
  * `dateDeSeance` donne la date locale (AAAA-MM-JJ) de chaque séance.
  */
 export function seriesParMuscleParSemaine(
-  series: Pick<Serie, 'exerciceId' | 'echauffement' | 'seanceId'>[],
+  series: Pick<Serie, 'exerciceId' | 'echauffement' | 'degressive' | 'reps' | 'seanceId'>[],
   exercices: Map<number, Pick<Exercice, 'musclesPrincipaux' | 'musclesSecondaires'>>,
   dateDeSeance: Map<number, string>,
 ): Map<string, Map<Muscle, number>> {
@@ -210,8 +233,11 @@ export function seriesParMuscleParSemaine(
   return res;
 }
 
+/** Séries par muscle et par semaine : effet visible dès 4, repère courant 10 à 20, rendement qui baisse au-delà. */
+export const EFFET_MIN = 4;
 export const CIBLE_MIN = 10;
 export const CIBLE_MAX = 20;
+export const EXCES = 30;
 
 /** Au-delà, c'est presque sûrement une faute de frappe (8000 kg au lieu de 80). */
 export const CHARGE_MAX = 700;
@@ -220,16 +246,16 @@ export const REPS_MAX = 100;
 export const REPS_MAX_CORPS = 600;
 
 /** Message d'erreur si la valeur saisie est impossible, sinon null. */
-export function erreurSaisie(champ: 'charge' | 'reps', n: number, materiel?: string): string | null {
+export function erreurSaisie(champ: 'charge' | 'reps', n: number, materiel?: string, repsMin = 1): string | null {
   if (!Number.isFinite(n)) return 'Tape un nombre';
   if (champ === 'charge') return n < 0 || n > CHARGE_MAX ? `La charge doit être entre 0 et ${CHARGE_MAX} kg` : null;
   const max = materiel === 'Poids du corps' ? REPS_MAX_CORPS : REPS_MAX;
-  return Math.round(n) < 1 || n > max ? `Les reps doivent être entre 1 et ${max}` : null;
+  return Math.round(n) < repsMin || n > max ? `Les reps doivent être entre ${repsMin} et ${max}` : null;
 }
 
 /** Valeurs proposées par défaut pour un exercice jamais fait. */
 export function valeursParDefaut(materiel?: string): SerieProposee {
-  if (materiel === 'Poids du corps') return { charge: 0, reps: 10, echauffement: false };
+  if (materiel === 'Poids du corps' || materiel === 'Élastique' || materiel === 'Autre') return { charge: 0, reps: 10, echauffement: false };
   if (materiel === 'Barre') return { charge: 20, reps: 10, echauffement: false };
   return { charge: 10, reps: 10, echauffement: false };
 }
@@ -237,7 +263,7 @@ export function valeursParDefaut(materiel?: string): SerieProposee {
 /**
  * Pré-remplissage : la série n reprend la série n de la dernière fois ; s'il y a
  * plus de séries aujourd'hui, on reprend la dernière série de la dernière fois.
- * `repsVisees` (réglage du modèle) remplace les reps des séries de travail ; la charge reste celle de la dernière fois.
+ * `repsVisees` (réglage du modèle) est un plafond : fait 8, 7, 6 pour 8 visées, on repart de 8, 7, 6 (moins à corriger).
  * `derniereFois` = séries de la dernière séance où l'exercice a été fait, dans l'ordre.
  */
 export function preRemplir(derniereFois: Pick<Serie, 'charge' | 'reps' | 'echauffement' | 'ordre'>[], index: number, materiel?: string, repsVisees?: number): SerieProposee {
@@ -246,27 +272,9 @@ export function preRemplir(derniereFois: Pick<Serie, 'charge' | 'reps' | 'echauf
   const s = tri[Math.min(index, tri.length - 1)];
   // Au-delà des séries de la dernière fois, la série reprise est toujours une série de travail.
   const echauffement = index < tri.length ? s.echauffement : false;
-  return { charge: s.charge, reps: (!echauffement && repsVisees) || s.reps, echauffement };
-}
-
-/** Reps à atteindre à chaque série quand le modèle n'en fixe pas. */
-const REPS_POUR_MONTER = 10;
-
-/**
- * Conseil pour monter en charge : si toutes les séries de travail de la dernière fois
- * étaient à la même charge et ont atteint les reps visées, on propose un cran de plus.
- * Rien pour une pyramide, une séance écourtée ou un exercice sans charge.
- */
-export function conseilCharge(
-  derniereFois: Pick<Serie, 'charge' | 'reps' | 'echauffement'>[],
-  o: { pas: number; series?: number; repsVisees?: number },
-): { avant: number; charge: number; reps: number } | null {
-  const l = seriesTravail(derniereFois);
-  const avant = l[0]?.charge ?? 0;
-  const reps = o.repsVisees ?? REPS_POUR_MONTER;
-  if (avant <= 0 || l.length < Math.max(2, o.series ?? 0)) return null;
-  if (!l.every((s) => s.charge === avant && s.reps >= reps)) return null;
-  return { avant, charge: Math.round((avant + o.pas) * 100) / 100, reps };
+  // Une barre ratée (0 rep) n'est pas un objectif : on repart de la meilleure série de ce jour-là.
+  const reps = s.reps > 0 ? s.reps : Math.max(1, ...tri.filter((x) => !x.echauffement).map((x) => x.reps));
+  return { charge: s.charge, reps: !echauffement && repsVisees ? Math.min(reps, repsVisees) : reps, echauffement };
 }
 
 export interface PointDate {
@@ -315,7 +323,7 @@ export function courbesExercice(series: Serie[], dateDeSeance: Map<number, strin
   const charges: PointDate[] = [];
   const unrms: PointDate[] = [];
   const reps: PointDate[] = [];
-  for (const s of seriesTravail(series)) {
+  for (const s of seriesPleines(series)) {
     const date = dateDeSeance.get(s.seanceId);
     if (!date || s.reps <= 0) continue;
     if (s.charge > 0) charges.push({ date, valeur: s.charge });
@@ -378,11 +386,10 @@ export function recordsAffiches(series: Serie[]): RecordAffiche[] {
  * - unrm : max estimé (séries de 1 à 10 reps) ;
  * - serie : meilleure série (charge, puis reps) pour les exercices faits
  *   surtout au-delà de 10 reps (mollets, élévations…), où le max estimé ne
- *   s'applique pas : « 12 kg × 14 » puis « +2 reps » ;
- * - reps : répétitions max (poids du corps sans lest, élastique) ;
- * - lest : lest max (tractions, dips lestés).
+ *   s'applique pas : « 12 kg × 14 » puis « +2 reps » ; aussi pour les tractions et dips lestés ;
+ * - reps : répétitions max (poids du corps sans lest, élastique).
  */
-export type MesureTendance = 'unrm' | 'serie' | 'reps' | 'lest';
+export type MesureTendance = 'unrm' | 'serie' | 'reps';
 
 export interface SerieSimple {
   charge: number;
@@ -400,8 +407,12 @@ export interface Tendance {
   sens: 'hausse' | 'baisse' | 'stable';
   /** Meilleure valeur par semaine sur 12 semaines (null : semaine sans séance). */
   points: (number | null)[];
-  /** Date (AAAA-MM-JJ) de la dernière séance de l'exercice. */
+  /** Dates (AAAA-MM-JJ) de la première et de la dernière séance de l'exercice. */
+  premiere: string;
   derniere: string;
+  /** Écart avec la toute première séance (undefined s'il n'y en a qu'une). */
+  ecartDebut?: number;
+  serieDebut?: SerieSimple;
   /** Mesure « serie » : meilleure série actuelle et celles de référence. */
   serie?: SerieSimple;
   serie4?: SerieSimple;
@@ -412,23 +423,23 @@ export interface Tendance {
 export const scoreSerie = (s: SerieSimple) => s.charge * 1000 + s.reps;
 
 /**
- * Mode de suivi d'un exercice d'après son matériel et ses séries récentes.
+ * Mode de suivi d'un exercice d'après son matériel et ses 4 dernières semaines.
  * - élastique : reps ;
- * - poids du corps : reps (séries sans lest) si les 12 dernières semaines en
- *   comptent, sinon lest ;
+ * - poids du corps : reps, ou meilleure série si plus de la moitié sont lestées ;
+ * - isolation (élévations, curls…) : meilleure série, un max n'y a pas de sens ;
  * - autre : max estimé si au moins la moitié des séries chargées sont à 10 reps
  *   ou moins, sinon meilleure série.
  */
-export function modeTendance(series: Serie[], dateDeSeance: Map<number, string>, materiel?: string): MesureTendance {
-  const travail = seriesTravail(series).filter((s) => s.reps > 0 && dateDeSeance.has(s.seanceId));
+export function modeTendance(series: Serie[], dateDeSeance: Map<number, string>, materiel?: string, isolation = false): MesureTendance {
+  const travail = seriesPleines(series).filter((s) => s.reps > 0 && dateDeSeance.has(s.seanceId));
   if (materiel === 'Élastique') return 'reps';
   const derniere = travail.reduce((m, s) => (dateDeSeance.get(s.seanceId)! > m ? dateDeSeance.get(s.seanceId)! : m), '');
-  const debut = derniere ? ajouterJours(derniere, -83) : '';
+  const debut = derniere ? ajouterJours(derniere, -27) : '';
   const recentes = travail.filter((s) => dateDeSeance.get(s.seanceId)! >= debut);
-  if (materiel === 'Poids du corps') return recentes.some((s) => s.charge === 0) || !travail.some((s) => s.charge > 0) ? 'reps' : 'lest';
   const chargees = recentes.filter((s) => s.charge > 0);
-  if (chargees.length === 0) return travail.some((s) => s.charge > 0) ? 'unrm' : 'reps';
-  return chargees.filter((s) => s.reps <= 10).length * 2 >= chargees.length ? 'unrm' : 'serie';
+  if (materiel === 'Poids du corps') return chargees.length * 2 > recentes.length ? 'serie' : 'reps';
+  if (chargees.length === 0) return travail.some((s) => s.charge > 0) ? (isolation ? 'serie' : 'unrm') : 'reps';
+  return !isolation && chargees.filter((s) => s.reps <= 10).length * 2 >= chargees.length ? 'unrm' : 'serie';
 }
 
 /**
@@ -440,15 +451,14 @@ export function modeTendance(series: Serie[], dateDeSeance: Map<number, string>,
 export function tendance(
   series: Serie[],
   dateDeSeance: Map<number, string>,
-  opts: { mesure?: MesureTendance; materiel?: string } = {},
+  opts: { mesure?: MesureTendance; materiel?: string; isolation?: boolean } = {},
 ): Tendance | null {
-  const mesure = opts.mesure ?? modeTendance(series, dateDeSeance, opts.materiel);
-  const travail = seriesTravail(series).filter((s) => s.reps > 0 && dateDeSeance.has(s.seanceId));
+  const mesure = opts.mesure ?? modeTendance(series, dateDeSeance, opts.materiel, opts.isolation);
+  const travail = seriesPleines(series).filter((s) => s.reps > 0 && dateDeSeance.has(s.seanceId));
   // Valeur de chaque série selon la mesure (null : série ignorée).
   const valeur = (s: Serie): number | null => {
     if (mesure === 'unrm') return unRM(s.charge, s.reps);
     if (mesure === 'serie') return s.charge > 0 ? scoreSerie(s) : null;
-    if (mesure === 'lest') return s.charge > 0 ? s.charge : null;
     return s.charge === 0 || opts.materiel === 'Élastique' ? s.reps : null;
   };
   const points: (PointDate & { serie: Serie })[] = [];
@@ -457,20 +467,27 @@ export function tendance(
     if (v !== null) points.push({ date: dateDeSeance.get(s.seanceId)!, valeur: v, serie: s });
   }
   if (points.length === 0) return null;
-  const derniere = points.reduce((m, p) => (p.date > m ? p.date : m), points[0].date);
+  // Toutes les séances comptent pour les dates, même celles que la mesure ignore (plus de 10 reps).
+  const jours = travail.map((s) => dateDeSeance.get(s.seanceId)!).sort();
+  const premiere = jours[0];
+  const derniere = jours[jours.length - 1];
   const meilleur = (finIncluse: string) => {
     const debut = ajouterJours(finIncluse, -27);
     let m: (typeof points)[number] | undefined;
     for (const p of points) if (p.date >= debut && p.date <= finIncluse && (!m || p.valeur > m.valeur)) m = p;
     return m;
   };
-  const a = meilleur(derniere)!;
+  // Rien de mesurable récemment : on remonte à la dernière séance mesurable.
+  const a = meilleur(derniere) ?? meilleur(points.reduce((m, p) => (p.date > m ? p.date : m), points[0].date))!;
   const a4 = meilleur(ajouterJours(derniere, -28));
   const a12 = meilleur(ajouterJours(derniere, -84));
+  const p0 = points.reduce((m, p) => (p.date < m ? p.date : m), points[0].date);
+  const debut0 = p0 < derniere ? points.filter((p) => p.date === p0).reduce((m, p) => (p.valeur > m.valeur ? p : m)) : undefined;
   const simple = (p?: { serie: Serie }) => (p ? { charge: p.serie.charge, reps: p.serie.reps } : undefined);
   let actuel = a.valeur;
   let ecart4 = a4 === undefined ? undefined : a.valeur - a4.valeur;
   let ecart12 = a12 === undefined ? undefined : a.valeur - a12.valeur;
+  let ecartDebut = debut0 === undefined ? undefined : a.valeur - debut0.valeur;
   let sens: Tendance['sens'];
   const ref = ecart4 ?? ecart12;
   if (mesure === 'serie') {
@@ -481,9 +498,10 @@ export function tendance(
       b === undefined ? undefined : b.serie.charge !== a.serie.charge ? a.serie.charge - b.serie.charge : a.serie.reps - b.serie.reps;
     ecart4 = ecart(a4);
     ecart12 = ecart(a12);
+    ecartDebut = ecart(debut0);
     sens = !r || r.valeur === a.valeur ? 'stable' : a.valeur > r.valeur ? 'hausse' : 'baisse';
   } else {
-    const seuil = mesure === 'reps' ? 0.5 : mesure === 'lest' ? 0.25 : Math.max(0.01 * actuel, 0.25);
+    const seuil = mesure === 'reps' ? 0.5 : Math.max(0.01 * actuel, 0.25);
     sens = ref === undefined || Math.abs(ref) < seuil ? 'stable' : ref > 0 ? 'hausse' : 'baisse';
   }
   // Mini-courbe : meilleure valeur par semaine (pour « serie », un max estimé
@@ -505,51 +523,76 @@ export function tendance(
     ecart12,
     sens,
     points: hebdo,
+    premiere,
     derniere,
-    ...(mesure === 'serie' ? { serie: simple(a), serie4: simple(a4), serie12: simple(a12) } : {}),
+    ecartDebut,
+    ...(mesure === 'serie' ? { serie: simple(a), serie4: simple(a4), serie12: simple(a12), serieDebut: simple(debut0) } : {}),
   };
 }
 
 // ——— Prochaine séance ———
 
 /**
- * Modèle à proposer sur l'accueil, d'après l'habitude : celui qui a suivi, la
- * dernière fois, le modèle qu'on vient de faire. Sans précédent, le suivant dans
- * la liste (Push → Pull → Legs → Push). Un même modèle répété sans exception reste proposé.
+ * Modèle à proposer sur l'accueil : le plus en retard sur son propre rythme (nombre de
+ * séances depuis la dernière fois ÷ intervalle habituel), sur les 24 dernières séances.
+ * Un écart (un Push à la place de Legs) ne fait donc oublier aucun modèle, et un cycle
+ * A-B-A-C est suivi. Tant que tout n'a pas été fait une fois : l'ordre de la liste.
  * - `modeles` : identifiants des modèles, dans l'ordre de la liste ;
  * - `faits` : modèles des séances terminées, de la plus ancienne à la plus récente.
  */
 export function modeleSuivant(modeles: number[], faits: number[]): number | undefined {
-  const h = faits.filter((id) => modeles.includes(id));
+  const h = faits.filter((id) => modeles.includes(id)).slice(-24);
   const dernier = h.at(-1);
   if (dernier === undefined) return modeles[0];
-  for (let i = h.length - 2; i >= 0; i--) if (h[i] === dernier && h[i + 1] !== dernier) return h[i + 1];
   if (h.length >= 3 && h.every((id) => id === dernier)) return dernier;
-  return modeles[(modeles.indexOf(dernier) + 1) % modeles.length];
+  const k = modeles.indexOf(dernier);
+  const ordre = [...modeles.slice(k + 1), ...modeles.slice(0, k)];
+  if (h.length < modeles.length) {
+    const jamais = ordre.find((m) => !h.includes(m));
+    if (jamais !== undefined) return jamais;
+  }
+  let choix: number | undefined;
+  let retard = 0;
+  for (const m of ordre) {
+    const rangs = h.flatMap((x, i) => (x === m ? [i] : []));
+    if (rangs.length === 0) continue;
+    const depuis = h.length - rangs[rangs.length - 1];
+    const rythme = rangs.length > 1 ? (rangs[rangs.length - 1] - rangs[0]) / (rangs.length - 1) : modeles.length;
+    if (depuis / rythme > retard + 1e-9) {
+      retard = depuis / rythme;
+      choix = m;
+    }
+  }
+  return choix ?? ordre[0] ?? dernier;
 }
 
 // ——— Texte compact d'une liste de séries ———
 
 /**
- * « 80 kg × 8, 8, 7 · 82,5 kg × 6 » : les séries consécutives à la même charge
+ * « 80 kg × 8, 8, 7 ; 82,5 kg × 6 » : les séries consécutives à la même charge
  * sont regroupées ; identiques, elles s'écrivent « 4 × 8 à 78,75 kg ».
- * Au poids du corps : « 10, 9, 8 reps » ou « 3 × 10 reps ».
+ * Au poids du corps : « 10, 9, 8 reps » ou « 3 × 10 reps ». Dégressive : « 80 kg × 8 puis 60 kg × 6 ».
  */
-export function seriesTexte(series: SerieSimple[], fmt: (n: number) => string = (n) => String(n)): string {
-  const groupes: { charge: number; reps: number[] }[] = [];
+export function seriesTexte(series: (SerieSimple & { degressive?: boolean; echec?: boolean })[], fmt: (n: number) => string = (n) => String(n), temps = false): string {
+  const groupes: { charge: number; reps: string[]; degressive: boolean }[] = [];
   for (const s of series) {
+    const r = `${s.reps}${s.echec ? ' (échec)' : ''}`;
     const g = groupes.at(-1);
-    if (g && g.charge === s.charge) g.reps.push(s.reps);
-    else groupes.push({ charge: s.charge, reps: [s.reps] });
+    if (g && g.charge === s.charge && !s.degressive && !g.degressive) g.reps.push(r);
+    else groupes.push({ charge: s.charge, reps: [r], degressive: !!s.degressive });
   }
+  const unite = (g: { reps: string[] }) => (temps ? ' s' : g.reps.length === 1 && Number.parseInt(g.reps[0]) <= 1 ? ' rep' : ' reps');
   return groupes
-    .map((g) => {
+    .map((g, i) => {
       const n = g.reps.length;
       const identiques = n > 1 && g.reps.every((r) => r === g.reps[0]);
-      if (g.charge === 0) return identiques ? `${n} × ${g.reps[0]} reps` : `${g.reps.join(', ')} rep${n === 1 && g.reps[0] <= 1 ? '' : 's'}`;
-      return identiques ? `${n} × ${g.reps[0]} à ${fmt(g.charge)} kg` : `${fmt(g.charge)} kg × ${g.reps.join(', ')}`;
+      const t =
+        g.charge === 0
+          ? identiques ? `${n} × ${g.reps[0]}${temps ? ' s' : ' reps'}` : `${g.reps.join(', ')}${unite(g)}`
+          : identiques ? `${n} × ${g.reps[0]} à ${fmt(g.charge)} kg` : `${fmt(g.charge)} kg × ${g.reps.join(', ')}`;
+      return `${i === 0 ? '' : g.degressive ? ' puis ' : ' ; '}${t}`;
     })
-    .join(' · ');
+    .join('');
 }
 
 // ——— Mise à jour d'un modèle depuis une séance ———

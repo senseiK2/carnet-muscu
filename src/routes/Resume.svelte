@@ -1,12 +1,14 @@
 <script lang="ts">
-  import { db } from '../lib/db';
+  import { db, enSecondes, estIsolation } from '../lib/db';
   import { live } from '../lib/live.svelte';
   import { resumeSeance } from '../lib/stats';
   import { dureeSeance, formatDateCourte, formatDateLongue, formatDuree } from '../lib/dates';
   import { kg, nombre, serieTexte } from '../lib/format';
   import { aller, retour } from '../lib/router.svelte';
-  import { scoreSerie, type Changement } from '../lib/calculs';
+  import { niveau, seriesPleines, type Changement } from '../lib/calculs';
   import { changementsSeance, mettreAJourModele } from '../lib/seance';
+  import { copierAilleurs } from '../lib/copies';
+  import { signalerEchec } from '../lib/secours';
   import { toasts } from '../lib/toast.svelte';
   import { ui } from '../lib/ui.svelte';
   import type { Exercice, Serie } from '../lib/types';
@@ -28,11 +30,23 @@
   );
   /** Max estimé arrondi au dixième ; charges réelles exactes (31,25 kg). */
   const valeurKg = (type: string, v: number) => (type === 'unrm' ? nombre(v, 1) : kg(v));
+  const exo = (i: number) => exos.valeur.find((e) => e.id === i);
+  const enTemps = (i: number) => enSecondes(exo(i));
+  type Rec = NonNullable<typeof resume.valeur>['records'][number];
+  function texteRecord(r: Rec, exId: number, meilleure: Serie): string {
+    const u = enTemps(exId) ? 's' : 'reps';
+    if (r.type === 'reps') return `Record : ${r.valeur} ${u} (avant ${r.ancien})`;
+    if (r.type === 'endurance') return `Record : jamais autant de reps à cette charge (avant ${r.ancien})`;
+    // En isolation, un « max estimé » n'a pas de sens : on dit seulement que c'est la meilleure série.
+    if (r.type === 'unrm' && estIsolation(exo(exId))) return `Record : ta meilleure série, ${serieTexte(meilleure.charge, meilleure.reps)}`;
+    return `Record, ${r.libelle.toLowerCase()} : ${valeurKg(r.type, r.valeur)} kg (avant ${valeurKg(r.type, r.ancien)})`;
+  }
   const nomExo = (i: number) => exos.valeur.find((e) => e.id === i)?.nom ?? '—';
 
   /** Record le plus marquant de chaque exercice. */
   const recordDe = $derived.by(() => {
-    const rang = (t: string) => (t === 'unrm' ? 0 : t === 'charge' ? 1 : t === 'reps' ? 2 : 3);
+    // Une charge ou des reps vraiment faites parlent plus qu'un max estimé.
+    const rang = (t: string) => (t === 'charge' ? 0 : t === 'reps' || t === 'endurance' ? 1 : t === 'unrm' ? 2 : 3);
     const m = new Map<number, NonNullable<typeof resume.valeur>['records'][number]>();
     for (const r of resume.valeur?.records ?? []) {
       const deja = m.get(r.exerciceId);
@@ -45,11 +59,12 @@
   /** Meilleure série de travail de chaque exercice, dans l'ordre de la séance. */
   const meilleures = $derived.by(() => {
     const m = new Map<number, Serie>();
+    const pleines = new Set(seriesPleines(series.valeur).map((y) => y.id));
     for (const x of seance.valeur?.exercices ?? []) {
       for (const y of series.valeur) {
-        if (y.exerciceId !== x || y.echauffement) continue;
+        if (y.exerciceId !== x || !pleines.has(y.id)) continue;
         const b = m.get(x);
-        if (!b || scoreSerie(y) > scoreSerie(b)) m.set(x, y);
+        if (!b || niveau(y) > niveau(b)) m.set(x, y);
       }
     }
     return m;
@@ -66,7 +81,7 @@
   // « Séance enregistrée ! » seulement juste après « Terminer » ; depuis
   // l'historique, le résumé est une simple fiche de la séance.
   const justeTerminee = $derived(ui.termineeId === id);
-  const score = scoreSerie;
+  const score = niveau;
   const comparaison = $derived.by(() => {
     const l = (resume.valeur?.ecarts ?? []).map((e) => {
       const etat: 'progres' | 'egal' | 'moins' | 'saute' | 'nouveau' = !e.maintenant
@@ -86,9 +101,9 @@
         const dr = m.reps - a.reps;
         if (dr !== 0) totaux.push(`${dr > 0 ? '+' : '−'}${Math.abs(dr)} rep${Math.abs(dr) > 1 ? 's' : ''}`);
         const dv = Math.round(m.volume - a.volume);
-        if (dv !== 0 && (m.volume > 0 || a.volume > 0)) totaux.push(`${dv > 0 ? '+' : '−'}${nombre(Math.abs(dv), 0)} kg de volume`);
+        if (dv !== 0 && (m.volume > 0 || a.volume > 0)) totaux.push(`${dv > 0 ? '+' : '−'}${nombre(Math.abs(dv), 0)} kg soulevés`);
       }
-      return { ...e, etat, totaux: totaux.join(' · '), hausse: !!a && !!m && m.volume + m.reps > a.volume + a.reps };
+      return { ...e, etat, totaux: totaux.join(', '), hausse: !!a && !!m && m.volume + m.reps > a.volume + a.reps };
     });
     return new Map(l.map((x) => [x.exerciceId, x]));
   });
@@ -131,6 +146,23 @@
     });
   }
 
+  /** Séances faites depuis la dernière copie sortie du téléphone. */
+  const nonCopiees = live(
+    () => async () => {
+      const depuis = ((await db.reglages.get('derniereSauvegarde'))?.valeur as number | undefined) ?? 0;
+      return db.seances.where('statut').equals('terminee').filter((s) => (s.fin ?? s.debut) > depuis).count();
+    },
+    0,
+  );
+  async function copier() {
+    try {
+      const message = await copierAilleurs();
+      if (message) toasts.afficher(message);
+    } catch (e) {
+      signalerEchec(e, 'La copie n’a pas pu être faite. Essaie dans Plus, Sauvegarde.');
+    }
+  }
+
   function fermer() {
     if (justeTerminee) {
       ui.termineeId = null;
@@ -158,14 +190,14 @@
     {#if vedette}
       <Charge charge={vedette.charge} reps={vedette.reps} materiel={vedette.materiel} entiere />
       <div class="legende">
-        <strong>{recordDe.has(vedette.exerciceId) ? 'Record, ' : ''}{serieTexte(vedette.charge, vedette.reps)}</strong>
+        <strong>{recordDe.has(vedette.exerciceId) ? 'Record, ' : ''}{serieTexte(vedette.charge, vedette.reps, enTemps(vedette.exerciceId))}</strong>
         <span>{nomExo(vedette.exerciceId)}</span>
       </div>
     {/if}
 
     <div class="chiffres-cles">
       {#if duree !== undefined}<div><strong>{formatDuree(duree)}</strong><span>durée</span></div>{/if}
-      <div><strong>{r.nbSeries}</strong><span>série{r.nbSeries > 1 ? 's' : ''}{r.nbEchauffements ? `, ${r.nbEchauffements} échauff.` : ''}</span></div>
+      <div><strong>{r.nbSeries}</strong><span>série{r.nbSeries > 1 ? 's' : ''}{r.nbDegressives ? `, ${r.nbDegressives} dégr.` : r.nbEchauffements ? `, ${r.nbEchauffements} échauff.` : ''}</span></div>
       {#if r.volume > 0}<div><strong>{nombre(r.volume, 0)}</strong><span>kg soulevés</span></div>{/if}
     </div>
     {#if r.precedente && r.volume > 0}<p class="gris total">La dernière fois : {nombre(r.precedente.volume, 0)} kg soulevés.</p>{/if}
@@ -180,13 +212,13 @@
             <li>
               <div class="rang">
                 <span>{nomExo(exId)}</span>
-                <strong class={{ vert: c?.etat === 'progres' }}>{serieTexte(s.charge, s.reps)}{#if c?.etat === 'progres'}<span aria-label="En progrès">&nbsp;↑</span>{/if}</strong>
+                <strong class={{ vert: c?.etat === 'progres' }}>{serieTexte(s.charge, s.reps, enTemps(exId))}{#if c?.etat === 'progres'}<span aria-label="En progrès">&nbsp;↑</span>{/if}</strong>
               </div>
               {#if r.precedente}
-                <div class="detail">{c?.avant ? `Avant ${serieTexte(c.avant.charge, c.avant.reps)}` : 'Nouveau dans cette séance'}{c?.totaux ? `. ${c.totaux.replace(' · ', ', ')}` : ''}</div>
+                <div class="detail">{c?.avant ? `Avant ${serieTexte(c.avant.charge, c.avant.reps, enTemps(exId))}` : 'Nouveau dans cette séance'}{c?.totaux ? `. ${c.totaux}` : ''}</div>
               {/if}
               {#if rec}
-                <div class="or">Record, {rec.libelle.toLowerCase()} : {rec.type === 'reps' ? `${rec.valeur} reps` : `${valeurKg(rec.type, rec.valeur)} kg`} (avant {rec.type === 'reps' ? rec.ancien : valeurKg(rec.type, rec.ancien)})</div>
+                <div class="or">{texteRecord(rec, exId, s)}</div>
               {/if}
             </li>
           {/each}
@@ -219,6 +251,9 @@
     <div class="pile">
       {#if justeTerminee}
         <button class="btn bloc grand primaire" onclick={fermer}>Retour à l’accueil</button>
+      {/if}
+      {#if justeTerminee && nonCopiees.valeur >= 3}
+        <button class="btn bloc" onclick={copier}>Copier mes données ({nonCopiees.valeur} séances pas encore copiées)</button>
       {/if}
       <button class="btn bloc" onclick={() => aller(`/seance/${id}`)}>Corriger la séance</button>
     </div>

@@ -22,6 +22,9 @@ const DOSSIER_IMAGES = join(RACINE, 'public', 'exercices');
 const SORTIE = join(RACINE, 'src', 'data', 'exercices.json');
 const BASE = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main';
 
+// Muscles et repos corrigés à la main (aussi appliqués aux bases déjà installées, voir src/lib/db.ts).
+const CORRECTIONS = JSON.parse(await readFile(join(RACINE, 'src', 'data', 'corrections.json'), 'utf8'));
+
 const MUSCLES = {
   abdominals: 'Abdos',
   abductors: 'Abducteurs',
@@ -209,10 +212,12 @@ async function main() {
   const image = async (e) => {
     // Certains exercices de la source n'ont pas d'image : on laisse l'emplacement vide.
     if (!e.images?.length) return undefined;
-    const nom = `${slug(e.id)}.webp`;
-    const src = await telecharger(`${BASE}/exercises/${e.images[0]}`, join(CACHE, e.images[0]));
-    total += await versWebp(src, join(DOSSIER_IMAGES, nom));
-    return nom;
+    // Première photo : position de départ ; deuxième (« -2 ») : position d'arrivée.
+    for (const [i, chemin] of e.images.slice(0, 2).entries()) {
+      const src = await telecharger(`${BASE}/exercises/${chemin}`, join(CACHE, chemin));
+      total += await versWebp(src, join(DOSSIER_IMAGES, `${slug(e.id)}${i ? '-2' : ''}.webp`));
+    }
+    return `${slug(e.id)}.webp`;
   };
 
   const exercices = [];
@@ -221,12 +226,13 @@ async function main() {
     const principaux = o.p ?? e.primaryMuscles.map((m) => MUSCLES[m]).filter(Boolean);
     const secondaires = (o.s ?? e.secondaryMuscles.map((m) => MUSCLES[m]).filter(Boolean)).filter((m) => !principaux.includes(m));
     const materiel = o.m ?? MATERIELS[e.equipment] ?? 'Autre';
-    const reposSec = o.r ?? (e.mechanic === 'compound' ? 150 : 90);
+    const corrige = CORRECTIONS.find((c) => c.source === e.id)?.apres;
+    const reposSec = corrige?.r ?? o.r ?? (e.mechanic === 'compound' ? 150 : 90);
     exercices.push({
       source: e.id,
       nom,
-      musclesPrincipaux: principaux,
-      musclesSecondaires: [...new Set(secondaires)],
+      musclesPrincipaux: corrige?.p ?? principaux,
+      musclesSecondaires: corrige?.s ?? [...new Set(secondaires)],
       materiel,
       reposSec,
       image: await image(e),

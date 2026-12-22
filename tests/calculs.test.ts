@@ -22,7 +22,7 @@ import {
   unRM,
   volume,
   suiveurs,
-  conseilCharge,
+  seriesPleines,
 } from '../src/lib/calculs';
 import type { Exercice, Serie } from '../src/lib/types';
 
@@ -32,10 +32,11 @@ function serie(charge: number, reps: number, o: Partial<Serie> = {}): Serie {
   return { id: n, seanceId: 1, exerciceId: 1, ordre: 0, charge, reps, echauffement: false, faiteA: n * 1000, ...o };
 }
 
-describe('1RM estimé (Epley)', () => {
+describe('Max estimé (Brzycki)', () => {
   it('vaut la charge pour 1 rep', () => expect(unRM(100, 1)).toBe(100));
-  it('applique kg × (1 + reps/30)', () => {
-    expect(unRM(80, 8)).toBeCloseTo(80 * (1 + 8 / 30));
+  it('kg × 36 / (37 − reps), sans saut entre 1 et 2 reps', () => {
+    expect(unRM(80, 8)).toBeCloseTo(80 * (36 / 29));
+    expect(unRM(95, 2)!).toBeLessThan(unRM(100, 1)!);
     expect(unRM(100, 10)).toBeCloseTo(133.333, 2);
   });
   it('ignore les séries hors 1 à 10 reps', () => {
@@ -66,7 +67,7 @@ describe('Records', () => {
     expect(r.get('rm5')?.valeur).toBe(90);
     expect(r.get('rm8')?.valeur).toBe(80);
     expect(r.get('rm10')?.valeur).toBe(80);
-    expect(r.get('unrm')?.valeur).toBeCloseTo(Math.max(100 * 1.1, 90 * (1 + 5 / 30), 80 * (1 + 10 / 30), 105));
+    expect(r.get('unrm')?.valeur).toBeCloseTo(Math.max(100 * (36 / 34), 90 * (36 / 32), 80 * (36 / 27), 105));
   });
   it('exclut les échauffements', () => {
     const r = records([serie(60, 5), serie(200, 5, { echauffement: true })]);
@@ -222,7 +223,7 @@ describe('Courbes par période', () => {
     const dates = new Map([[1, '2025-01-06']]);
     const c = courbesExercice([serie(60, 5), serie(150, 5, { echauffement: true })], dates, 'semaine');
     expect(c.chargeMax[0].valeur).toBe(60);
-    expect(c.unRM[0].valeur).toBeCloseTo(70);
+    expect(c.unRM[0].valeur).toBeCloseTo(67.5);
   });
 });
 
@@ -279,12 +280,12 @@ describe('Tendance', () => {
     ];
     const t = tendance(l, dates)!;
     expect(t.mesure).toBe('unrm');
-    expect(t.actuel).toBeCloseTo(90 * (1 + 5 / 30));
-    expect(t.ecart4).toBeCloseTo(5 * (1 + 5 / 30));
-    expect(t.ecart12).toBeCloseTo(10 * (1 + 5 / 30));
+    expect(t.actuel).toBeCloseTo(90 * (36 / 32));
+    expect(t.ecart4).toBeCloseTo(5 * (36 / 32));
+    expect(t.ecart12).toBeCloseTo(10 * (36 / 32));
     expect(t.sens).toBe('hausse');
     expect(t.points).toHaveLength(12);
-    expect(t.points[11]).toBeCloseTo(105);
+    expect(t.points[11]).toBeCloseTo(101.25);
     expect(t.derniere).toBe('2026-03-30');
   });
   it('est stable sous 1 % et sans comparaison possible', () => {
@@ -320,23 +321,30 @@ describe('Tendance', () => {
     expect(t2.ecart4).toBe(2);
     expect(t2.sens).toBe('hausse');
   });
-  it('poids du corps lesté : le lest, sans effacer les reps', () => {
-    const l = [serie(0, 8, { seanceId: seanceLe(60, '2025-06-02') }), serie(5, 6, { seanceId: seanceLe(61, '2026-02-02') }), serie(10, 6, { seanceId: seanceLe(62, '2026-03-02') })];
-    expect(modeTendance(l, dates, 'Poids du corps')).toBe('lest');
+  it('poids du corps : les reps, ou la meilleure série si c’est surtout lesté', () => {
+    const l = [serie(10, 5, { seanceId: seanceLe(61, '2026-02-02') }), serie(10, 9, { seanceId: seanceLe(62, '2026-03-02') }), serie(0, 8, { seanceId: seanceLe(62, '2026-03-02') }), serie(10, 8, { seanceId: seanceLe(62, '2026-03-02') })];
+    expect(modeTendance(l, dates, 'Poids du corps')).toBe('serie');
     const t = tendance(l, dates, { materiel: 'Poids du corps' })!;
-    expect(t.actuel).toBe(10);
-    expect(t.ecart4).toBe(5);
-    // Des séries sans lest récentes : on suit les reps.
-    const l2 = [...l, serie(0, 12, { seanceId: seanceLe(63, '2026-03-03') })];
+    expect([t.serie, t.ecart4, t.sens]).toEqual([{ charge: 10, reps: 9 }, 4, 'hausse']);
+    const l2 = [...l, ...[12, 11, 10].map((r) => serie(0, r, { seanceId: seanceLe(63, '2026-03-20') }))];
     expect(modeTendance(l2, dates, 'Poids du corps')).toBe('reps');
-    expect(tendance(l2, dates, { materiel: 'Poids du corps' })!.actuel).toBe(12);
     expect(modeTendance(l, dates, 'Élastique')).toBe('reps');
+  });
+  it('isolation : jamais de max estimé', () => {
+    expect(modeTendance([serie(10, 8, { seanceId: seanceLe(70, '2026-03-02') })], dates, 'Haltères', true)).toBe('serie');
+  });
+  it('les séances à plus de 10 reps comptent pour les dates ; écart depuis le début', () => {
+    const l = [serie(60, 8, { seanceId: seanceLe(80, '2026-03-02') }), serie(70, 8, { seanceId: seanceLe(81, '2026-03-09') }), serie(65, 12, { seanceId: seanceLe(82, '2026-03-16') })];
+    const t = tendance(l, dates, { materiel: 'Barre', mesure: 'unrm' })!;
+    expect([t.premiere, t.derniere]).toEqual(['2026-03-02', '2026-03-16']);
+    expect(t.ecart4).toBeUndefined();
+    expect(t.ecartDebut).toBeCloseTo(10 * (36 / 29));
   });
 });
 
 describe('Texte compact des séries', () => {
   it('regroupe par charge', () => {
-    expect(seriesTexte([{ charge: 80, reps: 8 }, { charge: 80, reps: 8 }, { charge: 80, reps: 7 }, { charge: 82.5, reps: 6 }])).toBe('80 kg × 8, 8, 7 · 82.5 kg × 6');
+    expect(seriesTexte([{ charge: 80, reps: 8 }, { charge: 80, reps: 8 }, { charge: 80, reps: 7 }, { charge: 82.5, reps: 6 }])).toBe('80 kg × 8, 8, 7 ; 82.5 kg × 6');
   });
   it('compacte les séries identiques', () => {
     const l = Array.from({ length: 4 }, () => ({ charge: 78.75, reps: 8 }));
@@ -406,21 +414,28 @@ describe('erreurSaisie', () => {
 describe('modeleSuivant', () => {
   const [push, pull, legs] = [1, 2, 3];
   const m = [push, pull, legs];
-  it('suit la liste tant qu’il n’y a pas d’habitude', () => {
+  it('suit la liste tant que tout n’a pas été fait', () => {
     expect(modeleSuivant(m, [])).toBe(push);
     expect(modeleSuivant(m, [push])).toBe(pull);
     expect(modeleSuivant(m, [push, pull, legs])).toBe(push);
+    expect(modeleSuivant(m, [push, 99])).toBe(pull);
     expect(modeleSuivant([], [])).toBeUndefined();
   });
-  it('suit l’habitude, même différente de la liste', () => {
-    expect(modeleSuivant(m, [push, legs, pull, push])).toBe(legs);
-  });
-  it('une répétition exceptionnelle ne bloque pas la suite', () => {
-    expect(modeleSuivant(m, [push, pull, legs, push, push])).toBe(pull);
+  it('suit l’habitude', () => {
+    expect(modeleSuivant(m, [push, legs, pull, push, legs, pull, push])).toBe(legs);
     expect(modeleSuivant(m, [push, push, push])).toBe(push);
   });
-  it('ignore les modèles supprimés', () => {
-    expect(modeleSuivant(m, [push, 99])).toBe(pull);
+  it('un écart ne fait oublier aucun modèle', () => {
+    // Un Push à la place de Legs, puis on suit l'appli : Legs revient tout de suite.
+    const h = [push, pull, legs, push, pull, legs, push, pull, push];
+    for (let i = 0; i < 9; i++) h.push(modeleSuivant(m, h)!);
+    expect(h[9]).toBe(legs);
+    for (const x of m) expect(h.slice(9).filter((y) => y === x).length).toBeGreaterThanOrEqual(2);
+  });
+  it('suit un cycle A-B-A-C', () => {
+    const h = [1, 2, 1, 3, 1, 2, 1, 3];
+    for (let i = 0; i < 8; i++) h.push(modeleSuivant(m, h)!);
+    expect(h.slice(8)).toEqual([1, 2, 1, 3, 1, 2, 1, 3]);
   });
 });
 
@@ -441,25 +456,6 @@ describe('suiveurs (propagation)', () => {
   });
 });
 
-describe('conseilCharge', () => {
-  const c = (l: [number, number][], o = {}) => conseilCharge(l.map(([charge, reps]) => ({ charge, reps, echauffement: false })), { pas: 2.5, ...o })?.charge;
-  it('un cran de plus si toutes les séries ont atteint les reps visées (10 sans réglage)', () => {
-    expect(c([[20, 10], [20, 11], [20, 10]])).toBe(22.5);
-    expect(c([[20, 10], [20, 9]])).toBeUndefined();
-    expect(c([[80, 5], [80, 5]], { repsVisees: 5 })).toBe(82.5);
-    expect(c([[80, 5], [80, 5]])).toBeUndefined();
-  });
-  it('rien pour une pyramide, une séance écourtée ou sans charge', () => {
-    expect(c([[80, 10], [85, 10]])).toBeUndefined();
-    expect(c([[20, 10], [20, 10]], { series: 4 })).toBeUndefined();
-    expect(c([[0, 12], [0, 12]])).toBeUndefined();
-    expect(c([])).toBeUndefined();
-  });
-  it('les échauffements ne comptent pas', () => {
-    expect(conseilCharge([{ charge: 10, reps: 5, echauffement: true }, ...[1, 2].map(() => ({ charge: 14, reps: 10, echauffement: false }))], { pas: 1 })?.charge).toBe(15);
-  });
-});
-
 describe('ajouts au modèle', () => {
   it('gardent leur ordre, même quand le remplacement voisin est refusé', () => {
     const items = [{ exerciceId: 1, series: 3 }, { exerciceId: 9, series: 3 }];
@@ -469,5 +465,34 @@ describe('ajouts au modèle', () => {
     const d = changementsModele(items, [5, 2, 9], new Map([[5, 3], [2, 1], [9, 3]]), { 1: 5 });
     expect(appliquerChangements(items, d).map((i) => i.exerciceId)).toEqual([5, 2, 9]);
     expect(appliquerChangements(items, d.filter((x) => x.type !== 'remplacement')).map((i) => i.exerciceId)).toEqual([1, 2, 9]);
+  });
+});
+
+describe('dégressive et échec', () => {
+  const d = serie(60, 8, { degressive: true });
+  it('une dégressive ne compte que dans les kg soulevés', () => {
+    const l = [serie(80, 8), d];
+    expect(seriesPleines(l)).toHaveLength(1);
+    expect(volume(l, new Map())).toBe(80 * 8 + 60 * 8);
+    expect(records([d]).size).toBe(0);
+    expect(recordsBattus(serie(200, 8, { degressive: true }), [serie(80, 8)])).toEqual([]);
+    const exos = new Map([[1, { musclesPrincipaux: ['Pectoraux' as const], musclesSecondaires: [] }]]);
+    expect(seriesParMuscle(l.map((s) => ({ ...s, exerciceId: 1 })), exos).get('Pectoraux')).toBe(1);
+  });
+  it('une barre ratée (0 rep) ne compte pas et n’est pas un objectif', () => {
+    const rate = serie(100, 0, { echec: true });
+    expect(records([rate]).size).toBe(0);
+    expect(preRemplir([serie(90, 3), rate], 1).reps).toBe(3);
+    expect(erreurSaisie('reps', 0, 'Barre', 0)).toBeNull();
+  });
+  it('s’écrit en clair', () => {
+    expect(seriesTexte([serie(80, 8), serie(80, 6, { echec: true }), d])).toBe('80 kg × 8, 6 (échec) puis 60 kg × 8');
+    expect(seriesTexte([{ charge: 0, reps: 45 }, { charge: 0, reps: 40 }], undefined, true)).toBe('45, 40 s');
+  });
+  it('au-delà de 10 reps, plus de reps que jamais à cette charge est un record', () => {
+    const h = [serie(60, 12)];
+    expect(recordsBattus(serie(60, 14), h).map((r) => [r.type, r.valeur, r.ancien])).toEqual([['endurance', 14, 12]]);
+    expect(recordsBattus(serie(55, 13), h).map((r) => r.type)).toEqual(['endurance']);
+    expect(recordsBattus(serie(55, 12), h)).toEqual([]);
   });
 });

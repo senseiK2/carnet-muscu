@@ -1,15 +1,15 @@
 <script lang="ts">
-  import { db } from '../lib/db';
+  import { db, enSecondes } from '../lib/db';
   import { live } from '../lib/live.svelte';
   import { aller } from '../lib/router.svelte';
   import { demarrerSeance, derniereFois } from '../lib/seance';
-  import { modeleSuivant, preRemplir } from '../lib/calculs';
+  import { modeleSuivant, preRemplir, seriesPleines } from '../lib/calculs';
   import { normaliser } from '../lib/superset';
   import { poidsBarre } from '../lib/disques';
-  import { kg } from '../lib/format';
+  import { kg, nombre, serieTexte } from '../lib/format';
   import Charge from '../components/Charge.svelte';
   import { exercicesCles } from '../lib/stats';
-  import { dateLocale, ecartJours, formatDateLongue, formatDuree } from '../lib/dates';
+  import { ajouterJours, dateLocale, debutSemaine, ecartJours, formatDuree, jourEnLettres } from '../lib/dates';
   import { jour } from '../lib/jour.svelte';
   import { toasts } from '../lib/toast.svelte';
   import type { Exercice, Modele, Muscle, Seance } from '../lib/types';
@@ -76,7 +76,7 @@
           const e = await db.exercices.get(it.exerciceId);
           if (!e) continue;
           const d = await derniereFois(it.exerciceId, Date.now() + 60_000, undefined, db, modeleId);
-          const travail = d.series.filter((x) => !x.echauffement);
+          const travail = seriesPleines(d.series);
           const v = preRemplir(travail, 0, e.materiel, it.reps);
           res.push({ exercice: e, series: it.series, visees: it.reps, connu: travail.length > 0, charge: v.charge, reps: v.reps });
         }
@@ -102,9 +102,12 @@
   let modelePasse = $state<number | ''>('');
 
   const aujourdhui = $derived(jour.valeur);
+  const poids = live(() => () => db.poids.orderBy('date').last().then((p) => p?.kg), undefined as number | undefined);
+  /** Séances faites depuis la dernière copie. */
+  const nonCopiees = $derived(faites.valeur.filter((s) => (s.fin ?? s.debut) > (sauvegarde.valeur ?? 0)).length);
   const joursDepuisSauvegarde = $derived(sauvegarde.valeur ? ecartJours(dateLocale(sauvegarde.valeur), aujourdhui) : undefined);
   // Pas de rappel de sauvegarde pendant une séance (on a autre chose à faire).
-  const rappelExport = $derived(!enCours.valeur && nbSeances.valeur > 0 && (joursDepuisSauvegarde === undefined || joursDepuisSauvegarde >= 7));
+  const rappelExport = $derived(!enCours.valeur && (nonCopiees >= 3 || (nonCopiees > 0 && (joursDepuisSauvegarde === undefined || joursDepuisSauvegarde >= 7)) || (poids.valeur !== undefined && (joursDepuisSauvegarde === undefined || joursDepuisSauvegarde >= 30))));
   const installee = window.matchMedia?.('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
   async function lancer(modeleId?: number) {
@@ -139,6 +142,21 @@
     return t.charAt(0).toUpperCase() + t.slice(1);
   }
 
+  /** Sous chaque modèle : la dernière fois. « Legs A, 27 j » se voit tout de suite. */
+  function depuis(id: number) {
+    const d = faites.valeur.findLast((s) => s.modeleId === id)?.date;
+    if (!d) return 'jamais';
+    const n = ecartJours(d, aujourdhui);
+    return n <= 0 ? 'aujourd’hui' : n === 1 ? 'hier' : `${n} jours`;
+  }
+  /** Régularité : séances de la semaine et des 4 dernières semaines. */
+  const regularite = $derived.by(() => {
+    const depuisLe = (d: string) => faites.valeur.filter((s) => s.date >= d && s.date <= aujourdhui).length;
+    const semaine = depuisLe(debutSemaine(aujourdhui));
+    const mois = depuisLe(ajouterJours(aujourdhui, -27));
+    return mois < 2 ? '' : `${semaine === 0 ? 'Pas encore de séance' : `${semaine} séance${semaine > 1 ? 's' : ''}`} cette semaine, ${mois} en 4 semaines.`;
+  });
+
   function ilYA(date: string) {
     const n = ecartJours(date, aujourdhui);
     return n === 0 ? 'aujourd’hui' : n === 1 ? 'hier' : `il y a ${n} jours`;
@@ -147,7 +165,7 @@
 
 <div class="page accueil">
   <header>
-    <div class="jour">{formatDateLongue(aujourdhui)}{faitAujourdhui && !enCours.valeur ? `. ${faitAujourdhui} fait, la suite :` : ''}</div>
+    <div class="jour">{jourEnLettres(aujourdhui)}{faitAujourdhui && !enCours.valeur ? `. ${faitAujourdhui} fait, la suite :` : ''}</div>
     <h1>{enCours.valeur ? (nomEnCours.valeur ?? 'Séance libre') : (modele?.nom ?? 'Séance libre')}</h1>
     <p class="infos">
       {#if enCours.valeur}
@@ -160,6 +178,8 @@
     </p>
   </header>
 
+  {#if regularite && !enCours.valeur}<p class="infos">{regularite}</p>{/if}
+
   {#if vedette}
     <div class="dessin"><Charge charge={vedette.charge} reps={vedette.reps} materiel={vedette.exercice.materiel} entiere /></div>
   {/if}
@@ -167,7 +187,7 @@
   {#if enCours.valeur}
     <a class="btn primaire bloc commencer" href={`#/seance/${enCours.valeur.id}`}>Reprendre</a>
   {:else}
-    <button class="btn primaire bloc commencer" onclick={() => lancer(modele?.id)}>Commencer</button>
+    <button class="btn primaire bloc commencer" disabled={!modeles.pret || !faites.pret} onclick={() => lancer(modele?.id)}>Commencer</button>
   {/if}
 
   {#if nbSeances.pret && nbSeances.valeur === 0}
@@ -179,14 +199,14 @@
       {#each programme.valeur as x (x.exercice.id)}
         {const g = $derived(supersets.find((s) => s.includes(x.exercice.id!)))}
         {#if g?.[0] === x.exercice.id}<li class="infos lie">Superset</li>{/if}
-        <li class={{ lie: !!g, fin: g?.at(-1) === x.exercice.id }}><button onclick={() => (fiche = x.exercice)}><span>{x.exercice.nom}</span><strong>{!x.connu ? x.visees ? `${x.series} × ${x.visees} reps` : `${x.series} série${x.series > 1 ? 's' : ''}` : x.charge === 0 ? `${x.reps} reps` : `${kg(x.charge)} × ${x.reps}`}</strong></button></li>
+        <li class={{ lie: !!g, fin: g?.at(-1) === x.exercice.id }}><button onclick={() => (fiche = x.exercice)}><span>{x.exercice.nom}</span><strong>{!x.connu ? x.visees ? `${x.series} × ${x.visees} reps` : `${x.series} série${x.series > 1 ? 's' : ''}` : x.charge === 0 ? serieTexte(0, x.reps, enSecondes(x.exercice)) : `${kg(x.charge)} × ${x.reps}`}</strong></button></li>
       {/each}
     </ul>
   {/if}
 
   {#if rappelExport}
     <a class="rappel" href="#/donnees"
-      ><span>Tes séances ne sont que sur ce téléphone. {joursDepuisSauvegarde === undefined ? 'Aucune copie faite.' : `Dernière copie il y a ${joursDepuisSauvegarde} jours.`}</span><strong>Copier</strong></a
+      ><span>Tes données ne sont que sur ce téléphone. {joursDepuisSauvegarde === undefined ? 'Aucune copie faite.' : nonCopiees ? `${nonCopiees} séance${nonCopiees > 1 ? 's' : ''} depuis la dernière copie.` : `Dernière copie il y a ${joursDepuisSauvegarde} jours.`}</span><strong>Copier</strong></a
     >
   {/if}
 
@@ -195,10 +215,11 @@
     <h2>Autre séance</h2>
     <div class="choix">
       {#each modeles.valeur as m (m.id)}
-        <button class={['btn modele', { choisi: m.id === modele?.id }]} aria-pressed={m.id === modele?.id} onclick={() => ((choisi = m.id!), window.scrollTo({ top: 0, behavior: 'smooth' }))}>{m.nom}</button>
+        <button class={['btn modele', { choisi: m.id === modele?.id }]} aria-pressed={m.id === modele?.id} onclick={() => ((choisi = m.id!), window.scrollTo({ top: 0, behavior: 'smooth' }))}><span>{m.nom}</span><small>{depuis(m.id!)}</small></button>
       {/each}
       <button class="btn" onclick={() => lancer()}>Séance vide</button>
       <button class="btn" aria-expanded={passee} onclick={() => (passee = !passee)}>Autre date</button>
+      <a class="btn" href="#/corps">{poids.valeur === undefined ? 'Me peser' : `${nombre(poids.valeur, 1)} kg`}</a>
     </div>
     {#if passee}
       <div class="carte passee">
@@ -327,6 +348,17 @@
   }
   .choix .btn {
     flex: 1 0 auto;
+  }
+  .modele {
+    flex-direction: column;
+    gap: 0;
+    padding-block: 6px;
+    line-height: 1.1;
+  }
+  .modele small {
+    font-size: 1rem;
+    font-weight: 500;
+    color: var(--gris);
   }
   .choisi {
     border-color: var(--accent);

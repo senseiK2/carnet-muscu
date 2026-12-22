@@ -120,7 +120,7 @@
     "Épaules"
    ],
    "materiel": "Haltères",
-   "reposSec": 150,
+   "reposSec": 90,
    "image": "incline-dumbbell-flyes.webp"
   },
   {
@@ -244,10 +244,7 @@
    "musclesPrincipaux": [
     "Épaules"
    ],
-   "musclesSecondaires": [
-    "Haut du dos",
-    "Trapèzes"
-   ],
+   "musclesSecondaires": [],
    "materiel": "Poulie",
    "reposSec": 90,
    "image": "cable-seated-lateral-raise.webp"
@@ -299,7 +296,7 @@
     "Haut du dos"
    ],
    "materiel": "Poulie",
-   "reposSec": 150,
+   "reposSec": 90,
    "image": "face-pull.webp"
   },
   {
@@ -533,11 +530,11 @@
    "source": "Leverage_Iso_Row",
    "nom": "Rowing à la machine",
    "musclesPrincipaux": [
-    "Dorsaux"
+    "Haut du dos"
    ],
    "musclesSecondaires": [
     "Biceps",
-    "Haut du dos"
+    "Dorsaux"
    ],
    "materiel": "Machine",
    "reposSec": 150,
@@ -719,13 +716,12 @@
    "source": "Barbell_Squat",
    "nom": "Squat barre",
    "musclesPrincipaux": [
-    "Quadriceps"
+    "Quadriceps",
+    "Fessiers"
    ],
    "musclesSecondaires": [
-    "Mollets",
-    "Fessiers",
-    "Ischios",
-    "Lombaires"
+    "Lombaires",
+    "Adducteurs"
    ],
    "materiel": "Barre",
    "reposSec": 180,
@@ -738,9 +734,8 @@
     "Quadriceps"
    ],
    "musclesSecondaires": [
-    "Mollets",
     "Fessiers",
-    "Ischios"
+    "Adducteurs"
    ],
    "materiel": "Barre",
    "reposSec": 180,
@@ -753,9 +748,8 @@
     "Quadriceps"
    ],
    "musclesSecondaires": [
-    "Mollets",
     "Fessiers",
-    "Ischios"
+    "Adducteurs"
    ],
    "materiel": "Machine",
    "reposSec": 150,
@@ -768,9 +762,8 @@
     "Quadriceps"
    ],
    "musclesSecondaires": [
-    "Mollets",
     "Fessiers",
-    "Ischios"
+    "Adducteurs"
    ],
    "materiel": "Machine",
    "reposSec": 150,
@@ -783,10 +776,9 @@
     "Quadriceps"
    ],
    "musclesSecondaires": [
-    "Mollets",
     "Fessiers",
-    "Ischios",
-    "Lombaires"
+    "Lombaires",
+    "Adducteurs"
    ],
    "materiel": "Machine",
    "reposSec": 150,
@@ -799,10 +791,8 @@
     "Quadriceps"
    ],
    "musclesSecondaires": [
-    "Mollets",
     "Fessiers",
-    "Ischios",
-    "Épaules"
+    "Adducteurs"
    ],
    "materiel": "Kettlebell",
    "reposSec": 150,
@@ -815,7 +805,6 @@
     "Ischios"
    ],
    "musclesSecondaires": [
-    "Mollets",
     "Fessiers",
     "Lombaires"
    ],
@@ -863,7 +852,6 @@
     "Ischios"
    ],
    "musclesSecondaires": [
-    "Abdos",
     "Fessiers",
     "Lombaires"
    ],
@@ -911,7 +899,6 @@
     "Quadriceps"
    ],
    "musclesSecondaires": [
-    "Mollets",
     "Fessiers",
     "Ischios"
    ],
@@ -926,7 +913,6 @@
     "Quadriceps"
    ],
    "musclesSecondaires": [
-    "Mollets",
     "Fessiers",
     "Ischios"
    ],
@@ -955,8 +941,7 @@
     "Fessiers"
    ],
    "musclesSecondaires": [
-    "Mollets",
-    "Ischios"
+    "Quadriceps"
    ],
    "materiel": "Barre",
    "reposSec": 150,
@@ -1083,11 +1068,9 @@
    "musclesPrincipaux": [
     "Abdos"
    ],
-   "musclesSecondaires": [
-    "Épaules"
-   ],
+   "musclesSecondaires": [],
    "materiel": "Autre",
-   "reposSec": 150,
+   "reposSec": 90,
    "image": "ab-roller.webp"
   },
   {
@@ -1096,11 +1079,9 @@
    "musclesPrincipaux": [
     "Abdos"
    ],
-   "musclesSecondaires": [
-    "Lombaires"
-   ],
+   "musclesSecondaires": [],
    "materiel": "Poids du corps",
-   "reposSec": 150,
+   "reposSec": 90,
    "image": "russian-twist.webp"
   }
  ],

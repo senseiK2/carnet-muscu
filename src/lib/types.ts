@@ -50,6 +50,8 @@ export interface Exercice {
   masque: boolean;
   /** Identifiant de l'exercice dans free-exercise-db (bibliothèque uniquement). */
   source?: string;
+  /** Réglage à retrouver à chaque séance : « siège cran 4 », « prise large ». */
+  note?: string;
 }
 
 export interface ItemModele {
@@ -97,6 +99,10 @@ export interface Serie {
   charge: number;
   reps: number;
   echauffement: boolean;
+  /** Série dégressive : enchaînée après une autre, plus léger, sans repos. Elle compte avec elle. */
+  degressive?: boolean;
+  /** Menée jusqu'à l'échec (0 rep : barre ratée). */
+  echec?: boolean;
   faiteA: number;
 }
 
@@ -128,6 +134,7 @@ export interface SerieProposee {
   charge: number;
   reps: number;
   echauffement: boolean;
+  degressive?: boolean;
   /** Valeurs proposées avant que l'utilisateur ne les modifie sur cette ligne. */
   propose?: { charge: number; reps: number };
 }

@@ -1,13 +1,14 @@
 <script lang="ts">
   import { db } from '../lib/db';
   import { live } from '../lib/live.svelte';
-  import { seriesTravail, volume } from '../lib/calculs';
+  import { seriesPleines, volume } from '../lib/calculs';
   import { dureeSeance, formatDateLongue, formatDuree } from '../lib/dates';
   import { nombre } from '../lib/format';
   import { aller } from '../lib/router.svelte';
   import { supprimerSeance, restaurerSeance } from '../lib/seance';
   import { toasts } from '../lib/toast.svelte';
   import { normaliser } from '../lib/recherche';
+  import Craie from '../components/Craie.svelte';
   import Icone from '../components/Icone.svelte';
   import LigneBalayable from '../components/LigneBalayable.svelte';
 
@@ -36,7 +37,7 @@
         .sort((a, b) => (a.date === b.date ? b.debut - a.debut : a.date < b.date ? 1 : -1))
         .map((s) => {
           const ss = parSeance.get(s.id!) ?? [];
-          const n = seriesTravail(ss).length;
+          const n = seriesPleines(ss).length;
           const kilos = volume(ss, parId);
           const duree = dureeSeance(s);
           return {
@@ -127,7 +128,7 @@
   {/if}
 
   {#each groupes as g (g.titre)}
-    <h2 class="mois">{g.titre} <span class="nb">{g.elements.length} séance{g.elements.length > 1 ? 's' : ''}</span></h2>
+    <h2 class="mois">{g.titre} <span class="nb"><span class="cache">{g.elements.length} séance{g.elements.length > 1 ? 's' : ''}</span><Craie nombre={g.elements.length} /></span></h2>
     <ul class="liste">
       {#each g.elements as d (d.seance.id)}
         <li>

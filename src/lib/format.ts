@@ -9,9 +9,11 @@ export function kg(n: number): string {
   return nombre(n, 2);
 }
 
-/** « 80 kg × 8 » ; au poids du corps (charge 0) : « 8 reps ». */
-export function serieTexte(charge: number, reps: number): string {
-  return charge === 0 ? `${reps} rep${reps > 1 ? 's' : ''}` : `${kg(charge)} kg × ${reps}`;
+/** « 80 kg × 8 » ; au poids du corps (charge 0) : « 8 reps » ; tenu dans le temps : « 45 s ». */
+export function serieTexte(charge: number, reps: number, temps = false): string {
+  const r = temps ? `${reps} s` : `${reps} rep${reps > 1 ? 's' : ''}`;
+  if (charge === 0) return r;
+  return `${kg(charge)} kg × ${temps ? r : reps}`;
 }
 
 /** Arrondit au centième pour éviter 82.49999 après des ±2,5. */

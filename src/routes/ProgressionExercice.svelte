@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { db } from '../lib/db';
+  import { db, enSecondes } from '../lib/db';
   import { live } from '../lib/live.svelte';
   import { basculerEpingle, lireEpingles, progressionExercice, sansMaxEstime } from '../lib/stats';
-  import { recordsAffiches, seriesTexte, seriesTravail, type Granularite, type RecordAffiche } from '../lib/calculs';
+  import { recordsAffiches, seriesTexte, niveau, seriesPleines, seriesTravail, type Granularite, type RecordAffiche } from '../lib/calculs';
   import { ajouterJours, dateLocale, formatDateAnnee, formatDateCourte, horodatage } from '../lib/dates';
   import { kg, nombre, serieTexte } from '../lib/format';
   import { toasts } from '../lib/toast.svelte';
@@ -67,8 +67,9 @@
   // au poids du corps, le lest a sa propre courbe.
   const enReps = $derived.by(() => {
     const c = prog.valeur?.courbes;
-    return !!c && (sansMaxEstime(exercice.valeur) || (c.chargeMax.length === 0 && c.repsMax.length > 0));
+    return !!c && (exercice.valeur?.materiel === 'Élastique' || exercice.valeur?.materiel === 'Poids du corps' || (c.chargeMax.length === 0 && c.repsMax.length > 0));
   });
+  const temps = $derived(enSecondes(exercice.valeur));
   const auPoidsDuCorps = $derived(exercice.valeur?.materiel === 'Poids du corps');
 
   type Source = { libelle: string; couleur: string; points: { date: string; valeur: number }[]; unite: string };
@@ -93,7 +94,7 @@
       enReps
         ? [{ libelle: 'Reps max', couleur: 'var(--accent)', points: c.repsMax, unite: 'reps' }]
         : [
-            { libelle: 'Max estimé', couleur: 'var(--bleu)', points: c.unRM, unite: 'kg' },
+            ...(sansMaxEstime(exercice.valeur) ? [] : [{ libelle: 'Max estimé', couleur: 'var(--bleu)', points: c.unRM, unite: 'kg' }]),
             { libelle: 'Charge max', couleur: 'var(--accent)', points: c.chargeMax, unite: 'kg' },
           ],
     );
@@ -117,12 +118,24 @@
     [] as RecordAffiche[],
   );
 
+  /** Chemin parcouru : meilleure série de la première séance, comparée au record. */
+  const depuis = $derived.by(() => {
+    const l = historique.valeur;
+    if (l.length < 3 || !vedette) return '';
+    const premiere = seriesPleines(l[l.length - 1].series).reduce<Serie | undefined>((m, s) => (!m || niveau(s) > niveau(m) ? s : m), undefined);
+    if (!premiere) return '';
+    const kilos = vedette.serie.charge - premiere.charge;
+    const reps = vedette.serie.reps - premiere.reps;
+    const gain = kilos > 0 ? `+${kg(kilos)} kg` : kilos === 0 && reps > 0 ? `+${reps} ${temps ? 's' : `rep${reps > 1 ? 's' : ''}`}` : '';
+    return gain && `${gain} depuis le ${formatDateAnnee(l[l.length - 1].seance.date)}`;
+  });
+
   /** Record dessiné : la charge la plus lourde, sinon le plus de reps. */
   const vedette = $derived(prog.valeur && (lignesRecords.valeur.find((r) => r.type === 'charge') ?? lignesRecords.valeur.find((r) => r.type === 'reps')));
 
   /** Max estimé au dixième ; charges réelles exactes (31,25 kg). */
   function valeurRecord(r: RecordAffiche, v: number) {
-    return r.type === 'reps' ? `${v} reps` : r.type === 'unrm' ? `${nombre(v, 1)} kg` : `${kg(v)} kg`;
+    return r.type === 'reps' ? `${v} ${temps ? 's' : 'reps'}` : r.type === 'unrm' ? `${nombre(v, 1)} kg` : `${kg(v)} kg`;
   }
   const visibles = $derived(voirTout ? historique.valeur : historique.valeur.slice(0, 12));
 </script>
@@ -142,7 +155,8 @@
         <h1>{exercice.valeur.nom}</h1>
         <div class="gris">
         {exercice.valeur.musclesPrincipaux.join(', ')}{exercice.valeur.musclesSecondaires.length ? ` (+ ${exercice.valeur.musclesSecondaires.join(', ')})` : ''}
-        <br />{exercice.valeur.materiel}, {prog.valeur?.nb ?? 0} séries de travail
+        <br />{exercice.valeur.materiel}, {prog.valeur?.nb ?? 0} séries
+          {#if depuis}<br /><strong class="vert">{depuis}</strong>{/if}
         </div>
       </div>
       <Vignette exercice={exercice.valeur} taille={64} />
@@ -150,7 +164,7 @@
     {#if vedette}
       <Charge charge={vedette.serie.charge} reps={vedette.serie.reps} materiel={exercice.valeur.materiel} entiere />
       <div class="legende">
-        <strong>{vedette.libelle}, {serieTexte(vedette.serie.charge, vedette.serie.reps)}</strong>
+        <strong>{vedette.libelle}, {serieTexte(vedette.serie.charge, vedette.serie.reps, temps)}</strong>
         <span class="gris">{formatDateAnnee(prog.valeur?.dates.get(vedette.serie.seanceId) ?? '')}</span>
       </div>
     {/if}
@@ -174,7 +188,7 @@
       {#if aide}
         <p class="petit gris">
           Touche la courbe pour lire un point.
-          {#if !enReps}Max estimé : la charge que tu pourrais soulever une seule fois, calculée à partir des séries de 1 à 10 reps.{/if}
+          {#if !enReps && !sansMaxEstime(exercice.valeur)}Max estimé : sert à comparer tes séries entre elles, à partir de celles de 1 à 10 reps. Ce n’est pas une charge à tenter.{/if}
           {#if auPoidsDuCorps}Les reps comptent les séries sans lest ; le lest a sa courbe à part.{/if}
         </p>
       {/if}
@@ -219,7 +233,7 @@
           <li>
             <a class="hist" href={`#/resume/${h.seance.id}`}>
               <span class="date">{h.seance.date.slice(0, 4) === dateLocale().slice(0, 4) ? formatDateCourte(h.seance.date) : formatDateAnnee(h.seance.date)}</span>
-              <span class="flex1 chiffres">{seriesTexte(h.series, kg)}</span>
+              <span class="flex1 chiffres">{seriesTexte(h.series, kg, temps)}</span>
             </a>
           </li>
         {/each}
@@ -282,6 +296,9 @@
   }
   .pied-graphe {
     margin-top: 2px;
+  }
+  .vert {
+    color: var(--hausse);
   }
   .etoile {
     font-size: 1.8rem;

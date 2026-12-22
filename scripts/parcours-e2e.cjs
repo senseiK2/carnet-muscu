@@ -65,11 +65,14 @@ const ok = (c, m) => { if (!c) throw new Error('ÉCHEC : ' + m); console.log('�
   const nbAvantCoche = await nb('series');
   await p.locator('.rangee.a-faire').first().click(); await p.waitForTimeout(150);
   ok((await nb('series')) === nbAvantCoche && (await p.locator('.panneau .tete-panneau').textContent()).includes('Série 2'), '✓ d’une série à faire : sélectionne la ligne sans valider');
-  // « + Échauffement » : une ligne en plus, avant la prochaine série, à ~50 %
+  // « + Échauffement » : la montée en charge (50 % puis 75 %) avant la première série ; un second tap la retire
   const lignesAvant = await p.locator('#exo-' + (await p.evaluate(() => window.db.seances.toArray().then((l) => l.at(-1).exercices[0]))) + ' .rangee').count();
   await p.locator('button.ajout:has-text("Échauffement")').first().click(); await p.waitForTimeout(200);
   const premierExo = await p.evaluate(() => window.db.seances.toArray().then((l) => l.at(-1).exercices[0]));
-  ok((await p.locator('#exo-' + premierExo + ' .rangee').count()) === lignesAvant + 1, '« + Échauffement » ajoute une ligne (les séries prévues restent)');
+  ok((await p.locator('#exo-' + premierExo + ' .rangee').count()) === lignesAvant + 2, '« + Échauffement » ajoute deux paliers (les séries prévues restent)');
+  await p.click('button.ajout:has-text("Échauffement")'); await p.waitForTimeout(200);
+  ok((await p.locator('#exo-' + premierExo + ' .rangee').count()) === lignesAvant, 'second tap : montée retirée');
+  await p.click('button.ajout:has-text("Échauffement")'); await p.waitForTimeout(200);
   ok((await p.locator('.panneau .tete-panneau').textContent()).includes('Échauffement') && (await charge.inputValue()) === '40', 'échauffement en tête, à 40 kg (50 %)');
   await p.click('.panneau .btn.primaire'); await p.waitForTimeout(300);
   ok(await p.locator('.ecran-repos').count() === 1, 'minuteur de repos en plein écran après ✓');
@@ -77,12 +80,15 @@ const ok = (c, m) => { if (!c) throw new Error('ÉCHEC : ' + m); console.log('�
   ok(await p.locator('.barre').count() === 1, '« Voir la séance » réduit le minuteur en barre');
   const repos = await p.evaluate(() => window.db.reglages.get('repos').then((r) => (r.valeur.fin - Date.now()) / 1000));
   ok(repos > 30 && repos <= 45, 'repos court après un échauffement : ' + Math.round(repos) + ' s');
+  await p.click('.panneau .btn.primaire'); await p.waitForTimeout(300);
+  ok(/Mets 25.*enlève/.test(await p.locator('.changer').textContent()), 'repos : ce qu’il faut changer sur la barre');
+  await p.click('text=Voir la séance'); await p.waitForTimeout(100);
   // Série de travail : +2,5 → 82,5 → record
   await p.click('.panneau .btn.pas >> nth=1'); await p.waitForTimeout(100);
   ok((await charge.inputValue()) === '82,5', 'bouton +2,5 kg');
   await p.click('.panneau .btn.primaire');
-  await p.waitForSelector('.toast.record', { timeout: 3000 });
-  ok(true, 'alerte record : ' + (await p.locator('.toast.record').first().textContent()).trim());
+  await p.waitForSelector('.exploit', { timeout: 3000 });
+  ok(/Record.*82,5 kg/s.test(await p.locator('.exploit').textContent()), 'record annoncé sur le disque du repos');
   await shot('e2e-record');
   ok(await p.locator('.rangee.record').count() === 1, 'record marqué sur la série');
   ok(/Ensuite, série 2.*82,5 kg × 8.*Par côté/s.test(await p.locator('.ecran-repos').textContent()), 'minuteur plein écran : « Ensuite … »');
@@ -92,7 +98,7 @@ const ok = (c, m) => { if (!c) throw new Error('ÉCHEC : ' + m); console.log('�
   await p.click('text=Voir la séance'); await p.waitForTimeout(100);
   const s = await p.evaluate(() => window.db.series.toArray());
   const today = s.filter((x) => x.seanceId !== s[0].seanceId);
-  ok(today.length === 3 && today[0].echauffement && !today[1].echauffement, 'échauffement marqué en base');
+  ok(today.length === 4 && today[0].echauffement && today[1].echauffement && !today[2].echauffement, 'échauffements marqués en base');
   // Ajuste la série suivante (brouillon) sans valider : doit survivre au rechargement
   await p.click('.panneau .btn.pas >> nth=3'); await p.waitForTimeout(300); // +1 rep
 
@@ -105,7 +111,7 @@ const ok = (c, m) => { if (!c) throw new Error('ÉCHEC : ' + m); console.log('�
   ok(p.url().includes('#/seance/'), 'relance : la séance en cours s’ouvre directement');
   ok(await p.locator('.ecran-repos').count() === 1, 'minuteur restauré en plein écran après rechargement');
   await p.click('text=Voir la séance'); await p.waitForTimeout(100);
-  ok((await p.locator('.rangee.validee').count()) === 3, '3 séries validées retrouvées');
+  ok((await p.locator('.rangee.validee').count()) === 4, '4 séries validées retrouvées');
   ok((await reps.inputValue()) === '9', 'valeur modifiée non validée retrouvée (9 reps)');
   // Réordonner : descend le 1er exercice
   await p.locator('[aria-label="Options de l’exercice"]').first().click();
@@ -165,7 +171,7 @@ const ok = (c, m) => { if (!c) throw new Error('ÉCHEC : ' + m); console.log('�
 
   // 5) Progression
   await p.click('a[href="#/progression"]');
-  await p.waitForSelector('text=Tendances par exercice');
+  await p.waitForSelector('.exos .element');
   await shot('e2e-progression');
   await p.click('.exos .element >> text=Développé couché barre');
   await p.waitForSelector('canvas');

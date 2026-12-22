@@ -5,7 +5,7 @@
     { href: '#/exercices', titre: 'Exercices', sous: 'Bibliothèque et exercices perso' },
     { href: '#/donnees', titre: 'Sauvegarde', sous: 'Copie de tes données, nouveau téléphone' },
     { href: '#/reglages', titre: 'Réglages', sous: 'Boutons ±, son, thème' },
-    { href: '#/aide', titre: 'Installer l’appli & aide', sous: 'iPhone, Android' },
+    { href: '#/aide', titre: 'Aide', sous: 'Mode d’emploi, installation' },
   ];
 </script>
 

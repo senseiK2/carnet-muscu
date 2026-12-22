@@ -148,7 +148,7 @@
 <div class="page">
   <header class="entete">
     <button class="btn icone discret" aria-label="Retour" onclick={fermer}><Icone nom="retour" /></button>
-    <h1>{nouveau ? 'Nouveau modèle' : 'Modèle'}</h1>
+    <h1>{nouveau ? 'Nouveau modèle' : modele.valeur?.nom || 'Modèle'}</h1>
   </header>
 
   {#if modele.valeur}
@@ -176,7 +176,7 @@
             <button class="btn icone" aria-label="Moins de reps" onclick={() => changerReps(i, -1)}>−</button>
             <input
               class="val chiffres"
-              inputmode="numeric"
+              type="text" inputmode="numeric"
               enterkeyhint="done"
               aria-label="Reps par série"
               placeholder="–"

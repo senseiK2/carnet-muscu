@@ -55,6 +55,11 @@ export function formatDateLongue(s: string): string {
   return `${JOURS[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]} ${d.getFullYear()}`;
 }
 
+/** « mardi 22 décembre » */
+export function jourEnLettres(s: string): string {
+  return versDate(s).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
 /** « 3 févr. » */
 export function formatDateCourte(s: string): string {
   const d = versDate(s);

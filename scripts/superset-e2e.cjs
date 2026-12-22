@@ -20,7 +20,9 @@ async function parcours(b, nom, viewport) {
 
   await p.goto(URL);
   await p.waitForSelector('.programme strong');
-  ok((await p.locator('.programme strong').allTextContents()).every((t) => /^\d+ séries?$/.test(t)), 'accueil sans historique : le nombre de séries du modèle, pas de reps inventées');
+  ok((await p.locator('.programme strong').allTextContents()).every((t) => /^\d+ (séries?|× \d+ reps)$/.test(t)), 'accueil sans historique : séries et reps du modèle, rien d’inventé');
+  // La suite part d'un modèle sans reps visées.
+  await p.evaluate(() => window.db.modeles.get(1).then((m) => window.db.modeles.update(1, { items: m.items.map(({ reps, ...i }) => i) })));
   await shot('accueil-vide');
 
   // Modèle : lier les 5e et 6e exercices de Push A (dips, extension à la poulie), 2 et 3 séries

@@ -275,7 +275,8 @@ describe('Supersets', () => {
     const b = await recule(20 * h);
     expect(b.fin! - b.debut).toBe(h + 600_000);
     const c = await recule(h);
-    expect(c.fin! - c.debut).toBeGreaterThanOrEqual(2 * h);
+    // Terminée une heure après la dernière série : elle finit à cette série (et son cardio).
+    expect(c.fin! - c.debut).toBe(h + 600_000);
   });
 
   it('dernière fois : le même modèle d’abord, sinon la plus récente', async () => {

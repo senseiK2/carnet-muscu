@@ -19,6 +19,8 @@ class Minuteur {
   maintenant = $state(Date.now());
   /** Vrai quelques secondes après la fin du repos (écran qui clignote). */
   termine = $state(false);
+  /** Fin du dernier repos, tant que la série suivante n'est pas validée (« Repos fini depuis 1:12 »). */
+  finiA = $state<number | null>(null);
   private intervalle: ReturnType<typeof setInterval> | undefined;
 
   get restantSec(): number {
@@ -39,6 +41,7 @@ class Minuteur {
       this.etat = e;
       this.demarrerTic();
     } else {
+      if (Date.now() - e.fin < 30 * 60_000) this.finiA = e.fin;
       await db.reglages.delete(CLE);
     }
   }
@@ -46,6 +49,7 @@ class Minuteur {
   async lancer(dureeSec: number, exerciceId?: number) {
     if (dureeSec <= 0) return this.passer();
     this.termine = false;
+    this.finiA = null;
     this.etat = { fin: Date.now() + dureeSec * 1000, duree: dureeSec * 1000, exerciceId };
     this.maintenant = Date.now();
     this.demarrerTic();
@@ -73,6 +77,7 @@ class Minuteur {
 
   async passer() {
     this.etat = null;
+    this.finiA = null;
     this.termine = false;
     this.arreterTic();
     await this.garder();
@@ -92,6 +97,7 @@ class Minuteur {
     this.maintenant = Date.now();
     if (this.etat && this.maintenant >= this.etat.fin) {
       const enRetard = this.maintenant - this.etat.fin;
+      this.finiA = this.etat.fin;
       this.etat = null;
       this.arreterTic();
       void this.garder();

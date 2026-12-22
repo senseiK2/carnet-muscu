@@ -105,7 +105,7 @@ export async function exporterCsv(base: BaseMuscu = db): Promise<string> {
   const s = new Map(seances.map((x) => [x.id!, x]));
   const e = new Map(exercices.map((x) => [x.id!, x]));
   const m = new Map(modeles.map((x) => [x.id!, x]));
-  const lignes = [['date', 'heure', 'seance_id', 'modele', 'exercice', 'serie', 'charge_kg', 'reps', 'echauffement', 'un_rm_estime_kg']];
+  const lignes = [['date', 'heure', 'seance_id', 'modele', 'exercice', 'serie', 'charge_kg', 'reps', 'echauffement', 'degressive', 'echec', 'un_rm_estime_kg']];
   const tri = [...series].sort((a, b) => {
     const da = s.get(a.seanceId)?.date ?? '';
     const dbb = s.get(b.seanceId)?.date ?? '';
@@ -114,7 +114,7 @@ export async function exporterCsv(base: BaseMuscu = db): Promise<string> {
   for (const x of tri) {
     const seance = s.get(x.seanceId);
     const h = new Date(x.faiteA);
-    const r = x.echauffement ? null : unRM(x.charge, x.reps);
+    const r = x.echauffement || x.degressive ? null : unRM(x.charge, x.reps);
     lignes.push([
       seance?.date ?? '',
       `${String(h.getHours()).padStart(2, '0')}:${String(h.getMinutes()).padStart(2, '0')}`,
@@ -125,6 +125,8 @@ export async function exporterCsv(base: BaseMuscu = db): Promise<string> {
       nombre(x.charge, 2).replace(/\s/g, ''),
       String(x.reps),
       x.echauffement ? 'oui' : 'non',
+      x.degressive ? 'oui' : 'non',
+      x.echec ? 'oui' : 'non',
       r === null ? '' : nombre(r, 1).replace(/\s/g, ''),
     ]);
   }
@@ -194,6 +196,8 @@ const VERIFS: Record<NomTable, Verif> = {
     !estNombre(x.charge) || x.charge < 0 ? 'charge' :
     !estNombre(x.reps) || x.reps < 0 ? 'reps' :
     typeof x.echauffement !== 'boolean' ? 'echauffement' :
+    !opt(x.degressive, (b) => typeof b === 'boolean') ? 'degressive' :
+    !opt(x.echec, (b) => typeof b === 'boolean') ? 'echec' :
     !estNombre(x.faiteA) ? 'faiteA' : null,
   poids: (x) => (!estId(x.id) ? 'id' : !estDate(x.date) ? 'date' : !estNombre(x.kg) ? 'kg' : null),
   cardio: (x) =>

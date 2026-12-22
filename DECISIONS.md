@@ -31,7 +31,13 @@ Ce fichier liste les choix faits sans consigne explicite, avec l'option la plus 
 - **Dernière fois** : celle du même modèle d'abord (un jour lourd et un jour léger ne se mélangent pas), sinon la plus récente, tous modèles confondus.
 - **Je m'arrête là** (menu ⋯) : garde les séries faites d'un exercice et retire le reste du plan.
 - **Pesées** : entre 20 et 300 kg, jamais dans le futur ; toucher une mesure l'ouvre pour la corriger ou la supprimer.
-- **Conseil de charge** : avant la première série, si toutes les séries de la dernière fois étaient à la même charge et ont atteint les reps du modèle (10 sans réglage), l'appli propose un cran de plus. Rien n'est changé sans l'accord de l'utilisateur.
+- **Conseils de charge** (`src/lib/coach.ts`) : double progression. Dans l'ordre : reprise à 90 % après 3 semaines d'arrêt (80 % après 8), retour à la vraie charge après une séance légère, un cran de plus quand toutes les séries ont atteint les reps visées (sans réglage : une fourchette partant de la première séance à cette charge ; 2 reps de plus si le cran dépasse 8 %), et « 4 séances sans une rep de plus ». Pendant l'exercice, si une série tombe 3 reps sous l'objectif, une charge plus basse. Un conseil ignoré n'est pas répété. Rien n'est changé sans l'accord de l'utilisateur.
+- **Échauffement** : un tap pose 1 à 3 paliers selon la charge (jamais sous la barre), un second les retire ; muscle déjà travaillé : un seul palier.
+- **Dégressive et échec** : notés depuis l'écran de repos. Une dégressive compte dans les kg soulevés, pas dans le nombre de séries, les records ni les tendances, et n'est pas reprise la fois suivante. 0 rep = barre ratée.
+- **Max estimé** : formule de Brzycki (Epley donnait 95 × 2 au-dessus d'un vrai 100 × 1) ; jamais affiché en isolation, au poids du corps ni à l'élastique.
+- **Séance proposée** : le modèle le plus en retard sur son propre rythme, pour qu'un écart n'en fasse oublier aucun.
+- **Bibliothèque corrigée** : muscles et repos revus d'après les études (`src/data/corrections.json`) ; appliqué une fois aux bases existantes, sauf là où l'utilisateur a changé quelque chose. Deux photos par exercice (départ, arrivée) et une consigne courte.
+- **Copies automatiques** : après chaque séance et avant tout import, les 5 dernières, dans une seconde base du téléphone. Elles ne remplacent pas une copie sortie du téléphone.
 - **Photo d'un exercice** : toucher son nom, en séance ou sur l'accueil, ouvre la photo en grand et les muscles.
 - **Kg soulevés** : aux haltères la charge est notée par haltère, les deux sont comptés (sauf exercice à un seul haltère tenu à deux mains).
 - **Séance oubliée** : plus de 3 h sans série, elle est close à la réouverture, à l'heure de sa dernière série, avec « Reprendre » pour annuler.
