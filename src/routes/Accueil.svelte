@@ -12,6 +12,7 @@
   import { dateLocale, ecartJours, formatDateLongue, formatDuree } from '../lib/dates';
   import { toasts } from '../lib/toast.svelte';
   import type { Exercice, Modele, Muscle, Seance } from '../lib/types';
+  import FicheExercice from '../components/FicheExercice.svelte';
   import LigneTendance from '../components/LigneTendance.svelte';
 
   const enCours = live(() => () => db.seances.where('statut').equals('en_cours').first(), undefined as Seance | undefined);
@@ -90,6 +91,9 @@
   });
 
   const supersets = $derived(normaliser(modele?.supersets, programme.valeur.map((x) => x.exercice.id!)));
+
+  /** Exercice dont on regarde la photo. */
+  let fiche = $state<Exercice | null>(null);
 
   let passee = $state(false);
   let datePassee = $state(dateLocale(Date.now() - 86_400_000));
@@ -170,7 +174,7 @@
       {#each programme.valeur as x (x.exercice.id)}
         {const g = $derived(supersets.find((s) => s.includes(x.exercice.id!)))}
         {#if g?.[0] === x.exercice.id}<li class="infos lie">Superset</li>{/if}
-        <li class={{ lie: !!g, fin: g?.at(-1) === x.exercice.id }}><span>{x.exercice.nom}</span><strong>{!x.connu ? x.visees ? `${x.series} × ${x.visees} reps` : `${x.series} série${x.series > 1 ? 's' : ''}` : x.charge === 0 ? `${x.reps} reps` : `${kg(x.charge)} × ${x.reps}`}</strong></li>
+        <li class={{ lie: !!g, fin: g?.at(-1) === x.exercice.id }}><button onclick={() => (fiche = x.exercice)}><span>{x.exercice.nom}</span><strong>{!x.connu ? x.visees ? `${x.series} × ${x.visees} reps` : `${x.series} série${x.series > 1 ? 's' : ''}` : x.charge === 0 ? `${x.reps} reps` : `${kg(x.charge)} × ${x.reps}`}</strong></button></li>
       {/each}
     </ul>
   {/if}
@@ -225,6 +229,8 @@
   {/if}
 </div>
 
+{#if fiche}<FicheExercice exercice={fiche} onfermer={() => (fiche = null)} />{/if}
+
 <style>
   .accueil {
     font-family: var(--police-titre);
@@ -261,11 +267,17 @@
   .infos + .programme {
     margin-top: 12px;
   }
-  .programme li {
+  .programme button {
     display: flex;
     justify-content: space-between;
+    align-items: center;
     gap: 16px;
+    width: 100%;
+    min-height: 44px;
     padding: 3px 0;
+    border: 0;
+    background: none;
+    text-align: left;
   }
   /* Superset : un trait relie les exercices enchaînés. */
   .programme .lie {

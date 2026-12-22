@@ -28,6 +28,8 @@ Ce fichier liste les choix faits sans consigne explicite, avec l'option la plus 
 - **Exercices au poids du corps (charge 0)** : record de répétitions max au lieu des records de charge ; max estimé non calculé.
 - **Pré-remplissage** : on reprend aussi le statut échauffement de la série correspondante ; au-delà des séries de la dernière fois, la série reprise est une série de travail.
 - **Propagation** : si vous modifiez la charge ou les reps d'une série (avant ou après l'avoir validée), les séries suivantes qui prévoyaient la même valeur la reprennent, champ par champ. Une pyramide (80, 85, 90) ou une ligne réglée à la main ne bouge pas.
+- **Conseil de charge** : avant la première série, si toutes les séries de la dernière fois étaient à la même charge et ont atteint les reps du modèle (10 sans réglage), l'appli propose un cran de plus. Rien n'est changé sans l'accord de l'utilisateur.
+- **Photo d'un exercice** : toucher son nom, en séance ou sur l'accueil, ouvre la photo en grand et les muscles.
 - **Kg soulevés** : aux haltères la charge est notée par haltère, les deux sont comptés (sauf exercice à un seul haltère tenu à deux mains).
 - **Séance oubliée** : terminée plus de 3 h après la dernière série, elle finit à l'heure de cette série.
 - **Valeurs par défaut sans historique** : 20 kg (barre), 0 kg (poids du corps), 10 kg sinon ; 10 reps ; 3 séries.

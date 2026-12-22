@@ -22,6 +22,7 @@ import {
   unRM,
   volume,
   suiveurs,
+  conseilCharge,
 } from '../src/lib/calculs';
 import type { Exercice, Serie } from '../src/lib/types';
 
@@ -437,5 +438,24 @@ describe('suiveurs (propagation)', () => {
     const l = [ligne(0, 80, 5), ligne(1, 80, 5, { echauffement: true }), { ...ligne(2, 80, 5), serie: {} }, ligne(3, 80, 5, { propose: { charge: 75, reps: 5 } })];
     expect(de(l, 'charge')).toEqual([]);
     expect(de(l, 'reps')).toEqual([3]);
+  });
+});
+
+describe('conseilCharge', () => {
+  const c = (l: [number, number][], o = {}) => conseilCharge(l.map(([charge, reps]) => ({ charge, reps, echauffement: false })), { pas: 2.5, ...o })?.charge;
+  it('un cran de plus si toutes les séries ont atteint les reps visées (10 sans réglage)', () => {
+    expect(c([[20, 10], [20, 11], [20, 10]])).toBe(22.5);
+    expect(c([[20, 10], [20, 9]])).toBeUndefined();
+    expect(c([[80, 5], [80, 5]], { repsVisees: 5 })).toBe(82.5);
+    expect(c([[80, 5], [80, 5]])).toBeUndefined();
+  });
+  it('rien pour une pyramide, une séance écourtée ou sans charge', () => {
+    expect(c([[80, 10], [85, 10]])).toBeUndefined();
+    expect(c([[20, 10], [20, 10]], { series: 4 })).toBeUndefined();
+    expect(c([[0, 12], [0, 12]])).toBeUndefined();
+    expect(c([])).toBeUndefined();
+  });
+  it('les échauffements ne comptent pas', () => {
+    expect(conseilCharge([{ charge: 10, reps: 5, echauffement: true }, ...[1, 2].map(() => ({ charge: 14, reps: 10, echauffement: false }))], { pas: 1 })?.charge).toBe(15);
   });
 });

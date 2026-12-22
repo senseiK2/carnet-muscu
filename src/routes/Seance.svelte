@@ -19,7 +19,7 @@
   import { deverrouillerAudio, vibrer } from '../lib/son';
   import { lireReglages, pasPourMateriel, REGLAGES_DEFAUT, type Reglages } from '../lib/reglages';
   import { ui } from '../lib/ui.svelte';
-  import { erreurSaisie, preRemplir, seriesTravail, suiveurs } from '../lib/calculs';
+  import { erreurSaisie, preRemplir, seriesTravail, suiveurs, conseilCharge } from '../lib/calculs';
   import { dateLocale, formatChrono, formatDateCourte, formatDateLongue, formatDuree } from '../lib/dates';
   import { legendeCharge } from '../lib/disques';
   import { blocs, normaliser, prochainDuGroupe, type EtatExercice } from '../lib/superset';
@@ -52,6 +52,7 @@
   import type { Cardio, Exercice, Modele, Seance, Serie, SerieProposee } from '../lib/types';
   import ChoixExercice from '../components/ChoixExercice.svelte';
   import Charge from '../components/Charge.svelte';
+  import FicheExercice from '../components/FicheExercice.svelte';
   import Vignette from '../components/Vignette.svelte';
   import Icone from '../components/Icone.svelte';
   import FormCardio from '../components/FormCardio.svelte';
@@ -342,6 +343,26 @@
     if (l.serie) await corriger(exId, l, champ, v[champ]);
     else definirValeur(exId, l, v);
   }
+
+  /** Conseil de charge, avant la première série de travail de l'exercice. */
+  function conseilPour(exId: number, l: Ligne) {
+    if (!enDirect || l.serie || l.valeurs.echauffement || validees(exId).some((s) => !s.echauffement)) return null;
+    const it = itemsModele.get(exId);
+    const c = conseilCharge(dernieres[exId]?.series ?? [], { pas: pas(exId), series: it?.series, repsVisees: it?.reps });
+    return c && l.valeurs.charge === c.avant && !erreurSaisie('charge', c.charge, exos.get(exId)?.materiel) ? c : null;
+  }
+
+  /** Conseil accepté : toutes les séries prévues à l'ancienne charge montent. */
+  function monter(exId: number, c: { avant: number; charge: number }) {
+    if (!brouillon) return;
+    brouillon.val[exId] ??= {};
+    for (const x of lignes.get(exId) ?? [])
+      if (!x.serie && !x.valeurs.echauffement && x.valeurs.charge === c.avant) brouillon.val[exId][x.index] = suivre(x.valeurs, 'charge', c.charge);
+    sauverBrouillon();
+  }
+
+  /** Exercice dont on regarde la photo. */
+  let fiche = $state<number | null>(null);
 
   function pas(exId: number) {
     return pasPourMateriel(reglages, exos.get(exId)?.materiel);
@@ -702,7 +723,10 @@
         <div class={{ panneau: actif }} id={actif ? 'panneau-actif' : undefined}>
           <div class="tete-exo">
             {#if actif}
-              <h2 class={['nom flex1', { long: (e?.nom.length ?? 0) > 20 }]}>{e?.nom ?? 'Exercice supprimé'}</h2>
+              <button class="flex1 voir-exo" disabled={!e} aria-label={`${e?.nom ?? 'Exercice supprimé'}, voir l’exercice`} onclick={() => (fiche = exId)}>
+                <h2 class={['nom', { long: (e?.nom.length ?? 0) > 20 }]}>{e?.nom ?? 'Exercice supprimé'}</h2>
+                {#if e}<Icone nom="aide" taille={22} />{/if}
+              </button>
             {:else}
               <button class="flex1 resume-exo" onclick={() => ouvrir(exId)}>
                 <h2 class="nom">{e?.nom ?? 'Exercice supprimé'}</h2>
@@ -802,6 +826,14 @@
             </div>
             {#if deja && !deja.date}<p class="gris premiere">Première fois : commence léger.</p>{/if}
 
+            {const conseil = $derived(conseilPour(exId, l))}
+            {#if conseil}
+              <div class="conseil">
+                <span>{conseil.reps} reps tenues partout la dernière fois.</span>
+                <button class="btn" onclick={() => monter(exId, conseil)}>Essayer {kg(conseil.charge)} kg</button>
+              </div>
+            {/if}
+
             {#if l.serie}
               <button class="btn bloc valider" onclick={() => (choix = null)}>OK</button>
             {:else}
@@ -896,6 +928,9 @@
       </div>
       <button class="btn bloc discret" onclick={() => (lierAvec = null)}>Annuler</button>
     </div>
+  {/if}
+  {#if fiche !== null && exos.get(fiche)}
+    <FicheExercice exercice={exos.get(fiche)!} onfermer={() => (fiche = null)} />
   {/if}
   {#if confirmerFin}
     <div class="fond-feuille" role="presentation" onclick={() => (confirmerFin = false)}></div>
@@ -1034,6 +1069,33 @@
     font-size: 2.35rem;
     line-height: 1;
     padding: 8px 0;
+  }
+  .voir-exo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--gris);
+    text-align: left;
+  }
+  .voir-exo h2 {
+    color: var(--texte);
+  }
+  .voir-exo :global(svg) {
+    flex: none;
+  }
+  .conseil {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 8px;
+  }
+  .conseil .btn {
+    flex: none;
   }
   .resume-exo {
     display: flex;

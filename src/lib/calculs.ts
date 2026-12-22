@@ -249,6 +249,26 @@ export function preRemplir(derniereFois: Pick<Serie, 'charge' | 'reps' | 'echauf
   return { charge: s.charge, reps: (!echauffement && repsVisees) || s.reps, echauffement };
 }
 
+/** Reps à atteindre à chaque série quand le modèle n'en fixe pas. */
+const REPS_POUR_MONTER = 10;
+
+/**
+ * Conseil pour monter en charge : si toutes les séries de travail de la dernière fois
+ * étaient à la même charge et ont atteint les reps visées, on propose un cran de plus.
+ * Rien pour une pyramide, une séance écourtée ou un exercice sans charge.
+ */
+export function conseilCharge(
+  derniereFois: Pick<Serie, 'charge' | 'reps' | 'echauffement'>[],
+  o: { pas: number; series?: number; repsVisees?: number },
+): { avant: number; charge: number; reps: number } | null {
+  const l = seriesTravail(derniereFois);
+  const avant = l[0]?.charge ?? 0;
+  const reps = o.repsVisees ?? REPS_POUR_MONTER;
+  if (avant <= 0 || l.length < Math.max(2, o.series ?? 0)) return null;
+  if (!l.every((s) => s.charge === avant && s.reps >= reps)) return null;
+  return { avant, charge: Math.round((avant + o.pas) * 100) / 100, reps };
+}
+
 export interface PointDate {
   date: string;
   valeur: number;
