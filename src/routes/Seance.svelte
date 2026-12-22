@@ -19,7 +19,7 @@
   import { ecrire, signalerEchec } from '../lib/secours';
   import { copierIci } from '../lib/copies';
   import { deverrouillerAudio, vibrer } from '../lib/son';
-  import { lireReglages, pasPourMateriel, REGLAGES_DEFAUT, type Reglages } from '../lib/reglages';
+  import { lienMinuteur, lireReglages, pasPourMateriel, REGLAGES_DEFAUT, type Reglages } from '../lib/reglages';
   import { ui } from '../lib/ui.svelte';
   import { erreurSaisie, preRemplir, seriesPleines, suiveurs } from '../lib/calculs';
   import { conseilSeance, conseilSuite, montee, type Conseil } from '../lib/coach';
@@ -483,10 +483,14 @@
 
     const { serie, records } = await ecrire(() => validerSerie(id, exId, v));
     derniereFaite = { exId, id: serie.id! };
+    let departIphone = 0;
     // Repos court après un échauffement (réglable, 0 = pas de minuteur).
     if (enDirect) {
       const duree = v.echauffement ? reglages.reposEchauffement : suite.repos;
-      void minuteur.lancer(duree, exId);
+      const lance = minuteur.lancer(duree, exId);
+      departIphone = duree > 0 && reglages.minuteurIphone === 'auto' ? duree : 0;
+      // L'appli va passer derrière Raccourcis : tout doit être écrit avant.
+      if (departIphone) await Promise.all([lance, brouillon && ecrireBrouillon(id, $state.snapshot(brouillon))]);
       // Le repos s'affiche en plein écran ; « Voir la séance » le réduit en barre.
       ui.reposPlein = duree > 0;
       if (duree <= 0) enchaineA = Date.now();
@@ -510,6 +514,8 @@
     }
     await tick();
     defilerVersFocus();
+    // En dernier, encore dans l'élan du tap : iOS refuse d'ouvrir une autre app sans geste.
+    if (departIphone) location.href = lienMinuteur(departIphone);
   }
 
   /** Amène l'exercice actif en haut de l'écran, juste sous l'en-tête. */

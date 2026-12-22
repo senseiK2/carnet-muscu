@@ -135,5 +135,5 @@ Ce fichier liste les choix faits sans consigne explicite, avec l'option la plus 
 
 - Vérifié avec 5 ans de données fictives (905 séances, 22 000 séries) et un processeur ralenti ×4. Les séries se lisent d'un bloc puis se trient en mémoire : les filtres de Dexie avancent ligne à ligne, dix fois plus lents. L'historique et la liste des pesées s'affichent par paquets.
 - **Retour en arrière** : la recherche, les filtres et la place dans la liste sont retrouvés.
-- **Minuteur de l'iPhone** : une appli web ne peut pas sonner écran verrouillé. Réglage facultatif, éteint par défaut : un bouton ouvre le raccourci « Repos » de l'app Raccourcis avec la durée restante. Jamais lancé tout seul, car Raccourcis passe devant l'appli.
+- **Minuteur de l'iPhone** : une appli web ne peut pas sonner écran verrouillé. Réglage facultatif (« Non », « Sur un bouton », « Tout seul ») qui ouvre le raccourci « Repos » de l'app Raccourcis avec la durée du repos. « Tout seul » part à chaque série validée, après l'enregistrement ; Raccourcis passe alors devant l'appli. Notifications par un service gratuit (ntfy) étudiées et écartées : peu fiables sur iPhone fin 2026.
 - **Appli native** : étudiée et écartée (décembre 2026). Gratuite, elle doit être renouvelée tous les 7 jours par un outil non officiel ; sinon, compte Apple à 99 $ par an.

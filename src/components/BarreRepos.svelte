@@ -7,7 +7,7 @@
 
   // Réglage facultatif : un vrai minuteur iOS, qui sonne écran verrouillé.
   const reglages = live(() => () => lireReglages(), undefined as Awaited<ReturnType<typeof lireReglages>> | undefined);
-  const iphone = $derived(!!reglages.valeur?.minuteurIphone);
+  const iphone = $derived((reglages.valeur?.minuteurIphone ?? 'non') !== 'non');
 
   function allerEnsuite() {
     ui.reposPlein = false;
@@ -88,7 +88,7 @@
     <div class={['reglages-repos', { trois: iphone }]}>
       <button class="btn" aria-label="Retirer 15 secondes" onclick={() => minuteur.ajouter(-15)}>−15 s</button>
       <button class="btn" aria-label="Ajouter 15 secondes" onclick={() => minuteur.ajouter(15)}>+15 s</button>
-      {#if iphone}<a class="btn" href={lienMinuteur(minuteur.restantSec)}>iPhone</a>{/if}
+      {#if iphone}<a class="btn" href={lienMinuteur(minuteur.restantSec)} aria-label="Lancer le minuteur de l’iPhone">Minuteur</a>{/if}
     </div>
     {#if ui.faite}
       {const f = $derived(ui.faite)}

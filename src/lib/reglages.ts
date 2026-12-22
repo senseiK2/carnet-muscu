@@ -13,8 +13,11 @@ export interface Reglages {
   objectifPoids?: number;
   son: boolean;
   vibration: boolean;
-  /** Bouton « Minuteur iPhone » pendant le repos (raccourci « Repos » à créer dans l'app Raccourcis). */
-  minuteurIphone: boolean;
+  /**
+   * Minuteur de l'iPhone, par le raccourci « Repos » de l'app Raccourcis : jamais, sur un
+   * bouton pendant le repos, ou lancé tout seul à chaque série validée.
+   */
+  minuteurIphone: 'non' | 'bouton' | 'auto';
 }
 
 export const REGLAGES_DEFAUT: Reglages = {
@@ -24,7 +27,7 @@ export const REGLAGES_DEFAUT: Reglages = {
   reposEchauffement: 45,
   son: true,
   vibration: true,
-  minuteurIphone: false,
+  minuteurIphone: 'non',
 };
 
 /** Lance le raccourci « Repos » de l'iPhone avec une durée en secondes : il sonne même écran verrouillé. */
@@ -41,7 +44,10 @@ export async function ecrireReglage(cle: string, valeur: unknown, base: BaseMusc
 
 export async function lireReglages(base: BaseMuscu = db): Promise<Reglages> {
   const r = await base.reglages.get('preferences');
-  return { ...REGLAGES_DEFAUT, ...((r?.valeur as Partial<Reglages>) ?? {}) };
+  const v = (r?.valeur as Partial<Reglages>) ?? {};
+  // Première version de ce réglage : une simple case, cochée pour que le minuteur parte.
+  const m = v.minuteurIphone as unknown;
+  return { ...REGLAGES_DEFAUT, ...v, minuteurIphone: m === true ? 'auto' : m === 'bouton' || m === 'auto' ? m : 'non' };
 }
 
 export async function ecrireReglages(modif: Partial<Reglages>, base: BaseMuscu = db): Promise<void> {

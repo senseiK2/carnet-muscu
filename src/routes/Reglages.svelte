@@ -89,21 +89,34 @@
     </div>
     <p class="petit gris">Le repos des autres séries se règle par exercice (menu ⋯ en séance).</p>
     <button class="btn bloc" onclick={tester}>Tester l’alerte</button>
-    <label class="interrupteur">
-      <span class="flex1">Bouton « iPhone » pendant le repos</span>
-      <input type="checkbox" checked={r.minuteurIphone} onchange={(e) => maj({ minuteurIphone: e.currentTarget.checked })} />
-    </label>
-    {#if r.minuteurIphone}
+    <div class="champ iphone">
+      <span>Minuteur de l’iPhone, qui sonne même écran verrouillé</span>
+      <div class="puces retour">
+        {#each [['non', 'Non'], ['bouton', 'Sur un bouton'], ['auto', 'Tout seul']] as const as [v, nom] (v)}
+          <button class={['puce', { actif: r.minuteurIphone === v }]} aria-pressed={r.minuteurIphone === v} onclick={() => maj({ minuteurIphone: v })}>{nom}</button>
+        {/each}
+      </div>
+    </div>
+    {#if r.minuteurIphone !== 'non'}
       <div class="lecture explication">
-        <p>Il lance un vrai minuteur de l’iPhone, qui sonne même écran verrouillé. À préparer une seule fois :</p>
+        <p>
+          {#if r.minuteurIphone === 'auto'}
+            Il part à chaque série validée. L’iPhone passe alors dans l’app Raccourcis : rouvre l’appli pour la série suivante, ou touche « ◀ » en haut à gauche si l’iPhone l’affiche.
+          {:else}
+            Pendant le repos, touche « Minuteur », à côté de +15 s.
+          {/if}
+        </p>
+        <p>À préparer une seule fois, dans l’app <strong>Raccourcis</strong> :</p>
         <ol>
-          <li>Ouvre l’app <strong>Raccourcis</strong> et touche <strong>+</strong>.</li>
-          <li>Cherche « minuteur » et ajoute l’action qui <strong>démarre un minuteur</strong>.</li>
+          <li>Touche <strong>+</strong>, cherche « minuteur » et ajoute l’action qui <strong>démarre un minuteur</strong>.</li>
           <li>Garde le doigt sur la durée, choisis <strong>Entrée du raccourci</strong>, et règle l’unité sur <strong>secondes</strong>.</li>
           <li>Nomme le raccourci exactement <strong>Repos</strong>.</li>
         </ol>
-        <p>L’iPhone passe un instant dans Raccourcis : reviens ensuite dans l’appli. Si tu passes le repos avant la fin, arrête aussi le minuteur.</p>
         <a class="btn bloc" href={lienMinuteur(20)}>Essayer avec 20 secondes</a>
+        <p class="gris">
+          « Passer », −15 et +15 ne changent pas le minuteur de l’iPhone. Pour que l’ancien ne sonne pas pendant ta série, tu peux ajouter tout en haut du raccourci
+          l’action qui annule un minuteur. Si l’essai ne marche plus ensuite, enlève-la.
+        </p>
       </div>
     {/if}
   </section>
@@ -120,6 +133,13 @@
 <style>
   h2 {
     margin-bottom: 10px;
+  }
+  .explication .btn {
+    font-family: var(--police-titre);
+    font-size: 1.3rem;
+  }
+  .iphone {
+    margin-top: 20px;
   }
   .explication ol {
     margin: 0;
