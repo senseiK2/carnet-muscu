@@ -10,7 +10,7 @@ Web app installable (PWA) de suivi de séances de musculation : 100 % hors-ligne
 - Records détectés en direct, résumé de fin de séance, historique corrigeable (suppression avec « Annuler »).
 - Tendance par exercice (max estimé, écart sur 4 et 12 semaines, mini-courbe) ; courbes par exercice (charge max, max estimé, ou reps au poids du corps) par semaine / mois / année ; séries effectives par muscle et par semaine (cible 10–20).
 - Poids de corps (moyenne mobile 7 jours) et cardio.
-- Bibliothèque FR illustrée de 84 exercices, recherche tolérante (« dev couche »), exercices perso avec photo.
+- Bibliothèque FR illustrée de 216 exercices, recherche tolérante (« dev couche »), exercices perso avec photo.
 - Export JSON versionné, CSV, import avec aperçu, fusion ou remplacement ; partage via la feuille de partage du téléphone.
 
 ## Développement

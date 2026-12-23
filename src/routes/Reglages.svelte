@@ -27,7 +27,7 @@
   function tester() {
     deverrouillerAudio();
     setTimeout(() => {
-      if (r.son) bip();
+      if (r.son) bip(r.volumeBip);
       if (r.vibration) vibrer();
     }, 50);
   }
@@ -75,6 +75,24 @@
       <span class="flex1">Son <small class="gris">(muet si l’iPhone est en silencieux)</small></span>
       <input type="checkbox" checked={r.son} onchange={(e) => maj({ son: e.currentTarget.checked })} />
     </label>
+    {#if r.son}
+      <div class="champ">
+        <span>Force du bip</span>
+        <div class="puces retour">
+          {#each [['doux', 'Doux'], ['fort', 'Fort']] as const as [v, nom] (v)}
+            <button
+              class={['puce', { actif: r.volumeBip === v }]}
+              aria-pressed={r.volumeBip === v}
+              onclick={() => {
+                void maj({ volumeBip: v });
+                deverrouillerAudio();
+                setTimeout(() => bip(v), 50);
+              }}>{nom}</button
+            >
+          {/each}
+        </div>
+      </div>
+    {/if}
     <label class="interrupteur">
       <span class="flex1">Vibration{peutVibrer ? '' : ' (non disponible ici : l’iPhone ne vibre pas)'}</span>
       <input type="checkbox" checked={r.vibration} disabled={!peutVibrer} onchange={(e) => maj({ vibration: e.currentTarget.checked })} />
@@ -113,6 +131,10 @@
           <li>Nomme le raccourci exactement <strong>Repos</strong>.</li>
         </ol>
         <a class="btn bloc" href={lienMinuteur(20)}>Essayer avec 20 secondes</a>
+        <p>
+          <strong>Trop faible avec la musique ?</strong> Ce son se règle dans l’iPhone, pas avec les boutons de volume : Réglages, Sons et vibrations, monte « Alarmes et minuteurs »
+          (« Sonnerie et alertes » avant iOS 27). Tu peux aussi choisir une sonnerie plus forte dans l’app Horloge, Minuteurs.
+        </p>
         <p class="gris">
           « Passer », −15 et +15 ne changent pas le minuteur de l’iPhone. Pour que l’ancien ne sonne pas pendant ta série, tu peux ajouter tout en haut du raccourci
           l’action qui annule un minuteur. Si l’essai ne marche plus ensuite, enlève-la.

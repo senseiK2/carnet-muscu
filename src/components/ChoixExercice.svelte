@@ -76,7 +76,7 @@
     const place = (e: Exercice) => (exclus.includes(e.id!) ? 200 : dejaPris.includes(e.id!) ? dejaPris.indexOf(e.id!) - 10 : (rang.get(e.id!) ?? 99));
     l = [...l].sort((a, b) => place(a) - place(b) || a.nom.localeCompare(b.nom, 'fr'));
     // Les muscles principaux comptent aussi dans la recherche (« pec » trouve les pectoraux).
-    return rechercher(l, requete, (e) => `${e.nom} ${e.musclesPrincipaux.join(' ')}`);
+    return rechercher(l, requete, (e) => `${e.nom} ${e.musclesPrincipaux.join(' ')} ${(e.source ?? '').replace(/[_-]+/g, ' ')}`);
   }
   const resultats = $derived(filtrer(true));
   const secondaires = $derived(filtrer(false));

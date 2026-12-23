@@ -1083,6 +1083,1690 @@
    "materiel": "Poids du corps",
    "reposSec": 90,
    "image": "russian-twist.webp"
+  },
+  {
+   "source": "Leverage_Chest_Press",
+   "nom": "Développé convergent (machine)",
+   "musclesPrincipaux": [
+    "Pectoraux"
+   ],
+   "musclesSecondaires": [
+    "Épaules",
+    "Triceps"
+   ],
+   "materiel": "Machine",
+   "reposSec": 150,
+   "image": "leverage-chest-press.webp"
+  },
+  {
+   "source": "Leverage_Incline_Chest_Press",
+   "nom": "Développé incliné convergent (machine)",
+   "musclesPrincipaux": [
+    "Pectoraux"
+   ],
+   "musclesSecondaires": [
+    "Épaules",
+    "Triceps"
+   ],
+   "materiel": "Machine",
+   "reposSec": 150,
+   "image": "leverage-incline-chest-press.webp"
+  },
+  {
+   "source": "Leverage_Decline_Chest_Press",
+   "nom": "Développé décliné convergent (machine)",
+   "musclesPrincipaux": [
+    "Pectoraux"
+   ],
+   "musclesSecondaires": [
+    "Triceps",
+    "Épaules"
+   ],
+   "materiel": "Machine",
+   "reposSec": 150,
+   "image": "leverage-decline-chest-press.webp"
+  },
+  {
+   "source": "Smith_Machine_Incline_Bench_Press",
+   "nom": "Développé incliné à la Smith",
+   "musclesPrincipaux": [
+    "Pectoraux"
+   ],
+   "musclesSecondaires": [
+    "Épaules",
+    "Triceps"
+   ],
+   "materiel": "Machine",
+   "reposSec": 150,
+   "image": "smith-machine-incline-bench-press.webp"
+  },
+  {
+   "source": "Decline_Dumbbell_Bench_Press",
+   "nom": "Développé décliné haltères",
+   "musclesPrincipaux": [
+    "Pectoraux"
+   ],
+   "musclesSecondaires": [
+    "Épaules",
+    "Triceps"
+   ],
+   "materiel": "Haltères",
+   "reposSec": 150,
+   "image": "decline-dumbbell-bench-press.webp"
+  },
+  {
+   "source": "Dumbbell_Bench_Press_with_Neutral_Grip",
+   "nom": "Développé couché haltères prise neutre",
+   "musclesPrincipaux": [
+    "Pectoraux"
+   ],
+   "musclesSecondaires": [
+    "Triceps",
+    "Épaules"
+   ],
+   "materiel": "Haltères",
+   "reposSec": 150,
+   "image": "dumbbell-bench-press-with-neutral-grip.webp"
+  },
+  {
+   "source": "Cable_Chest_Press",
+   "nom": "Développé à la poulie",
+   "musclesPrincipaux": [
+    "Pectoraux"
+   ],
+   "musclesSecondaires": [
+    "Épaules",
+    "Triceps"
+   ],
+   "materiel": "Poulie",
+   "reposSec": 150,
+   "image": "cable-chest-press.webp"
+  },
+  {
+   "source": "Low_Cable_Crossover",
+   "nom": "Écarté à la poulie basse",
+   "musclesPrincipaux": [
+    "Pectoraux"
+   ],
+   "musclesSecondaires": [
+    "Épaules"
+   ],
+   "materiel": "Poulie",
+   "reposSec": 90,
+   "image": "low-cable-crossover.webp"
+  },
+  {
+   "source": "Flat_Bench_Cable_Flyes",
+   "nom": "Écarté couché à la poulie",
+   "musclesPrincipaux": [
+    "Pectoraux"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poulie",
+   "reposSec": 90,
+   "image": "flat-bench-cable-flyes.webp"
+  },
+  {
+   "source": "Incline_Cable_Flye",
+   "nom": "Écarté incliné à la poulie",
+   "musclesPrincipaux": [
+    "Pectoraux"
+   ],
+   "musclesSecondaires": [
+    "Épaules"
+   ],
+   "materiel": "Poulie",
+   "reposSec": 90,
+   "image": "incline-cable-flye.webp"
+  },
+  {
+   "source": "Bent-Arm_Dumbbell_Pullover",
+   "nom": "Pull-over haltère",
+   "musclesPrincipaux": [
+    "Pectoraux"
+   ],
+   "musclesSecondaires": [
+    "Dorsaux",
+    "Triceps"
+   ],
+   "materiel": "Haltères",
+   "reposSec": 90,
+   "image": "bent-arm-dumbbell-pullover.webp"
+  },
+  {
+   "source": "Incline_Push-Up",
+   "nom": "Pompes inclinées (mains surélevées)",
+   "musclesPrincipaux": [
+    "Pectoraux"
+   ],
+   "musclesSecondaires": [
+    "Épaules",
+    "Triceps"
+   ],
+   "materiel": "Poids du corps",
+   "reposSec": 90,
+   "image": "incline-push-up.webp"
+  },
+  {
+   "source": "Push-Ups_With_Feet_Elevated",
+   "nom": "Pompes pieds surélevés",
+   "musclesPrincipaux": [
+    "Pectoraux"
+   ],
+   "musclesSecondaires": [
+    "Épaules",
+    "Triceps"
+   ],
+   "materiel": "Poids du corps",
+   "reposSec": 150,
+   "image": "push-ups-with-feet-elevated.webp"
+  },
+  {
+   "source": "Push-Ups_-_Close_Triceps_Position",
+   "nom": "Pompes diamant",
+   "musclesPrincipaux": [
+    "Triceps"
+   ],
+   "musclesSecondaires": [
+    "Pectoraux",
+    "Épaules"
+   ],
+   "materiel": "Poids du corps",
+   "reposSec": 150,
+   "image": "push-ups-close-triceps-position.webp"
+  },
+  {
+   "source": "cm-elevations-laterales-machine",
+   "nom": "Élévations latérales (machine)",
+   "musclesPrincipaux": [
+    "Épaules"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Machine",
+   "reposSec": 90
+  },
+  {
+   "source": "Seated_Side_Lateral_Raise",
+   "nom": "Élévations latérales assis haltères",
+   "musclesPrincipaux": [
+    "Épaules"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Haltères",
+   "reposSec": 90,
+   "image": "seated-side-lateral-raise.webp"
+  },
+  {
+   "source": "Standing_Low-Pulley_Deltoid_Raise",
+   "nom": "Élévations latérales à la poulie un bras",
+   "musclesPrincipaux": [
+    "Épaules"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poulie",
+   "reposSec": 90,
+   "image": "standing-low-pulley-deltoid-raise.webp"
+  },
+  {
+   "source": "Leverage_Shoulder_Press",
+   "nom": "Développé épaules convergent (machine)",
+   "musclesPrincipaux": [
+    "Épaules"
+   ],
+   "musclesSecondaires": [
+    "Triceps"
+   ],
+   "materiel": "Machine",
+   "reposSec": 150,
+   "image": "leverage-shoulder-press.webp"
+  },
+  {
+   "source": "Smith_Machine_Overhead_Shoulder_Press",
+   "nom": "Développé épaules à la Smith",
+   "musclesPrincipaux": [
+    "Épaules"
+   ],
+   "musclesSecondaires": [
+    "Triceps"
+   ],
+   "materiel": "Machine",
+   "reposSec": 150,
+   "image": "smith-machine-overhead-shoulder-press.webp"
+  },
+  {
+   "source": "Seated_Barbell_Military_Press",
+   "nom": "Développé militaire assis barre",
+   "musclesPrincipaux": [
+    "Épaules"
+   ],
+   "musclesSecondaires": [
+    "Triceps"
+   ],
+   "materiel": "Barre",
+   "reposSec": 150,
+   "image": "seated-barbell-military-press.webp"
+  },
+  {
+   "source": "Standing_Dumbbell_Press",
+   "nom": "Développé épaules haltères debout",
+   "musclesPrincipaux": [
+    "Épaules"
+   ],
+   "musclesSecondaires": [
+    "Triceps"
+   ],
+   "materiel": "Haltères",
+   "reposSec": 150,
+   "image": "standing-dumbbell-press.webp"
+  },
+  {
+   "source": "Push_Press",
+   "nom": "Push press",
+   "musclesPrincipaux": [
+    "Épaules"
+   ],
+   "musclesSecondaires": [
+    "Triceps",
+    "Quadriceps"
+   ],
+   "materiel": "Barre",
+   "reposSec": 180,
+   "image": "push-press.webp"
+  },
+  {
+   "source": "Landmine_Linear_Jammer",
+   "nom": "Développé landmine",
+   "musclesPrincipaux": [
+    "Épaules"
+   ],
+   "musclesSecondaires": [
+    "Pectoraux",
+    "Triceps"
+   ],
+   "materiel": "Autre",
+   "reposSec": 150,
+   "image": "landmine-linear-jammer.webp"
+  },
+  {
+   "source": "Front_Cable_Raise",
+   "nom": "Élévations frontales à la poulie",
+   "musclesPrincipaux": [
+    "Épaules"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poulie",
+   "reposSec": 90,
+   "image": "front-cable-raise.webp"
+  },
+  {
+   "source": "Front_Plate_Raise",
+   "nom": "Élévations frontales au disque",
+   "musclesPrincipaux": [
+    "Épaules"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Autre",
+   "reposSec": 90,
+   "image": "front-plate-raise.webp"
+  },
+  {
+   "source": "Cable_Rear_Delt_Fly",
+   "nom": "Oiseau à la poulie",
+   "musclesPrincipaux": [
+    "Épaules"
+   ],
+   "musclesSecondaires": [
+    "Haut du dos"
+   ],
+   "materiel": "Poulie",
+   "reposSec": 90,
+   "image": "cable-rear-delt-fly.webp"
+  },
+  {
+   "source": "Standing_Dumbbell_Upright_Row",
+   "nom": "Rowing menton haltères",
+   "musclesPrincipaux": [
+    "Épaules"
+   ],
+   "musclesSecondaires": [
+    "Trapèzes"
+   ],
+   "materiel": "Haltères",
+   "reposSec": 90,
+   "image": "standing-dumbbell-upright-row.webp"
+  },
+  {
+   "source": "Upright_Cable_Row",
+   "nom": "Rowing menton à la poulie",
+   "musclesPrincipaux": [
+    "Épaules"
+   ],
+   "musclesSecondaires": [
+    "Trapèzes"
+   ],
+   "materiel": "Poulie",
+   "reposSec": 90,
+   "image": "upright-cable-row.webp"
+  },
+  {
+   "source": "External_Rotation_with_Cable",
+   "nom": "Rotation externe à la poulie",
+   "musclesPrincipaux": [
+    "Épaules"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poulie",
+   "reposSec": 90,
+   "image": "external-rotation-with-cable.webp"
+  },
+  {
+   "source": "Handstand_Push-Ups",
+   "nom": "Pompes en équilibre (mur)",
+   "musclesPrincipaux": [
+    "Épaules"
+   ],
+   "musclesSecondaires": [
+    "Triceps"
+   ],
+   "materiel": "Poids du corps",
+   "reposSec": 180,
+   "image": "handstand-push-ups.webp"
+  },
+  {
+   "source": "Triceps_Pushdown_-_V-Bar_Attachment",
+   "nom": "Extension triceps à la poulie (barre en V)",
+   "musclesPrincipaux": [
+    "Triceps"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poulie",
+   "reposSec": 90,
+   "image": "triceps-pushdown-v-bar-attachment.webp"
+  },
+  {
+   "source": "Cable_One_Arm_Tricep_Extension",
+   "nom": "Extension triceps à la poulie un bras",
+   "musclesPrincipaux": [
+    "Triceps"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poulie",
+   "reposSec": 90,
+   "image": "cable-one-arm-tricep-extension.webp"
+  },
+  {
+   "source": "Reverse_Grip_Triceps_Pushdown",
+   "nom": "Extension triceps à la poulie prise inversée",
+   "musclesPrincipaux": [
+    "Triceps"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poulie",
+   "reposSec": 90,
+   "image": "reverse-grip-triceps-pushdown.webp"
+  },
+  {
+   "source": "Dumbbell_One-Arm_Triceps_Extension",
+   "nom": "Extension triceps nuque haltère un bras",
+   "musclesPrincipaux": [
+    "Triceps"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Haltères",
+   "reposSec": 90,
+   "image": "dumbbell-one-arm-triceps-extension.webp"
+  },
+  {
+   "source": "Lying_Dumbbell_Tricep_Extension",
+   "nom": "Extension triceps couché haltères",
+   "musclesPrincipaux": [
+    "Triceps"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Haltères",
+   "reposSec": 90,
+   "image": "lying-dumbbell-tricep-extension.webp"
+  },
+  {
+   "source": "Machine_Triceps_Extension",
+   "nom": "Extension triceps (machine)",
+   "musclesPrincipaux": [
+    "Triceps"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Machine",
+   "reposSec": 90,
+   "image": "machine-triceps-extension.webp"
+  },
+  {
+   "source": "Dip_Machine",
+   "nom": "Dips (machine)",
+   "musclesPrincipaux": [
+    "Triceps"
+   ],
+   "musclesSecondaires": [
+    "Pectoraux",
+    "Épaules"
+   ],
+   "materiel": "Machine",
+   "reposSec": 150,
+   "image": "dip-machine.webp"
+  },
+  {
+   "source": "Bench_Dips",
+   "nom": "Dips sur banc",
+   "musclesPrincipaux": [
+    "Triceps"
+   ],
+   "musclesSecondaires": [
+    "Pectoraux",
+    "Épaules"
+   ],
+   "materiel": "Poids du corps",
+   "reposSec": 90,
+   "image": "bench-dips.webp"
+  },
+  {
+   "source": "Smith_Machine_Close-Grip_Bench_Press",
+   "nom": "Développé serré à la Smith",
+   "musclesPrincipaux": [
+    "Triceps"
+   ],
+   "musclesSecondaires": [
+    "Pectoraux",
+    "Épaules"
+   ],
+   "materiel": "Machine",
+   "reposSec": 150,
+   "image": "smith-machine-close-grip-bench-press.webp"
+  },
+  {
+   "source": "JM_Press",
+   "nom": "JM press",
+   "musclesPrincipaux": [
+    "Triceps"
+   ],
+   "musclesSecondaires": [
+    "Pectoraux",
+    "Épaules"
+   ],
+   "materiel": "Barre",
+   "reposSec": 150,
+   "image": "jm-press.webp"
+  },
+  {
+   "source": "Underhand_Cable_Pulldowns",
+   "nom": "Tirage vertical supination",
+   "musclesPrincipaux": [
+    "Dorsaux"
+   ],
+   "musclesSecondaires": [
+    "Biceps",
+    "Haut du dos"
+   ],
+   "materiel": "Poulie",
+   "reposSec": 150,
+   "image": "underhand-cable-pulldowns.webp"
+  },
+  {
+   "source": "V-Bar_Pulldown",
+   "nom": "Tirage vertical prise neutre",
+   "musclesPrincipaux": [
+    "Dorsaux"
+   ],
+   "musclesSecondaires": [
+    "Biceps",
+    "Haut du dos"
+   ],
+   "materiel": "Poulie",
+   "reposSec": 150,
+   "image": "v-bar-pulldown.webp"
+  },
+  {
+   "source": "One_Arm_Lat_Pulldown",
+   "nom": "Tirage vertical un bras",
+   "musclesPrincipaux": [
+    "Dorsaux"
+   ],
+   "musclesSecondaires": [
+    "Biceps",
+    "Haut du dos"
+   ],
+   "materiel": "Poulie",
+   "reposSec": 90,
+   "image": "one-arm-lat-pulldown.webp"
+  },
+  {
+   "source": "V-Bar_Pullup",
+   "nom": "Tractions prise neutre",
+   "musclesPrincipaux": [
+    "Dorsaux"
+   ],
+   "musclesSecondaires": [
+    "Biceps",
+    "Haut du dos"
+   ],
+   "materiel": "Poids du corps",
+   "reposSec": 150,
+   "image": "v-bar-pullup.webp"
+  },
+  {
+   "source": "Band_Assisted_Pull-Up",
+   "nom": "Tractions assistées (élastique)",
+   "musclesPrincipaux": [
+    "Dorsaux"
+   ],
+   "musclesSecondaires": [
+    "Biceps",
+    "Haut du dos"
+   ],
+   "materiel": "Élastique",
+   "reposSec": 150,
+   "image": "band-assisted-pull-up.webp"
+  },
+  {
+   "source": "Leverage_High_Row",
+   "nom": "Tirage haut convergent (machine)",
+   "musclesPrincipaux": [
+    "Dorsaux"
+   ],
+   "musclesSecondaires": [
+    "Haut du dos",
+    "Biceps"
+   ],
+   "materiel": "Machine",
+   "reposSec": 150,
+   "image": "leverage-high-row.webp"
+  },
+  {
+   "source": "cm-pull-over-machine",
+   "nom": "Pull-over (machine)",
+   "musclesPrincipaux": [
+    "Dorsaux"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Machine",
+   "reposSec": 90
+  },
+  {
+   "source": "Rope_Straight-Arm_Pulldown",
+   "nom": "Pull-over à la poulie (corde)",
+   "musclesPrincipaux": [
+    "Dorsaux"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poulie",
+   "reposSec": 90,
+   "image": "rope-straight-arm-pulldown.webp"
+  },
+  {
+   "source": "Lying_T-Bar_Row",
+   "nom": "Rowing T-bar poitrine en appui",
+   "musclesPrincipaux": [
+    "Haut du dos"
+   ],
+   "musclesSecondaires": [
+    "Dorsaux",
+    "Biceps",
+    "Épaules"
+   ],
+   "materiel": "Machine",
+   "reposSec": 150,
+   "image": "lying-t-bar-row.webp"
+  },
+  {
+   "source": "Dumbbell_Incline_Row",
+   "nom": "Rowing haltères sur banc incliné",
+   "musclesPrincipaux": [
+    "Haut du dos"
+   ],
+   "musclesSecondaires": [
+    "Dorsaux",
+    "Biceps",
+    "Épaules"
+   ],
+   "materiel": "Haltères",
+   "reposSec": 150,
+   "image": "dumbbell-incline-row.webp"
+  },
+  {
+   "source": "Bent_Over_Two-Dumbbell_Row",
+   "nom": "Rowing haltères buste penché",
+   "musclesPrincipaux": [
+    "Haut du dos"
+   ],
+   "musclesSecondaires": [
+    "Dorsaux",
+    "Biceps",
+    "Épaules"
+   ],
+   "materiel": "Haltères",
+   "reposSec": 150,
+   "image": "bent-over-two-dumbbell-row.webp"
+  },
+  {
+   "source": "Reverse_Grip_Bent-Over_Rows",
+   "nom": "Rowing barre supination",
+   "musclesPrincipaux": [
+    "Haut du dos"
+   ],
+   "musclesSecondaires": [
+    "Dorsaux",
+    "Biceps"
+   ],
+   "materiel": "Barre",
+   "reposSec": 150,
+   "image": "reverse-grip-bent-over-rows.webp"
+  },
+  {
+   "source": "cm-pendlay",
+   "nom": "Rowing Pendlay",
+   "musclesPrincipaux": [
+    "Haut du dos"
+   ],
+   "musclesSecondaires": [
+    "Dorsaux",
+    "Biceps",
+    "Lombaires"
+   ],
+   "materiel": "Barre",
+   "reposSec": 150,
+   "image": "bent-over-barbell-row.webp"
+  },
+  {
+   "source": "Smith_Machine_Bent_Over_Row",
+   "nom": "Rowing à la Smith",
+   "musclesPrincipaux": [
+    "Haut du dos"
+   ],
+   "musclesSecondaires": [
+    "Dorsaux",
+    "Biceps",
+    "Épaules"
+   ],
+   "materiel": "Machine",
+   "reposSec": 150,
+   "image": "smith-machine-bent-over-row.webp"
+  },
+  {
+   "source": "Seated_One-arm_Cable_Pulley_Rows",
+   "nom": "Tirage horizontal un bras",
+   "musclesPrincipaux": [
+    "Haut du dos"
+   ],
+   "musclesSecondaires": [
+    "Dorsaux",
+    "Biceps"
+   ],
+   "materiel": "Poulie",
+   "reposSec": 90,
+   "image": "seated-one-arm-cable-pulley-rows.webp"
+  },
+  {
+   "source": "Inverted_Row",
+   "nom": "Rowing inversé (barre basse)",
+   "musclesPrincipaux": [
+    "Haut du dos"
+   ],
+   "musclesSecondaires": [
+    "Dorsaux",
+    "Biceps"
+   ],
+   "materiel": "Poids du corps",
+   "reposSec": 90,
+   "image": "inverted-row.webp"
+  },
+  {
+   "source": "Muscle_Up",
+   "nom": "Muscle-up",
+   "musclesPrincipaux": [
+    "Dorsaux"
+   ],
+   "musclesSecondaires": [
+    "Triceps",
+    "Pectoraux",
+    "Biceps"
+   ],
+   "materiel": "Poids du corps",
+   "reposSec": 180,
+   "image": "muscle-up.webp"
+  },
+  {
+   "source": "Rack_Pulls",
+   "nom": "Rack pull",
+   "musclesPrincipaux": [
+    "Lombaires",
+    "Fessiers"
+   ],
+   "musclesSecondaires": [
+    "Ischios",
+    "Trapèzes",
+    "Haut du dos",
+    "Avant-bras"
+   ],
+   "materiel": "Barre",
+   "reposSec": 180,
+   "image": "rack-pulls.webp"
+  },
+  {
+   "source": "Trap_Bar_Deadlift",
+   "nom": "Soulevé de terre trap bar",
+   "musclesPrincipaux": [
+    "Quadriceps",
+    "Fessiers"
+   ],
+   "musclesSecondaires": [
+    "Ischios",
+    "Lombaires",
+    "Trapèzes",
+    "Avant-bras"
+   ],
+   "materiel": "Barre",
+   "reposSec": 180,
+   "image": "trap-bar-deadlift.webp"
+  },
+  {
+   "source": "Reverse_Hyperextension",
+   "nom": "Extension de hanches inversée",
+   "musclesPrincipaux": [
+    "Fessiers"
+   ],
+   "musclesSecondaires": [
+    "Ischios",
+    "Lombaires"
+   ],
+   "materiel": "Machine",
+   "reposSec": 90,
+   "image": "reverse-hyperextension.webp"
+  },
+  {
+   "source": "Cable_Shrugs",
+   "nom": "Shrugs à la poulie",
+   "musclesPrincipaux": [
+    "Trapèzes"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poulie",
+   "reposSec": 90,
+   "image": "cable-shrugs.webp"
+  },
+  {
+   "source": "Leverage_Shrug",
+   "nom": "Shrugs (machine)",
+   "musclesPrincipaux": [
+    "Trapèzes"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Machine",
+   "reposSec": 90,
+   "image": "leverage-shrug.webp"
+  },
+  {
+   "source": "Cable_Hammer_Curls_-_Rope_Attachment",
+   "nom": "Curl marteau à la poulie (corde)",
+   "musclesPrincipaux": [
+    "Biceps"
+   ],
+   "musclesSecondaires": [
+    "Avant-bras"
+   ],
+   "materiel": "Poulie",
+   "reposSec": 90,
+   "image": "cable-hammer-curls-rope-attachment.webp"
+  },
+  {
+   "source": "cm-curl-bayesien",
+   "nom": "Curl à la poulie bras derrière (bayésien)",
+   "musclesPrincipaux": [
+    "Biceps"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poulie",
+   "reposSec": 90
+  },
+  {
+   "source": "Standing_One-Arm_Cable_Curl",
+   "nom": "Curl à la poulie un bras",
+   "musclesPrincipaux": [
+    "Biceps"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poulie",
+   "reposSec": 90,
+   "image": "standing-one-arm-cable-curl.webp"
+  },
+  {
+   "source": "Overhead_Cable_Curl",
+   "nom": "Curl à la poulie haute",
+   "musclesPrincipaux": [
+    "Biceps"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poulie",
+   "reposSec": 90,
+   "image": "overhead-cable-curl.webp"
+  },
+  {
+   "source": "Machine_Preacher_Curls",
+   "nom": "Curl au pupitre (machine)",
+   "musclesPrincipaux": [
+    "Biceps"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Machine",
+   "reposSec": 90,
+   "image": "machine-preacher-curls.webp"
+  },
+  {
+   "source": "Machine_Bicep_Curl",
+   "nom": "Curl biceps (machine)",
+   "musclesPrincipaux": [
+    "Biceps"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Machine",
+   "reposSec": 90,
+   "image": "machine-bicep-curl.webp"
+  },
+  {
+   "source": "One_Arm_Dumbbell_Preacher_Curl",
+   "nom": "Curl au pupitre haltère un bras",
+   "musclesPrincipaux": [
+    "Biceps"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Haltères",
+   "reposSec": 90,
+   "image": "one-arm-dumbbell-preacher-curl.webp"
+  },
+  {
+   "source": "Seated_Dumbbell_Curl",
+   "nom": "Curl assis haltères",
+   "musclesPrincipaux": [
+    "Biceps"
+   ],
+   "musclesSecondaires": [
+    "Avant-bras"
+   ],
+   "materiel": "Haltères",
+   "reposSec": 90,
+   "image": "seated-dumbbell-curl.webp"
+  },
+  {
+   "source": "Spider_Curl",
+   "nom": "Spider curl",
+   "musclesPrincipaux": [
+    "Biceps"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Barre EZ",
+   "reposSec": 90,
+   "image": "spider-curl.webp"
+  },
+  {
+   "source": "Cross_Body_Hammer_Curl",
+   "nom": "Curl marteau croisé",
+   "musclesPrincipaux": [
+    "Biceps"
+   ],
+   "musclesSecondaires": [
+    "Avant-bras"
+   ],
+   "materiel": "Haltères",
+   "reposSec": 90,
+   "image": "cross-body-hammer-curl.webp"
+  },
+  {
+   "source": "Zottman_Curl",
+   "nom": "Curl Zottman",
+   "musclesPrincipaux": [
+    "Biceps",
+    "Avant-bras"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Haltères",
+   "reposSec": 90,
+   "image": "zottman-curl.webp"
+  },
+  {
+   "source": "Reverse_Barbell_Curl",
+   "nom": "Curl inversé barre",
+   "musclesPrincipaux": [
+    "Avant-bras"
+   ],
+   "musclesSecondaires": [
+    "Biceps"
+   ],
+   "materiel": "Barre",
+   "reposSec": 90,
+   "image": "reverse-barbell-curl.webp"
+  },
+  {
+   "source": "Palms-Down_Wrist_Curl_Over_A_Bench",
+   "nom": "Extension des poignets à la barre",
+   "musclesPrincipaux": [
+    "Avant-bras"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Barre",
+   "reposSec": 90,
+   "image": "palms-down-wrist-curl-over-a-bench.webp"
+  },
+  {
+   "source": "Farmers_Walk",
+   "nom": "Marche du fermier",
+   "musclesPrincipaux": [
+    "Avant-bras"
+   ],
+   "musclesSecondaires": [
+    "Trapèzes",
+    "Abdos"
+   ],
+   "materiel": "Haltères",
+   "reposSec": 90,
+   "image": "farmers-walk.webp"
+  },
+  {
+   "source": "cm-suspension-barre",
+   "nom": "Suspension à la barre",
+   "musclesPrincipaux": [
+    "Avant-bras"
+   ],
+   "musclesSecondaires": [
+    "Dorsaux"
+   ],
+   "materiel": "Poids du corps",
+   "reposSec": 90
+  },
+  {
+   "source": "cm-presse-une-jambe",
+   "nom": "Presse à cuisses une jambe",
+   "musclesPrincipaux": [
+    "Quadriceps"
+   ],
+   "musclesSecondaires": [
+    "Fessiers",
+    "Adducteurs"
+   ],
+   "materiel": "Machine",
+   "reposSec": 150,
+   "image": "leg-press.webp"
+  },
+  {
+   "source": "cm-pendulum-squat",
+   "nom": "Pendulum squat (machine)",
+   "musclesPrincipaux": [
+    "Quadriceps"
+   ],
+   "musclesSecondaires": [
+    "Fessiers",
+    "Adducteurs"
+   ],
+   "materiel": "Machine",
+   "reposSec": 150
+  },
+  {
+   "source": "cm-belt-squat",
+   "nom": "Belt squat (machine)",
+   "musclesPrincipaux": [
+    "Quadriceps"
+   ],
+   "musclesSecondaires": [
+    "Fessiers",
+    "Adducteurs"
+   ],
+   "materiel": "Machine",
+   "reposSec": 150
+  },
+  {
+   "source": "Single-Leg_Leg_Extension",
+   "nom": "Leg extension une jambe",
+   "musclesPrincipaux": [
+    "Quadriceps"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Machine",
+   "reposSec": 90,
+   "image": "single-leg-leg-extension.webp"
+  },
+  {
+   "source": "Barbell_Lunge",
+   "nom": "Fentes avant barre",
+   "musclesPrincipaux": [
+    "Quadriceps"
+   ],
+   "musclesSecondaires": [
+    "Fessiers",
+    "Ischios"
+   ],
+   "materiel": "Barre",
+   "reposSec": 150,
+   "image": "barbell-lunge.webp"
+  },
+  {
+   "source": "Dumbbell_Rear_Lunge",
+   "nom": "Fentes arrière haltères",
+   "musclesPrincipaux": [
+    "Quadriceps"
+   ],
+   "musclesSecondaires": [
+    "Fessiers",
+    "Ischios"
+   ],
+   "materiel": "Haltères",
+   "reposSec": 150,
+   "image": "dumbbell-rear-lunge.webp"
+  },
+  {
+   "source": "cm-fentes-marchees-halteres",
+   "nom": "Fentes marchées haltères",
+   "musclesPrincipaux": [
+    "Quadriceps"
+   ],
+   "musclesSecondaires": [
+    "Fessiers",
+    "Ischios"
+   ],
+   "materiel": "Haltères",
+   "reposSec": 150,
+   "image": "dumbbell-lunges.webp"
+  },
+  {
+   "source": "Smith_Single-Leg_Split_Squat",
+   "nom": "Squat bulgare à la Smith",
+   "musclesPrincipaux": [
+    "Quadriceps"
+   ],
+   "musclesSecondaires": [
+    "Fessiers",
+    "Ischios"
+   ],
+   "materiel": "Machine",
+   "reposSec": 150,
+   "image": "smith-single-leg-split-squat.webp"
+  },
+  {
+   "source": "Dumbbell_Step_Ups",
+   "nom": "Montées sur banc haltères",
+   "musclesPrincipaux": [
+    "Quadriceps"
+   ],
+   "musclesSecondaires": [
+    "Fessiers",
+    "Ischios"
+   ],
+   "materiel": "Haltères",
+   "reposSec": 150,
+   "image": "dumbbell-step-ups.webp"
+  },
+  {
+   "source": "Dumbbell_Squat",
+   "nom": "Squat haltères",
+   "musclesPrincipaux": [
+    "Quadriceps"
+   ],
+   "musclesSecondaires": [
+    "Fessiers",
+    "Adducteurs"
+   ],
+   "materiel": "Haltères",
+   "reposSec": 150,
+   "image": "dumbbell-squat.webp"
+  },
+  {
+   "source": "Plie_Dumbbell_Squat",
+   "nom": "Squat sumo haltère",
+   "musclesPrincipaux": [
+    "Quadriceps"
+   ],
+   "musclesSecondaires": [
+    "Adducteurs",
+    "Fessiers"
+   ],
+   "materiel": "Haltères",
+   "reposSec": 150,
+   "image": "plie-dumbbell-squat.webp"
+  },
+  {
+   "source": "Box_Squat",
+   "nom": "Box squat",
+   "musclesPrincipaux": [
+    "Quadriceps",
+    "Fessiers"
+   ],
+   "musclesSecondaires": [
+    "Lombaires",
+    "Adducteurs"
+   ],
+   "materiel": "Barre",
+   "reposSec": 180,
+   "image": "box-squat.webp"
+  },
+  {
+   "source": "Zercher_Squats",
+   "nom": "Squat Zercher",
+   "musclesPrincipaux": [
+    "Quadriceps"
+   ],
+   "musclesSecondaires": [
+    "Fessiers",
+    "Lombaires",
+    "Adducteurs"
+   ],
+   "materiel": "Barre",
+   "reposSec": 180,
+   "image": "zercher-squats.webp"
+  },
+  {
+   "source": "Bodyweight_Squat",
+   "nom": "Squat au poids du corps",
+   "musclesPrincipaux": [
+    "Quadriceps"
+   ],
+   "musclesSecondaires": [
+    "Fessiers"
+   ],
+   "materiel": "Poids du corps",
+   "reposSec": 90,
+   "image": "bodyweight-squat.webp"
+  },
+  {
+   "source": "Weighted_Sissy_Squat",
+   "nom": "Sissy squat",
+   "musclesPrincipaux": [
+    "Quadriceps"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poids du corps",
+   "reposSec": 90,
+   "image": "weighted-sissy-squat.webp"
+  },
+  {
+   "source": "Standing_Leg_Curl",
+   "nom": "Leg curl debout (machine)",
+   "musclesPrincipaux": [
+    "Ischios"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Machine",
+   "reposSec": 90,
+   "image": "standing-leg-curl.webp"
+  },
+  {
+   "source": "Floor_Glute-Ham_Raise",
+   "nom": "Nordic curl",
+   "musclesPrincipaux": [
+    "Ischios"
+   ],
+   "musclesSecondaires": [
+    "Fessiers"
+   ],
+   "materiel": "Poids du corps",
+   "reposSec": 150,
+   "image": "floor-glute-ham-raise.webp"
+  },
+  {
+   "source": "Glute_Ham_Raise",
+   "nom": "Glute ham raise",
+   "musclesPrincipaux": [
+    "Ischios"
+   ],
+   "musclesSecondaires": [
+    "Fessiers",
+    "Lombaires"
+   ],
+   "materiel": "Machine",
+   "reposSec": 150,
+   "image": "glute-ham-raise.webp"
+  },
+  {
+   "source": "Stiff-Legged_Barbell_Deadlift",
+   "nom": "Soulevé de terre jambes tendues barre",
+   "musclesPrincipaux": [
+    "Ischios"
+   ],
+   "musclesSecondaires": [
+    "Fessiers",
+    "Lombaires"
+   ],
+   "materiel": "Barre",
+   "reposSec": 150,
+   "image": "stiff-legged-barbell-deadlift.webp"
+  },
+  {
+   "source": "cm-roumain-halteres",
+   "nom": "Soulevé de terre roumain haltères",
+   "musclesPrincipaux": [
+    "Ischios"
+   ],
+   "musclesSecondaires": [
+    "Fessiers",
+    "Lombaires"
+   ],
+   "materiel": "Haltères",
+   "reposSec": 150,
+   "image": "stiff-legged-dumbbell-deadlift.webp"
+  },
+  {
+   "source": "Kettlebell_One-Legged_Deadlift",
+   "nom": "Soulevé de terre roumain une jambe",
+   "musclesPrincipaux": [
+    "Ischios"
+   ],
+   "musclesSecondaires": [
+    "Fessiers",
+    "Lombaires"
+   ],
+   "materiel": "Kettlebell",
+   "reposSec": 90,
+   "image": "kettlebell-one-legged-deadlift.webp"
+  },
+  {
+   "source": "Smith_Machine_Stiff-Legged_Deadlift",
+   "nom": "Soulevé de terre roumain à la Smith",
+   "musclesPrincipaux": [
+    "Ischios"
+   ],
+   "musclesSecondaires": [
+    "Fessiers",
+    "Lombaires"
+   ],
+   "materiel": "Machine",
+   "reposSec": 150,
+   "image": "smith-machine-stiff-legged-deadlift.webp"
+  },
+  {
+   "source": "One-Arm_Kettlebell_Swings",
+   "nom": "Swing kettlebell",
+   "musclesPrincipaux": [
+    "Fessiers"
+   ],
+   "musclesSecondaires": [
+    "Ischios",
+    "Lombaires"
+   ],
+   "materiel": "Kettlebell",
+   "reposSec": 90,
+   "image": "one-arm-kettlebell-swings.webp"
+  },
+  {
+   "source": "cm-hip-thrust-machine",
+   "nom": "Hip thrust (machine)",
+   "musclesPrincipaux": [
+    "Fessiers"
+   ],
+   "musclesSecondaires": [
+    "Quadriceps",
+    "Ischios"
+   ],
+   "materiel": "Machine",
+   "reposSec": 150
+  },
+  {
+   "source": "Barbell_Glute_Bridge",
+   "nom": "Pont fessier barre",
+   "musclesPrincipaux": [
+    "Fessiers"
+   ],
+   "musclesSecondaires": [
+    "Ischios"
+   ],
+   "materiel": "Barre",
+   "reposSec": 150,
+   "image": "barbell-glute-bridge.webp"
+  },
+  {
+   "source": "Single_Leg_Glute_Bridge",
+   "nom": "Pont fessier une jambe",
+   "musclesPrincipaux": [
+    "Fessiers"
+   ],
+   "musclesSecondaires": [
+    "Ischios"
+   ],
+   "materiel": "Poids du corps",
+   "reposSec": 90,
+   "image": "single-leg-glute-bridge.webp"
+  },
+  {
+   "source": "Pull_Through",
+   "nom": "Pull-through à la poulie",
+   "musclesPrincipaux": [
+    "Fessiers"
+   ],
+   "musclesSecondaires": [
+    "Ischios"
+   ],
+   "materiel": "Poulie",
+   "reposSec": 90,
+   "image": "pull-through.webp"
+  },
+  {
+   "source": "One-Legged_Cable_Kickback",
+   "nom": "Kickback fessiers à la poulie",
+   "musclesPrincipaux": [
+    "Fessiers"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poulie",
+   "reposSec": 90,
+   "image": "one-legged-cable-kickback.webp"
+  },
+  {
+   "source": "cm-kickback-machine",
+   "nom": "Kickback fessiers (machine)",
+   "musclesPrincipaux": [
+    "Fessiers"
+   ],
+   "musclesSecondaires": [
+    "Ischios"
+   ],
+   "materiel": "Machine",
+   "reposSec": 90
+  },
+  {
+   "source": "Glute_Kickback",
+   "nom": "Kickback fessiers au sol",
+   "musclesPrincipaux": [
+    "Fessiers"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poids du corps",
+   "reposSec": 90,
+   "image": "glute-kickback.webp"
+  },
+  {
+   "source": "Cable_Hip_Adduction",
+   "nom": "Adduction à la poulie",
+   "musclesPrincipaux": [
+    "Adducteurs"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poulie",
+   "reposSec": 90,
+   "image": "cable-hip-adduction.webp"
+  },
+  {
+   "source": "cm-abduction-poulie",
+   "nom": "Abduction à la poulie",
+   "musclesPrincipaux": [
+    "Abducteurs"
+   ],
+   "musclesSecondaires": [
+    "Fessiers"
+   ],
+   "materiel": "Poulie",
+   "reposSec": 90
+  },
+  {
+   "source": "Smith_Machine_Calf_Raise",
+   "nom": "Mollets à la Smith",
+   "musclesPrincipaux": [
+    "Mollets"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Machine",
+   "reposSec": 90,
+   "image": "smith-machine-calf-raise.webp"
+  },
+  {
+   "source": "Standing_Dumbbell_Calf_Raise",
+   "nom": "Mollets debout haltères",
+   "musclesPrincipaux": [
+    "Mollets"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Haltères",
+   "reposSec": 90,
+   "image": "standing-dumbbell-calf-raise.webp"
+  },
+  {
+   "source": "Donkey_Calf_Raises",
+   "nom": "Mollets penché (donkey)",
+   "musclesPrincipaux": [
+    "Mollets"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Machine",
+   "reposSec": 90,
+   "image": "donkey-calf-raises.webp"
+  },
+  {
+   "source": "Knee_Hip_Raise_On_Parallel_Bars",
+   "nom": "Relevés de genoux (chaise romaine)",
+   "musclesPrincipaux": [
+    "Abdos"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poids du corps",
+   "reposSec": 90,
+   "image": "knee-hip-raise-on-parallel-bars.webp"
+  },
+  {
+   "source": "Flat_Bench_Lying_Leg_Raise",
+   "nom": "Relevés de jambes allongé",
+   "musclesPrincipaux": [
+    "Abdos"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poids du corps",
+   "reposSec": 90,
+   "image": "flat-bench-lying-leg-raise.webp"
+  },
+  {
+   "source": "Decline_Crunch",
+   "nom": "Crunch décliné",
+   "musclesPrincipaux": [
+    "Abdos"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poids du corps",
+   "reposSec": 90,
+   "image": "decline-crunch.webp"
+  },
+  {
+   "source": "Reverse_Crunch",
+   "nom": "Crunch inversé",
+   "musclesPrincipaux": [
+    "Abdos"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poids du corps",
+   "reposSec": 90,
+   "image": "reverse-crunch.webp"
+  },
+  {
+   "source": "Air_Bike",
+   "nom": "Crunch vélo",
+   "musclesPrincipaux": [
+    "Abdos"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poids du corps",
+   "reposSec": 90,
+   "image": "air-bike.webp"
+  },
+  {
+   "source": "Oblique_Crunches_-_On_The_Floor",
+   "nom": "Crunch obliques",
+   "musclesPrincipaux": [
+    "Abdos"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poids du corps",
+   "reposSec": 90,
+   "image": "oblique-crunches-on-the-floor.webp"
+  },
+  {
+   "source": "Sit-Up",
+   "nom": "Relevé de buste (sit-up)",
+   "musclesPrincipaux": [
+    "Abdos"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poids du corps",
+   "reposSec": 90,
+   "image": "sit-up.webp"
+  },
+  {
+   "source": "Side_Bridge",
+   "nom": "Gainage latéral",
+   "musclesPrincipaux": [
+    "Abdos"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poids du corps",
+   "reposSec": 90,
+   "image": "side-bridge.webp"
+  },
+  {
+   "source": "cm-hollow",
+   "nom": "Gainage creux (hollow hold)",
+   "musclesPrincipaux": [
+    "Abdos"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poids du corps",
+   "reposSec": 90
+  },
+  {
+   "source": "Dead_Bug",
+   "nom": "Dead bug",
+   "musclesPrincipaux": [
+    "Abdos"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poids du corps",
+   "reposSec": 90,
+   "image": "dead-bug.webp"
+  },
+  {
+   "source": "Pallof_Press",
+   "nom": "Pallof press",
+   "musclesPrincipaux": [
+    "Abdos"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poulie",
+   "reposSec": 90,
+   "image": "pallof-press.webp"
+  },
+  {
+   "source": "Standing_Cable_Wood_Chop",
+   "nom": "Bûcheron à la poulie",
+   "musclesPrincipaux": [
+    "Abdos"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Poulie",
+   "reposSec": 90,
+   "image": "standing-cable-wood-chop.webp"
+  },
+  {
+   "source": "cm-rotation-buste-machine",
+   "nom": "Rotation du buste (machine)",
+   "musclesPrincipaux": [
+    "Abdos"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Machine",
+   "reposSec": 90
+  },
+  {
+   "source": "Dumbbell_Side_Bend",
+   "nom": "Flexions latérales haltère",
+   "musclesPrincipaux": [
+    "Abdos"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Haltères",
+   "reposSec": 90,
+   "image": "dumbbell-side-bend.webp"
+  },
+  {
+   "source": "Mountain_Climbers",
+   "nom": "Mountain climbers",
+   "musclesPrincipaux": [
+    "Abdos"
+   ],
+   "musclesSecondaires": [
+    "Épaules"
+   ],
+   "materiel": "Poids du corps",
+   "reposSec": 90,
+   "image": "mountain-climbers.webp"
+  },
+  {
+   "source": "Power_Clean",
+   "nom": "Épaulé (power clean)",
+   "musclesPrincipaux": [
+    "Fessiers",
+    "Quadriceps"
+   ],
+   "musclesSecondaires": [
+    "Ischios",
+    "Trapèzes",
+    "Lombaires",
+    "Épaules"
+   ],
+   "materiel": "Barre",
+   "reposSec": 180,
+   "image": "power-clean.webp"
+  },
+  {
+   "source": "Clean_and_Jerk",
+   "nom": "Épaulé-jeté",
+   "musclesPrincipaux": [
+    "Fessiers",
+    "Quadriceps"
+   ],
+   "musclesSecondaires": [
+    "Épaules",
+    "Triceps",
+    "Trapèzes",
+    "Lombaires"
+   ],
+   "materiel": "Barre",
+   "reposSec": 180,
+   "image": "clean-and-jerk.webp"
+  },
+  {
+   "source": "Snatch",
+   "nom": "Arraché",
+   "musclesPrincipaux": [
+    "Fessiers",
+    "Quadriceps"
+   ],
+   "musclesSecondaires": [
+    "Épaules",
+    "Trapèzes",
+    "Lombaires"
+   ],
+   "materiel": "Barre",
+   "reposSec": 180,
+   "image": "snatch.webp"
+  },
+  {
+   "source": "Lying_Face_Up_Plate_Neck_Resistance",
+   "nom": "Flexion du cou au disque",
+   "musclesPrincipaux": [
+    "Cou"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Autre",
+   "reposSec": 90,
+   "image": "lying-face-up-plate-neck-resistance.webp"
+  },
+  {
+   "source": "Lying_Face_Down_Plate_Neck_Resistance",
+   "nom": "Extension du cou au disque",
+   "musclesPrincipaux": [
+    "Cou"
+   ],
+   "musclesSecondaires": [],
+   "materiel": "Autre",
+   "reposSec": 90,
+   "image": "lying-face-down-plate-neck-resistance.webp"
   }
  ],
  "cardio": [

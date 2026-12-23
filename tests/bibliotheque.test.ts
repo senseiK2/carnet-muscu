@@ -33,6 +33,31 @@ describe('Bibliothèque', () => {
     expect((await par('Barbell_Squat')).musclesPrincipaux).toEqual(['Quadriceps']);
   });
 
+  it('les nouveaux exercices arrivent dans une base existante, sans doubler ceux de l’utilisateur', async () => {
+    const base = new BaseMuscu('ajouts');
+    await initialiserBase(base);
+    const total = await base.exercices.count();
+    expect(total).toBe(BIBLIOTHEQUE.length);
+    // Base d'avant : sans le hip thrust machine ni le spider curl, ce dernier créé à la main.
+    const l = await base.exercices.toArray();
+    const ids = ['cm-hip-thrust-machine', 'Spider_Curl'].map((s) => l.find((e) => e.source === s)!.id!);
+    await base.exercices.bulkDelete(ids);
+    await base.exercices.add({ nom: 'spider CURL', musclesPrincipaux: ['Biceps'], musclesSecondaires: [], materiel: 'Barre EZ', reposSec: 60, perso: true, masque: false });
+    await base.reglages.put({ cle: 'versionBibliotheque', valeur: 2 });
+    await initialiserBase(base);
+    const apres = await base.exercices.toArray();
+    expect(apres).toHaveLength(total);
+    expect(apres.filter((e) => /spider/i.test(e.nom)).map((e) => e.perso)).toEqual([true]);
+    expect(apres.some((e) => e.source === 'cm-hip-thrust-machine')).toBe(true);
+    await initialiserBase(base);
+    expect(await base.exercices.count()).toBe(total);
+  });
+
+  it('noms et identifiants uniques', () => {
+    expect(new Set(BIBLIOTHEQUE.map((e) => e.nom)).size).toBe(BIBLIOTHEQUE.length);
+    expect(new Set(BIBLIOTHEQUE.map((e) => e.source)).size).toBe(BIBLIOTHEQUE.length);
+  });
+
   it('isolation et exercices tenus dans le temps', () => {
     const e = (source: string) => BIBLIOTHEQUE.find((x) => x.source === source)!;
     expect(estIsolation(e('Side_Lateral_Raise'))).toBe(true);
@@ -40,5 +65,7 @@ describe('Bibliothèque', () => {
     expect(estIsolation(e('Barbell_Bench_Press_-_Medium_Grip'))).toBe(false);
     expect(enSecondes(e('Plank'))).toBe(true);
     expect(enSecondes(e('Crunches'))).toBe(false);
+    expect(enSecondes(e('Knee_Hip_Raise_On_Parallel_Bars'))).toBe(false);
+    expect(enSecondes(e('Farmers_Walk'))).toBe(true);
   });
 });

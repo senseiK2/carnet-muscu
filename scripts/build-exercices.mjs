@@ -14,6 +14,7 @@ import { mkdir, readFile, writeFile, access, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { EN_PLUS } from './exercices-en-plus.mjs';
 
 const ICI = dirname(fileURLToPath(import.meta.url));
 const RACINE = join(ICI, '..');
@@ -239,6 +240,14 @@ async function main() {
     });
   }
 
+  // Deuxième vague : fiches écrites à la main, photos de la même base quand elles existent.
+  const consignes = {};
+  for (const [id, nom, materiel, musclesPrincipaux, musclesSecondaires, reposSec, consigne, photo] of EN_PLUS) {
+    const cle = photo ?? (id.startsWith('cm-') ? undefined : id);
+    exercices.push({ source: id, nom, musclesPrincipaux, musclesSecondaires, materiel, reposSec, image: cle && (await image(trouver(cle))) });
+    consignes[id] = consigne;
+  }
+
   const cardio = [];
   for (const [id, nom] of CARDIO) {
     const e = trouver(id);
@@ -252,6 +261,9 @@ async function main() {
   };
   await mkdir(dirname(SORTIE), { recursive: true });
   await writeFile(SORTIE, JSON.stringify(sortie, null, 1) + '\n');
+  // Les consignes de la première vague restent celles du fichier.
+  const fichier = join(RACINE, 'src', 'data', 'consignes.json');
+  await writeFile(fichier, JSON.stringify({ ...JSON.parse(await readFile(fichier, 'utf8')), ...consignes }, null, 1) + '\n');
   const n = exercices.length + cardio.length;
   console.log(`${exercices.length} exercices + ${cardio.length} cardio, images : ${(total / 1024).toFixed(0)} Ko (moyenne ${(total / n / 1024).toFixed(1)} Ko)`);
 }

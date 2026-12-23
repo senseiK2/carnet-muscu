@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
+  import { stabiliserEcran } from './lib/ecran';
   import { routeur } from './lib/router.svelte';
   import { toasts } from './lib/toast.svelte';
   import Nav from './components/Nav.svelte';
@@ -26,6 +27,7 @@
   $effect(() => {
     void routeur.segments.join('/');
     untrack(() => toasts.nettoyer());
+    void tick().then(stabiliserEcran);
   });
 
   const id = $derived(routeur.param !== undefined && /^\d+$/.test(routeur.param) ? Number(routeur.param) : undefined);

@@ -2,6 +2,7 @@
 // version Dexie (this.version(2).stores(...).upgrade(...)) avec migration.
 
 import Dexie, { type EntityTable } from 'dexie';
+import { normaliser } from './recherche';
 import type { Cardio, Exercice, Modele, Poids, Reglage, Seance, Serie } from './types';
 import bibliotheque from '../data/exercices.json';
 import corrections from '../data/corrections.json';
@@ -94,18 +95,20 @@ export const MODELES_PAR_DEFAUT: { nom: string; items: [source: string, series: 
   },
 ];
 
-const VERSION_BIBLIOTHEQUE = 2;
+const VERSION_BIBLIOTHEQUE = 3;
 
 /**
- * Bibliothèque corrigée après coup : les exercices déjà installés suivent, une seule fois,
- * champ par champ et seulement là où l'utilisateur n'a rien changé.
+ * Bibliothèque corrigée ou complétée après coup, une seule fois par version :
+ * - 2 : muscles et repos corrigés, champ par champ, seulement là où l'utilisateur n'a rien changé ;
+ * - 3 : nouveaux exercices, sauf ceux que l'utilisateur a déjà créés sous le même nom.
  */
 async function corrigerBibliotheque(base: BaseMuscu) {
   const version = ((await base.reglages.get('versionBibliotheque'))?.valeur as number | undefined) ?? 1;
   if (version >= VERSION_BIBLIOTHEQUE) return;
   const pareil = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
   const parSource = new Map(CORRECTIONS.map((c) => [c.source, c]));
-  for (const e of await base.exercices.toArray()) {
+  const installes = await base.exercices.toArray();
+  for (const e of version < 2 ? installes : []) {
     const c = e.source === undefined ? undefined : parSource.get(e.source);
     if (!c) continue;
     const muscles = pareil(e.musclesPrincipaux, c.avant.p) && pareil(e.musclesSecondaires, c.avant.s);
@@ -114,8 +117,23 @@ async function corrigerBibliotheque(base: BaseMuscu) {
       ...(e.reposSec === c.avant.r ? { reposSec: c.apres.r } : {}),
     });
   }
+  const sources = new Set(installes.map((e) => e.source));
+  const noms = new Set(installes.map((e) => normaliser(e.nom)));
+  await base.exercices.bulkAdd(BIBLIOTHEQUE.filter((e) => !sources.has(e.source) && !noms.has(normaliser(e.nom))).map(exerciceInstalle));
   await base.reglages.put({ cle: 'versionBibliotheque', valeur: VERSION_BIBLIOTHEQUE });
 }
+
+const exerciceInstalle = (e: EntreeBibliotheque): Exercice => ({
+  nom: e.nom,
+  musclesPrincipaux: e.musclesPrincipaux,
+  musclesSecondaires: e.musclesSecondaires,
+  materiel: e.materiel,
+  image: e.image,
+  reposSec: e.reposSec,
+  perso: false,
+  masque: false,
+  source: e.source,
+});
 
 /** Isolation (élévations, curls, extensions…) : repos court dans la bibliothèque, un seul muscle pour un exercice perso. */
 export function estIsolation(e?: Pick<Exercice, 'source' | 'musclesPrincipaux' | 'musclesSecondaires'>): boolean {
@@ -125,7 +143,7 @@ export function estIsolation(e?: Pick<Exercice, 'source' | 'musclesPrincipaux' |
 }
 
 /** Exercices tenus dans le temps : leurs « reps » sont des secondes. */
-export const enSecondes = (e?: Pick<Exercice, 'nom' | 'materiel'>): boolean => /gainage|planche|chaise|isométri/i.test(e?.nom ?? '');
+export const enSecondes = (e?: Pick<Exercice, 'nom' | 'materiel'>): boolean => /gainage|planche|^chaise|suspension à la barre|marche du fermier|isométri/i.test(e?.nom ?? '');
 
 /**
  * Premier lancement : insère la bibliothèque et les modèles par défaut, dans
@@ -138,17 +156,7 @@ export async function initialiserBase(base: BaseMuscu = db): Promise<boolean> {
       return false;
     }
     const ids = await base.exercices.bulkAdd(
-      BIBLIOTHEQUE.map((e) => ({
-        nom: e.nom,
-        musclesPrincipaux: e.musclesPrincipaux,
-        musclesSecondaires: e.musclesSecondaires,
-        materiel: e.materiel,
-        image: e.image,
-        reposSec: e.reposSec,
-        perso: false,
-        masque: false,
-        source: e.source,
-      })),
+      BIBLIOTHEQUE.map(exerciceInstalle),
       { allKeys: true },
     );
     const parSource = new Map(BIBLIOTHEQUE.map((e, i) => [e.source, ids[i] as number]));

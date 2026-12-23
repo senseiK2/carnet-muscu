@@ -39,7 +39,7 @@ export function niveau(s: { charge: number; reps: number }): number {
  * sauf pour les exercices qui se font avec un seul haltère tenu à deux mains.
  */
 export function nbCharges(e?: Pick<Exercice, 'nom' | 'materiel'>): number {
-  return e?.materiel === 'Haltères' && !/goblet|gobelet|pull-?over|derri[eè]re la t[eê]te/i.test(e.nom) ? 2 : 1;
+  return e?.materiel === 'Haltères' && !/goblet|gobelet|sumo haltère|pull-?over|derri[eè]re la t[eê]te/i.test(e.nom) ? 2 : 1;
 }
 
 /** Volume = Σ charge × reps des séries de travail, les deux haltères comptés. */

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { db } from '../lib/db';
+  import { db, initialiserBase } from '../lib/db';
   import { live } from '../lib/live.svelte';
   import {
     exporterCsv,
@@ -122,6 +122,8 @@
       const avant = await exporterDonnees();
       await copierIci();
       await importerRemplacer(fichier);
+      // Copie d'une ancienne version : la bibliothèque est complétée tout de suite.
+      await initialiserBase();
       await appliquerTheme();
       await minuteur.passer();
       apercu = null;

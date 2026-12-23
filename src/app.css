@@ -65,6 +65,12 @@
   box-sizing: border-box;
 }
 
+/* Appli installée sur iPhone : la page n'est jamais plus courte que l'écran, sinon iOS
+   remonte la barre du bas (voir src/lib/ecran.ts). */
+.installee #app {
+  min-height: calc(100vh + 1px);
+}
+
 html,
 body {
   margin: 0;

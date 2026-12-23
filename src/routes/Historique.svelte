@@ -176,7 +176,7 @@
   {:else}
     {#if donnees.valeur.length}
       <p class="vide">Aucune séance ne correspond.</p>
-    {:else}
+    {:else if donnees.pret}
       <p class="vide">Aucune séance pour l’instant. Lance « Push A » depuis l’accueil !</p>
     {/if}
   {/each}

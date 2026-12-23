@@ -37,6 +37,9 @@ Ce fichier liste les choix faits sans consigne explicite, avec l'option la plus 
 - **Max estimé** : formule de Brzycki (Epley donnait 95 × 2 au-dessus d'un vrai 100 × 1) ; jamais affiché en isolation, au poids du corps ni à l'élastique.
 - **Séance proposée** : le modèle le plus en retard sur son propre rythme, pour qu'un écart n'en fasse oublier aucun.
 - **Bibliothèque corrigée** : muscles et repos revus d'après les études (`src/data/corrections.json`) ; appliqué une fois aux bases existantes, sauf là où l'utilisateur a changé quelque chose. Deux photos par exercice (départ, arrivée) et une consigne courte.
+- **216 exercices** : 132 ajoutés en décembre 2026 (`scripts/exercices-en-plus.mjs`), avec muscles, repos et consigne écrits à la main ; photos de free-exercise-db, sauf pour onze d'entre eux, absents de cette base. Ils arrivent dans les bases existantes, sauf si l'utilisateur en a déjà créé un du même nom. La recherche comprend aussi les noms anglais.
+- **Bip de fin de repos** : iOS mélange le son d'une appli web à la musique sans baisser celle-ci (lu dans le code de WebKit : même le type « transient » ne le fait pas). Le bip « Fort », par défaut, est donc plus riche et répété : environ 11 dB de plus que l'ancien, gardé sous « Doux ».
+- **Barre du bas sur iPhone** : iOS 26 et suivants la remontent quand la page devient plus courte que l'écran. La page garde donc au moins la hauteur de l'écran, et un défilement d'un pixel remet la barre en place après un changement d'écran (`src/lib/ecran.ts`).
 - **Copies automatiques** : après chaque séance et avant tout import, les 5 dernières, dans une seconde base du téléphone. Elles ne remplacent pas une copie sortie du téléphone.
 - **Photo d'un exercice** : toucher son nom, en séance ou sur l'accueil, ouvre la photo en grand et les muscles.
 - **Kg soulevés** : aux haltères la charge est notée par haltère, les deux sont comptés (sauf exercice à un seul haltère tenu à deux mains).

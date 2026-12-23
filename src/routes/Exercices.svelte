@@ -29,7 +29,7 @@
     } else if (!principal) return [];
     if (materiel) l = l.filter((e) => e.materiel === materiel);
     l = [...l].sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
-    return rechercher(l, requete, (e) => `${e.nom} ${e.musclesPrincipaux.join(' ')}`);
+    return rechercher(l, requete, (e) => `${e.nom} ${e.musclesPrincipaux.join(' ')} ${(e.source ?? '').replace(/[_-]+/g, ' ')}`);
   }
   const liste = $derived(filtrer(true));
   const secondaires = $derived(filtrer(false));

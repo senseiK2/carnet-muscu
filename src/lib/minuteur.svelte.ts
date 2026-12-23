@@ -109,7 +109,7 @@ class Minuteur {
   private async alerter() {
     const r = await lireReglages();
     this.termine = true;
-    if (r.son) bip();
+    if (r.son) bip(r.volumeBip);
     if (r.vibration) vibrer();
     setTimeout(() => (this.termine = false), 2500);
   }

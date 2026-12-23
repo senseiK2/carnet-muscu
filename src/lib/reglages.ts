@@ -12,6 +12,8 @@ export interface Reglages {
   /** Objectif de poids de corps facultatif (kg). */
   objectifPoids?: number;
   son: boolean;
+  /** « Fort » perce la musique dans des écouteurs. */
+  volumeBip: 'doux' | 'fort';
   vibration: boolean;
   /**
    * Minuteur de l'iPhone, par le raccourci « Repos » de l'app Raccourcis : jamais, sur un
@@ -26,6 +28,7 @@ export const REGLAGES_DEFAUT: Reglages = {
   pasReps: 1,
   reposEchauffement: 45,
   son: true,
+  volumeBip: 'fort',
   vibration: true,
   minuteurIphone: 'non',
 };

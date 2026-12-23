@@ -10,6 +10,7 @@ import { ui } from './lib/ui.svelte';
 import { minuteur } from './lib/minuteur.svelte';
 import { appliquerTheme } from './lib/reglages';
 import { ecranDeSecours, ecrire, surveillerErreurs } from './lib/secours';
+import { surveillerEcran } from './lib/ecran';
 import { cloreOubliee } from './lib/oubli';
 import { initialiserPwa } from './lib/pwa.svelte';
 import { seanceEnCours } from './lib/seance';
@@ -45,6 +46,7 @@ async function demarrer() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') void cloreOubliee();
   });
+  surveillerEcran();
   mount(App, { target: document.getElementById('app')! });
   initialiserPwa();
 }

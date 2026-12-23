@@ -33,24 +33,45 @@ export function deverrouillerAudio() {
   }
 }
 
-/** Trois bips courts. */
-export function bip() {
+export type VolumeBip = 'doux' | 'fort';
+
+/**
+ * Programme le bip de fin de repos dans un contexte audio (réel ou d'essai).
+ * - doux : trois notes simples ;
+ * - fort : deux salves de six notes aiguës et riches en harmoniques, qui percent la musique
+ *   dans des écouteurs. iOS mélange ce son à la musique sans la baisser : il doit passer par-dessus.
+ */
+export function programmerBip(c: BaseAudioContext, volume: VolumeBip, t0 = c.currentTime): void {
+  const note = (type: OscillatorType, frequence: number, debut: number, duree: number, niveau: number, sortie: AudioNode) => {
+    const o = c.createOscillator();
+    const g = c.createGain();
+    o.type = type;
+    o.frequency.value = frequence;
+    g.gain.setValueAtTime(0.0001, debut);
+    g.gain.exponentialRampToValueAtTime(niveau, debut + 0.015);
+    if (volume === 'fort') g.gain.setValueAtTime(niveau, debut + duree - 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, debut + duree);
+    o.connect(g).connect(sortie);
+    o.start(debut);
+    o.stop(debut + duree + 0.02);
+  };
+  if (volume === 'doux') {
+    for (let i = 0; i < 3; i++) note('sine', i === 2 ? 1320 : 880, t0 + i * 0.22, 0.18, 0.5, c.destination);
+    return;
+  }
+  // Un filtre retire le plus strident des notes carrées.
+  const filtre = c.createBiquadFilter();
+  filtre.type = 'lowpass';
+  filtre.frequency.value = 5200;
+  filtre.connect(c.destination);
+  for (const salve of [0, 1.5]) for (let i = 0; i < 6; i++) note('square', i % 2 ? 1865 : 1397, t0 + salve + i * 0.17, 0.13, 0.55, filtre);
+}
+
+/** Bip de fin de repos. */
+export function bip(volume: VolumeBip = 'fort') {
   if (!ctx) return;
   if (ctx.state !== 'running') void ctx.resume().catch(() => {});
-  const t0 = ctx.currentTime;
-  for (let i = 0; i < 3; i++) {
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.type = 'sine';
-    o.frequency.value = i === 2 ? 1320 : 880;
-    const t = t0 + i * 0.22;
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.5, t + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
-    o.connect(g).connect(ctx.destination);
-    o.start(t);
-    o.stop(t + 0.2);
-  }
+  programmerBip(ctx, volume);
 }
 
 export function vibrer(motif: number | number[] = [200, 100, 200]) {
