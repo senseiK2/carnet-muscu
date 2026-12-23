@@ -81,7 +81,9 @@
 </div>
 
 <style>
+  /* La hauteur varie selon la place : chiffres et plaques suivent (unités cqh). */
   .charge {
+    container-type: size;
     height: clamp(84px, 23vh, 236px);
     margin: 0 -12px;
     background: var(--carte);
@@ -132,6 +134,7 @@
     background: #d2cec5;
   }
   .disque {
+    font-size: min(1em, 20cqh);
     display: grid;
     place-items: center;
     border-radius: 5px;
@@ -150,7 +153,8 @@
     place-items: center;
     background: #4a4642;
     color: #f1eee6;
-    font-size: 44px;
+    font-size: min(44px, 32cqh);
+    line-height: 1;
     clip-path: polygon(14% 0, 86% 0, 100% 16%, 100% 84%, 86% 100%, 14% 100%, 0 84%, 0 16%);
   }
   .poignee {
@@ -243,18 +247,44 @@
   }
   .rond b {
     display: block;
-    padding-top: 14%;
-    font-size: 32px;
+    padding-top: 12%;
+    font-size: min(32px, 19cqh);
+    line-height: 1.2;
   }
   .rond i {
     position: absolute;
     inset: 0;
     margin: auto;
-    width: 24px;
-    height: 24px;
+    width: min(24px, 15cqh);
+    height: min(24px, 15cqh);
     border-radius: 50%;
     background: var(--carte);
     box-shadow: 0 0 0 5px #d2cec5;
+  }
+  /* Peu de hauteur : une plaque sur deux, puis seulement celle qui est choisie. */
+  @container (max-height: 175px) {
+    .pile-plaques span:nth-child(odd):not(:has(i)) {
+      display: none;
+    }
+  }
+  @container (max-height: 120px) {
+    .pile-plaques span:not(:has(i)) {
+      font-size: 0;
+    }
+    .pile-plaques span:has(i) {
+      flex: 0 0 15px;
+    }
+    .pile-plaques i::after {
+      top: -6px;
+      width: 20px;
+      height: 20px;
+    }
+  }
+  /* Plus de place du tout (petit écran, longue liste de séries) : le dessin s'efface. */
+  @container (max-height: 44px) {
+    .charge > * {
+      display: none;
+    }
   }
   .craie {
     display: flex;
@@ -274,21 +304,6 @@
       height: 15vh;
       min-height: 84px;
       font-size: 18px;
-    }
-    .pile-plaques span:not(:has(i)) {
-      font-size: 0;
-    }
-    .tete {
-      font-size: 32px;
-    }
-    .rond b {
-      padding-top: 6%;
-      font-size: 22px;
-    }
-    .rond i {
-      top: 30%;
-      width: 14px;
-      height: 14px;
     }
   }
 </style>

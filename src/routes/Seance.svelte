@@ -520,8 +520,15 @@
 
   /** Amène l'exercice actif en haut de l'écran, juste sous l'en-tête. */
   function defilerVersFocus(exId?: number) {
-    document.getElementById(exId === undefined || focus?.exId === exId ? 'panneau-actif' : `exo-${exId}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    const cible = () => document.getElementById(exId === undefined || focus?.exId === exId ? 'panneau-actif' : `exo-${exId}`);
+    cible()?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    // Un défilement interrompu (passage dans une autre app, mise en page qui bouge) s'arrête à
+    // mi-chemin et coupe le titre : on termine, sauf si l'utilisateur a touché l'écran entre-temps.
+    clearTimeout(finDefilement);
+    finDefilement = setTimeout(() => cible()?.scrollIntoView({ block: 'start' }), 700);
   }
+  let finDefilement: ReturnType<typeof setTimeout> | undefined;
+  const laisserDefiler = () => clearTimeout(finDefilement);
 
   // À l'ouverture d'une séance en direct, l'exercice actif est en haut.
   let centre = false;
@@ -869,7 +876,12 @@
   }
 </script>
 
-<svelte:window onpointerdown={deverrouillerAudio} />
+<svelte:window
+  onpointerdown={() => {
+    laisserDefiler();
+    deverrouillerAudio();
+  }}
+/>
 
 {#if seance && brouillon}
   <div class={['page seance', { direct: enDirect, serre: enDirect && !!minuteur.etat && !ui.reposPlein }]}>
@@ -985,7 +997,7 @@
             </div>
             </div>
 
-            <div class="tableau">
+            <div class={['tableau', { seul: !deja?.date }]}>
               <div class="dates gris" aria-hidden="true">
                 <span>{enDirect ? 'Auj.' : 'Fait'}</span>
                 {#if deja?.date}<span>{formatDateCourte(deja.date)}</span>{/if}
@@ -1006,7 +1018,7 @@
                 {/each}
               </div>
             </div>
-            {#if deja && !deja.date}<p class="gris premiere">Première fois : commence léger.</p>{/if}
+            {#if deja && !deja.date && !ls.some((x) => x.serie)}<p class="gris premiere">Première fois : commence léger.</p>{/if}
 
             {const conseil = $derived(conseilPour(exId, l))}
             {#if conseil}
@@ -1499,7 +1511,11 @@
     text-underline-offset: 3px;
   }
   .premiere {
-    margin: 0;
+    margin: 0 0 12px;
+  }
+  /* Jamais fait : pas de ligne « dernière fois », donc pas de place à lui garder. */
+  .tableau.seul .rangee {
+    min-height: 40px;
   }
   /* L'exercice en cours occupe tout l'écran : le dessin prend la place qui reste, « Valider »
      et les ± ne bougent donc jamais. En bas dépasse le nom de l'exercice suivant. */
@@ -1517,7 +1533,7 @@
   .direct .panneau > :global(.charge) {
     flex: 1 1 0;
     height: auto;
-    min-height: 56px;
+    min-height: 0;
     max-height: 280px;
   }
   .direct .panneau > .valider {
