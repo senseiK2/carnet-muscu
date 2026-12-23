@@ -93,12 +93,19 @@
     {#if ui.faite}
       {const f = $derived(ui.faite)}
       <div class="faite">
-        <span class="gris">{f.texte}{f.echec ? ', échec' : ''}</span>
+        <span class="gris">{f.texte}</span>
         <div>
           {#if f.basculerEchec}<button class={['btn discret', { oui: f.echec }]} aria-pressed={f.echec} onclick={f.basculerEchec}>Échec</button>{/if}
           {#if f.degressive}<button class="btn discret" onclick={f.degressive}>Dégressive</button>{/if}
           <button class="btn discret" onclick={f.annuler}>Annuler</button>
         </div>
+      </div>
+    {/if}
+    {#if ui.ensuite?.conseil}
+      {const c = $derived(ui.ensuite.conseil)}
+      <div class="conseil">
+        <span>{c.raison}</span>
+        <button class="btn" onclick={c.faire}>{c.bouton}</button>
       </div>
     {/if}
     {#if ui.ensuite}
@@ -125,7 +132,8 @@
     {#if !ui.ensuite && ui.terminer}
       <button class="btn primaire bloc grand" onclick={() => ui.terminer?.()}>Terminer la séance</button>
     {/if}
-    <button class={['btn bloc grand', { primaire: !!ui.ensuite }]} onclick={() => minuteur.passer()}>Passer le repos</button>
+    <!-- En gris : pendant le repos, il n'y a rien à toucher. Le blanc est réservé à « Valider » et « Terminer ». -->
+    <button class="btn bloc grand" onclick={() => minuteur.passer()}>Passer le repos</button>
   </div>
 {/if}
 
@@ -264,7 +272,26 @@
     font-size: 1.5rem;
     font-weight: 600;
     line-height: 1.15;
+    max-width: 70%;
+    text-align: center;
     animation: monte 0.18s ease-out;
+  }
+  .exploit > span:last-child {
+    font-size: 1.3rem;
+    text-wrap: balance;
+  }
+  .conseil {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    line-height: 1.15;
+  }
+  .conseil span {
+    text-wrap: balance;
+  }
+  .conseil .btn {
+    flex: none;
   }
   .exploit strong {
     font-size: clamp(3rem, min(24vw, 12vh), 5.8rem);
@@ -313,6 +340,7 @@
     gap: 12px;
   }
   .cote {
+    margin-top: 6px;
     flex: none;
     display: flex;
     align-items: center;
@@ -416,6 +444,25 @@
     }
     .serie {
       font-size: 2.2rem;
+    }
+  }
+  /* Téléphone couché : le disque à gauche, le reste à droite. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .ecran-repos {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+      grid-auto-rows: min-content;
+      gap: 6px 20px;
+      max-width: none;
+      overflow-y: auto;
+    }
+    .ecran-repos > :global(*) {
+      grid-column: 2;
+    }
+    .anneau {
+      grid-column: 1;
+      grid-row: 1 / span 6;
+      height: calc(100dvh - 40px);
     }
   }
   @media (prefers-reduced-motion: reduce) {

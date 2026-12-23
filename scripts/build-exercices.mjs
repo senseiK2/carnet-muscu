@@ -26,6 +26,9 @@ const BASE = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main';
 // Muscles et repos corrigés à la main (aussi appliqués aux bases déjà installées, voir src/lib/db.ts).
 const CORRECTIONS = JSON.parse(await readFile(join(RACINE, 'src', 'data', 'corrections.json'), 'utf8'));
 
+/** Photos rangées à l'envers dans la source : l'arrivée avant le départ. */
+const PHOTOS_INVERSEES = new Set(['Upright_Barbell_Row', 'Standing_Dumbbell_Upright_Row', 'Upright_Cable_Row', 'Standing_Low-Pulley_Deltoid_Raise']);
+
 const MUSCLES = {
   abdominals: 'Abdos',
   abductors: 'Abducteurs',
@@ -214,7 +217,9 @@ async function main() {
     // Certains exercices de la source n'ont pas d'image : on laisse l'emplacement vide.
     if (!e.images?.length) return undefined;
     // Première photo : position de départ ; deuxième (« -2 ») : position d'arrivée.
-    for (const [i, chemin] of e.images.slice(0, 2).entries()) {
+    const deux = e.images.slice(0, 2);
+    if (PHOTOS_INVERSEES.has(e.id)) deux.reverse();
+    for (const [i, chemin] of deux.entries()) {
       const src = await telecharger(`${BASE}/exercises/${chemin}`, join(CACHE, chemin));
       total += await versWebp(src, join(DOSSIER_IMAGES, `${slug(e.id)}${i ? '-2' : ''}.webp`));
     }
@@ -226,8 +231,8 @@ async function main() {
     const e = trouver(id);
     const principaux = o.p ?? e.primaryMuscles.map((m) => MUSCLES[m]).filter(Boolean);
     const secondaires = (o.s ?? e.secondaryMuscles.map((m) => MUSCLES[m]).filter(Boolean)).filter((m) => !principaux.includes(m));
-    const materiel = o.m ?? MATERIELS[e.equipment] ?? 'Autre';
-    const corrige = CORRECTIONS.find((c) => c.source === e.id)?.apres;
+    const materiel = CORRECTIONS.findLast((c) => c.source === e.id)?.apres.m ?? o.m ?? MATERIELS[e.equipment] ?? 'Autre';
+    const corrige = CORRECTIONS.findLast((c) => c.source === e.id)?.apres;
     const reposSec = corrige?.r ?? o.r ?? (e.mechanic === 'compound' ? 150 : 90);
     exercices.push({
       source: e.id,

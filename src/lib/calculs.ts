@@ -27,11 +27,21 @@ export function unRM(charge: number, reps: number): number | null {
   return (charge * 36) / (37 - reps);
 }
 
-/** Niveau d'une série, pour en comparer deux : charge et reps ensemble, sans limite de reps. */
-export function niveau(s: { charge: number; reps: number }): number {
-  if (s.charge === 0) return s.reps;
-  return s.reps <= 0 ? 0 : (unRM(s.charge, s.reps) ?? s.charge * (1 + s.reps / 30));
+/**
+ * Niveau d'une série, pour en comparer deux : charge et reps ensemble, sans limite de reps.
+ * `corps` : poids du corps, à ajouter quand la charge est un lest (tractions, dips).
+ */
+export function niveau(s: { charge: number; reps: number }, corps = 0): number {
+  const total = s.charge + corps;
+  if (total === 0) return s.reps;
+  return s.reps <= 0 ? 0 : (unRM(total, s.reps) ?? total * (1 + s.reps / 30));
 }
+
+/** Poids du corps à compter pour un exercice (0 si la charge n'est pas un lest). */
+export const corpsPour = (e: Pick<Exercice, 'materiel'> | undefined, poids: number): number => (e?.materiel === 'Poids du corps' ? poids : 0);
+
+/** Exercices tenus dans le temps : leurs « reps » sont des secondes. */
+export const enSecondes = (e?: Pick<Exercice, 'nom'>): boolean => /gainage|planche|^chaise|suspension à la barre|marche du fermier|isométri/i.test(e?.nom ?? '');
 
 /**
  * Nombre de fois où la charge notée est soulevée à chaque rep : 2 aux haltères
@@ -42,12 +52,16 @@ export function nbCharges(e?: Pick<Exercice, 'nom' | 'materiel'>): number {
   return e?.materiel === 'Haltères' && !/goblet|gobelet|sumo haltère|pull-?over|derri[eè]re la t[eê]te/i.test(e.nom) ? 2 : 1;
 }
 
-/** Volume = Σ charge × reps des séries de travail, les deux haltères comptés. */
+/** Volume = Σ charge × reps des séries de travail, les deux haltères comptés, exercices en secondes exclus. */
 export function volume(
   series: Pick<Serie, 'exerciceId' | 'charge' | 'reps' | 'echauffement'>[],
   exercices: Map<number, Pick<Exercice, 'nom' | 'materiel'>>,
 ): number {
-  return seriesTravail(series).reduce((t, s) => t + s.charge * s.reps * nbCharges(exercices.get(s.exerciceId)), 0);
+  return seriesTravail(series).reduce((t, s) => {
+    const e = exercices.get(s.exerciceId);
+    // Des secondes multipliées par des kilos ne font pas des kilos soulevés.
+    return enSecondes(e) ? t : t + s.charge * s.reps * nbCharges(e);
+  }, 0);
 }
 
 /**
@@ -94,13 +108,15 @@ export function libelleRecord(type: TypeRecord): string {
  * - meilleur 1RM estimé ;
  * - meilleure charge à 1, 3, 5, 8 et 10 reps (série d'au moins N reps) ;
  * - reps max quand la charge vaut 0 (exercice au poids du corps).
- * À égalité, la série la plus ancienne garde le record.
+ * À égalité, la série la plus ancienne garde le record ; pour la charge max, celle qui a le plus de reps.
  */
 export function records(series: Serie[]): Map<TypeRecord, Record> {
   const res = new Map<TypeRecord, Record>();
   const garder = (type: TypeRecord, valeur: number, serie: Serie) => {
     const actuel = res.get(type);
-    if (!actuel || valeur > actuel.valeur || (valeur === actuel.valeur && serie.faiteA < actuel.serie.faiteA)) {
+    const egal = !!actuel && valeur === actuel.valeur;
+    const mieux = egal && type === 'charge' && serie.reps !== actuel.serie.reps ? serie.reps > actuel.serie.reps : egal && serie.faiteA < actuel.serie.faiteA;
+    if (!actuel || valeur > actuel.valeur || mieux) {
       res.set(type, { type, libelle: libelleRecord(type), valeur, serie });
     }
   };
@@ -152,7 +168,9 @@ export function recordsBattus(nouvelle: Serie, historique: Serie[], anterieur: S
   if (res.length === 0 && nouvelle.reps > 10 && nouvelle.charge > 0) {
     const meilleur = (l: Serie[]) => Math.max(0, ...seriesPleines(l).filter((s) => s.charge >= nouvelle.charge).map((s) => s.reps));
     const ancien = meilleur(historique);
-    if (ancien > 0 && meilleur(anterieur) > 0 && nouvelle.reps > ancien) res.push({ type: 'endurance', libelle: libelleRecord('endurance'), valeur: nouvelle.reps, ancien });
+    // Sous une meilleure série passée (25 × 11 après 27,5 × 10), ce n'est pas un record.
+    const sommet = Math.max(0, ...seriesPleines(historique).map((s) => niveau(s)));
+    if (ancien > 0 && meilleur(anterieur) > 0 && nouvelle.reps > ancien && niveau(nouvelle) > sommet) res.push({ type: 'endurance', libelle: libelleRecord('endurance'), valeur: nouvelle.reps, ancien });
   }
   // Ordre d'importance : 1RM, charge max, puis le RM à plus de reps.
   const rang = (t: TypeRecord) =>
@@ -246,11 +264,11 @@ export const REPS_MAX = 100;
 export const REPS_MAX_CORPS = 600;
 
 /** Message d'erreur si la valeur saisie est impossible, sinon null. */
-export function erreurSaisie(champ: 'charge' | 'reps', n: number, materiel?: string, repsMin = 1): string | null {
+export function erreurSaisie(champ: 'charge' | 'reps', n: number, materiel?: string, repsMin = 1, secondes = false): string | null {
   if (!Number.isFinite(n)) return 'Tape un nombre';
   if (champ === 'charge') return n < 0 || n > CHARGE_MAX ? `La charge doit être entre 0 et ${CHARGE_MAX} kg` : null;
-  const max = materiel === 'Poids du corps' ? REPS_MAX_CORPS : REPS_MAX;
-  return Math.round(n) < repsMin || n > max ? `Les reps doivent être entre ${repsMin} et ${max}` : null;
+  const max = secondes || materiel === 'Poids du corps' ? REPS_MAX_CORPS : REPS_MAX;
+  return Math.round(n) < repsMin || n > max ? `${secondes ? 'Les secondes' : 'Les reps'} doivent être entre ${repsMin} et ${max}` : null;
 }
 
 /** Valeurs proposées par défaut pour un exercice jamais fait. */
@@ -263,10 +281,11 @@ export function valeursParDefaut(materiel?: string): SerieProposee {
 /**
  * Pré-remplissage : la série n reprend la série n de la dernière fois ; s'il y a
  * plus de séries aujourd'hui, on reprend la dernière série de la dernière fois.
- * `repsVisees` (réglage du modèle) est un plafond : fait 8, 7, 6 pour 8 visées, on repart de 8, 7, 6 (moins à corriger).
+ * `repsVisees` (réglage du modèle) est l'objectif : fait 8, 8, 7 pour 8 visées, on propose 8, 8, 8. Loin du compte
+ * (3 reps ou plus), on repart de ce qui a été fait. `haut` : reps à atteindre avant de monter, si c'est plus que visé.
  * `derniereFois` = séries de la dernière séance où l'exercice a été fait, dans l'ordre.
  */
-export function preRemplir(derniereFois: Pick<Serie, 'charge' | 'reps' | 'echauffement' | 'ordre'>[], index: number, materiel?: string, repsVisees?: number): SerieProposee {
+export function preRemplir(derniereFois: Pick<Serie, 'charge' | 'reps' | 'echauffement' | 'ordre'>[], index: number, materiel?: string, repsVisees?: number, haut = repsVisees): SerieProposee {
   if (derniereFois.length === 0) return { ...valeursParDefaut(materiel), ...(repsVisees ? { reps: repsVisees } : {}) };
   const tri = [...derniereFois].sort((a, b) => a.ordre - b.ordre);
   const s = tri[Math.min(index, tri.length - 1)];
@@ -274,7 +293,11 @@ export function preRemplir(derniereFois: Pick<Serie, 'charge' | 'reps' | 'echauf
   const echauffement = index < tri.length ? s.echauffement : false;
   // Une barre ratée (0 rep) n'est pas un objectif : on repart de la meilleure série de ce jour-là.
   const reps = s.reps > 0 ? s.reps : Math.max(1, ...tri.filter((x) => !x.echauffement).map((x) => x.reps));
-  return { charge: s.charge, reps: !echauffement && repsVisees ? Math.min(reps, repsVisees) : reps, echauffement };
+  if (echauffement || !repsVisees) return { charge: s.charge, reps, echauffement };
+  // Série lourde puis plus légères : les reps de chacune sont voulues.
+  const melange = tri.some((x) => !x.echauffement && x.charge !== s.charge);
+  const vise = reps >= repsVisees ? Math.min(reps, Math.max(repsVisees, haut ?? 0)) : !melange && repsVisees - reps <= 2 ? repsVisees : reps;
+  return { charge: s.charge, reps: vise, echauffement };
 }
 
 export interface PointDate {
@@ -379,7 +402,7 @@ export function recordsAffiches(series: Serie[]): RecordAffiche[] {
   if (reps) res.push(reps);
   for (const r of res) {
     const avant = records(series.filter((s) => s.faiteA < r.serie.faiteA && s.seanceId !== r.serie.seanceId)).get(r.type);
-    if (avant) (r as RecordAffiche).precedent = avant.valeur;
+    if (avant && avant.valeur !== r.valeur) (r as RecordAffiche).precedent = avant.valeur;
   }
   return res;
 }
@@ -424,9 +447,6 @@ export interface Tendance {
   serie12?: SerieSimple;
 }
 
-/** Score d'une série pour « meilleure série » : la charge d'abord, puis les reps. */
-export const scoreSerie = (s: SerieSimple) => s.charge * 1000 + s.reps;
-
 /**
  * Mode de suivi d'un exercice d'après son matériel et ses 4 dernières semaines.
  * - élastique : reps ;
@@ -463,7 +483,7 @@ export function tendance(
   // Valeur de chaque série selon la mesure (null : série ignorée).
   const valeur = (s: Serie): number | null => {
     if (mesure === 'unrm') return unRM(s.charge, s.reps);
-    if (mesure === 'serie') return s.charge > 0 ? scoreSerie(s) : null;
+    if (mesure === 'serie') return s.charge > 0 ? niveau(s) : null;
     return s.charge === 0 || opts.materiel === 'Élastique' ? s.reps : null;
   };
   const points: (PointDate & { serie: Serie })[] = [];
@@ -504,7 +524,9 @@ export function tendance(
     ecart4 = ecart(a4);
     ecart12 = ecart(a12);
     ecartDebut = ecart(debut0);
-    sens = !r || r.valeur === a.valeur ? 'stable' : a.valeur > r.valeur ? 'hausse' : 'baisse';
+    sens = !r || Math.abs(r.valeur - a.valeur) < 1e-9 ? 'stable' : a.valeur > r.valeur ? 'hausse' : 'baisse';
+    // Plus lourd mais nettement moins de reps (ou l'inverse) : ni mieux ni moins bien.
+    if ((ecart(r) ?? 0) * (sens === 'baisse' ? -1 : 1) < 0) sens = 'stable';
   } else {
     const seuil = mesure === 'reps' ? 0.5 : Math.max(0.01 * actuel, 0.25);
     sens = ref === undefined || Math.abs(ref) < seuil ? 'stable' : ref > 0 ? 'hausse' : 'baisse';

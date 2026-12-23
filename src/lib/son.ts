@@ -7,7 +7,8 @@ let aRefaire = false;
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) aRefaire = true;
-  else if (ctx && ctx.state !== 'running') void ctx.resume().catch(() => {});
+  // Au retour, un contexte qui se dit actif peut être muet (WebKit 291892) : on l'arrête et on le relance.
+  else if (ctx) void ctx.suspend().catch(() => {}).then(() => ctx?.resume()).catch(() => {});
 });
 
 export function deverrouillerAudio() {

@@ -171,4 +171,18 @@ describe('Export / import', () => {
     await changerDateSeance((await b.seances.toArray())[0].id!, '2025-02-01', b);
     expect((await importerFusionner(copie, b)).seances).toBe(0);
   });
+
+  it('fusion : une série effacée revient, une série corrigée reste corrigée', async () => {
+    const a = await baseRemplie('fusion-serie');
+    const copie = await exporterDonnees(a);
+    const avant = (await a.series.toArray()).sort((x, y) => x.faiteA - y.faiteA);
+    await a.series.delete(avant[0].id!);
+    await a.series.update(avant[1].id!, { charge: 99 });
+    expect((await importerFusionner(copie, a)).series).toBe(1);
+    const apres = (await a.series.toArray()).filter((x) => x.exerciceId === avant[0].exerciceId).sort((x, y) => x.ordre - y.ordre);
+    expect(apres.map((x) => x.faiteA)).toEqual(avant.filter((x) => x.exerciceId === avant[0].exerciceId).map((x) => x.faiteA));
+    expect(apres.map((x) => x.ordre)).toEqual(apres.map((_, i) => i));
+    expect((await a.series.get(avant[1].id!))?.charge).toBe(99);
+    expect((await importerFusionner(copie, a)).series).toBe(0);
+  });
 });

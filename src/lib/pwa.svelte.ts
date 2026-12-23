@@ -1,15 +1,15 @@
 // Mise à jour du service worker : jamais pendant une séance.
-// - au lancement, si une nouvelle version attend et qu'aucune séance n'est en
-//   cours, elle est appliquée tout de suite (avant toute saisie) ;
-// - sinon, un bandeau « Nouvelle version » s'affiche ; elle sera appliquée au
-//   prochain lancement (ou maintenant d'un tap, hors séance).
+// - au tout début du lancement, si une nouvelle version attend déjà, elle est appliquée ;
+// - sinon, un bandeau « Nouvelle version » s'affiche ; elle s'installe quand on quitte
+//   l'appli (rien ne se recharge sous le doigt), ou tout de suite d'un tap.
 
 import { registerSW } from 'virtual:pwa-register';
+import { routeur } from './router.svelte';
 import { seanceEnCours } from './seance';
+import { toasts } from './toast.svelte';
 
 class EtatPwa {
   nouvelleVersion = $state(false);
-  horsLignePret = $state(false);
   private maj: ((recharger?: boolean) => Promise<void>) | undefined;
 
   async appliquer() {
@@ -37,7 +37,7 @@ export function initialiserPwa() {
   const maj = registerSW({
     immediate: true,
     async onNeedRefresh() {
-      const auLancement = Date.now() - lancement < 5000 && !touche;
+      const auLancement = Date.now() - lancement < 1500 && !touche;
       if (auLancement && !(await seanceEnCours())) {
         await maj(true);
         return;
@@ -45,16 +45,23 @@ export function initialiserPwa() {
       pwa.nouvelleVersion = true;
     },
     onOfflineReady() {
-      pwa.horsLignePret = true;
+      toasts.afficher('Tout est téléchargé : l’appli marche sans réseau');
     },
-    onRegisteredSW(_url, reg) {
+    onRegisteredSW(url, reg) {
       if (!reg) return;
       // Vérifie régulièrement s'il existe une nouvelle version.
       // En arrière-plan les minuteries sont gelées : on vérifie aussi au retour dans l'appli.
-      const verifier = () => void reg.update().catch(() => {});
+      // Première installation coupée en route : le navigateur l'abandonne, on la relance (elle reprend où elle en était).
+      const verifier = () => void (reg.active || reg.waiting || reg.installing ? reg.update() : navigator.serviceWorker.register(url)).catch(() => {});
+      window.addEventListener('online', verifier);
       setInterval(verifier, 60 * 60 * 1000);
       document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && verifier());
     },
   });
   pwa.definir(maj);
+  document.addEventListener('visibilitychange', () => {
+    // En arrière-plan, hors séance et sans formulaire ouvert : le bon moment.
+    const saisie = routeur.page === 'exercice' || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName ?? '');
+    if (document.hidden && pwa.nouvelleVersion && !saisie) void pwa.appliquer();
+  });
 }

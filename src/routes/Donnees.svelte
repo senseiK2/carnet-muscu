@@ -190,9 +190,9 @@
         <p class="lecture gris">Séances, pesées, cardio, modèles et réglages reviennent comme sur la copie.</p>
       {:else}
       <button class="btn bloc grand primaire" disabled={occupe} onclick={fusionner}>Fusionner avec mes données</button>
-      <p class="lecture gris">Ajoute ce qui manque, sans doublon (une séance déjà présente est ignorée). Les réglages de ce téléphone ne changent pas : thème, sons, objectif de poids.</p>
+      <p class="lecture gris">Ajoute ce qui manque, sans doublon : séances, et séries effacées depuis. Ce que tu as corrigé ici reste corrigé. Un modèle du même nom et les réglages de ce téléphone ne changent pas.</p>
       <button class="btn bloc danger" disabled={occupe} onclick={remplacer}>Remplacer toutes mes données</button>
-      <p class="lecture gris">Efface les données de ce téléphone et les remplace par le fichier (« Annuler » possible juste après).</p>
+      <p class="lecture gris">Efface les données de ce téléphone et les remplace par le fichier (« Annuler » possible juste après).</p>
       {/if}
     {/if}
   </section>

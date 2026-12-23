@@ -5,8 +5,8 @@
   import { dureeSeance, formatDateCourte, formatDateLongue, formatDuree } from '../lib/dates';
   import { kg, nombre, serieTexte } from '../lib/format';
   import { aller, retour } from '../lib/router.svelte';
-  import { niveau, seriesPleines, type Changement } from '../lib/calculs';
-  import { changementsSeance, mettreAJourModele } from '../lib/seance';
+  import { corpsPour, niveau, seriesPleines, seriesTexte, type Changement } from '../lib/calculs';
+  import { changementsSeance, enregistreeLe, mettreAJourModele } from '../lib/seance';
   import { copierAilleurs } from '../lib/copies';
   import { signalerEchec } from '../lib/secours';
   import { toasts } from '../lib/toast.svelte';
@@ -49,6 +49,8 @@
     const rang = (t: string) => (t === 'charge' ? 0 : t === 'reps' || t === 'endurance' ? 1 : t === 'unrm' ? 2 : 3);
     const m = new Map<number, NonNullable<typeof resume.valeur>['records'][number]>();
     for (const r of resume.valeur?.records ?? []) {
+      // Un max estimé sur le seul lest n'a pas de sens.
+      if (r.type === 'unrm' && /corps|Élastique/.test(exo(r.exerciceId)?.materiel ?? '')) continue;
       const deja = m.get(r.exerciceId);
       if (!deja || rang(r.type) < rang(deja.type)) m.set(r.exerciceId, r);
     }
@@ -56,6 +58,12 @@
   });
 
   const series = live(() => () => db.series.where('seanceId').equals(id).toArray(), [] as Serie[]);
+  const corpsDe = (exId: number) => corpsPour(exo(exId), resume.valeur?.poids ?? 0);
+  /** Toutes les séries de travail : « 72,5 kg × 8, 8, 7 ». */
+  const texteSeries = (exId: number) => {
+    const l = series.valeur.filter((y) => y.exerciceId === exId && !y.echauffement).sort((a, b) => a.ordre - b.ordre);
+    return l.length > 1 ? `${seriesTexte(l, kg, enTemps(exId))}. ` : '';
+  };
   /** Meilleure série de travail de chaque exercice, dans l'ordre de la séance. */
   const meilleures = $derived.by(() => {
     const m = new Map<number, Serie>();
@@ -64,7 +72,8 @@
       for (const y of series.valeur) {
         if (y.exerciceId !== x || !pleines.has(y.id)) continue;
         const b = m.get(x);
-        if (!b || niveau(y) > niveau(b)) m.set(x, y);
+        const corps = corpsDe(x);
+        if (!b || niveau(y, corps) > niveau(b, corps)) m.set(x, y);
       }
     }
     return m;
@@ -81,16 +90,16 @@
   // « Séance enregistrée ! » seulement juste après « Terminer » ; depuis
   // l'historique, le résumé est une simple fiche de la séance.
   const justeTerminee = $derived(ui.termineeId === id);
-  const score = niveau;
   const comparaison = $derived.by(() => {
     const l = (resume.valeur?.ecarts ?? []).map((e) => {
+      const score = (s: { charge: number; reps: number }) => niveau(s, corpsDe(e.exerciceId));
       const etat: 'progres' | 'egal' | 'moins' | 'saute' | 'nouveau' = !e.maintenant
         ? 'saute'
         : !e.avant
           ? 'nouveau'
-          : score(e.maintenant) > score(e.avant) + 1e-9
+          : score(e.maintenant) > Math.max(score(e.avant), e.repere ? score(e.repere) : 0) + 1e-9
             ? 'progres'
-            : Math.abs(score(e.maintenant) - score(e.avant)) <= 1e-9
+            : score(e.maintenant) >= score(e.avant) - 1e-9
               ? 'egal'
               : 'moins';
       // Écarts de reps et de volume totaux (séries de travail).
@@ -141,7 +150,7 @@
     const avant = await mettreAJourModele(id, $state.snapshot(retenus) as Changement[]);
     decoches = [];
     if (!avant) return;
-    toasts.afficher(`Modèle « ${modele.valeur?.nom ?? ''} » mis à jour`, {
+    toasts.afficher(`Modèle « ${modele.valeur?.nom ?? ''} » mis à jour`, {
       annuler: () => db.modeles.update(avant.modeleId, { items: avant.items, supersets: avant.supersets }),
     });
   }
@@ -150,7 +159,7 @@
   const nonCopiees = live(
     () => async () => {
       const depuis = ((await db.reglages.get('derniereSauvegarde'))?.valeur as number | undefined) ?? 0;
-      return db.seances.where('statut').equals('terminee').filter((s) => (s.fin ?? s.debut) > depuis).count();
+      return db.seances.where('statut').equals('terminee').filter((s) => enregistreeLe(s) > depuis).count();
     },
     0,
   );
@@ -215,7 +224,9 @@
                 <strong class={{ vert: c?.etat === 'progres' }}>{serieTexte(s.charge, s.reps, enTemps(exId))}{#if c?.etat === 'progres'}<span aria-label="En progrès">&nbsp;↑</span>{/if}</strong>
               </div>
               {#if r.precedente}
-                <div class="detail">{c?.avant ? `Avant ${serieTexte(c.avant.charge, c.avant.reps, enTemps(exId))}` : 'Nouveau dans cette séance'}{c?.totaux ? `. ${c.totaux}` : ''}</div>
+                <div class="detail">{texteSeries(exId)}{c?.avant ? `Avant${c.avantLe ? ` (${formatDateCourte(c.avantLe)})` : ''} ${serieTexte(c.avant.charge, c.avant.reps, enTemps(exId))}` : 'Nouveau dans cette séance'}{c?.totaux ? `. ${c.totaux}` : ''}</div>
+              {:else if texteSeries(exId)}
+                <div class="detail">{texteSeries(exId)}</div>
               {/if}
               {#if rec}
                 <div class="or">{texteRecord(rec, exId, s)}</div>
@@ -229,7 +240,7 @@
 
     {#if changements.valeur.length > 0 && modele.valeur}
       <section class="maj">
-        <h2>Mettre à jour « {modele.valeur.nom} » ?</h2>
+        <h2>Mettre à jour « {modele.valeur.nom} » ?</h2>
         <ul class="liste">
           {#each changements.valeur as c, i (i)}
             <li>

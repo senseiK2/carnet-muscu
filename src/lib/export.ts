@@ -329,7 +329,8 @@ export interface BilanFusion {
  * Fusionne le fichier avec les données locales, sans doublon :
  * - exercices : rapprochés par identifiant de bibliothèque, sinon par nom ;
  * - modèles : rapprochés par nom ;
- * - séances : une séance déjà présente (même identité, voir cleSeance) est ignorée ;
+ * - séances : une séance déjà présente (même identité, voir cleSeance) est complétée : les séries qui
+ *   n'y sont plus reviennent, celles qui ont été corrigées ici restent comme elles sont ;
  * - poids : une mesure à la même date est ignorée ; cardio : doublons exacts ignorés ;
  * - réglages : on garde ceux de l'appareil.
  * Les identifiants importés sont renumérotés.
@@ -376,14 +377,16 @@ export async function importerFusionner(f: FichierExport, base: BaseMuscu = db):
     }
     // Séances et séries
     // Deux séances saisies après coup le même jour peuvent partager la même clé : on les compte.
-    const locales = new Map<string, number>();
-    for (const s of await base.seances.toArray()) locales.set(cleSeance(s), (locales.get(cleSeance(s)) ?? 0) + 1);
+    const locales = new Map<string, Seance[]>();
+    for (const s of await base.seances.toArray()) locales.set(cleSeance(s), [...(locales.get(cleSeance(s)) ?? []), s]);
+    /** Séances présentes des deux côtés : [dans le fichier, ici]. */
+    const communes: [Seance, Seance][] = [];
     const enCoursLocale = await base.seances.where('statut').equals('en_cours').count();
     const mapSeance = new Map<number, number>();
     for (const s of d.seances) {
-      const dejaLa = locales.get(cleSeance(s)) ?? 0;
-      if (dejaLa > 0) {
-        locales.set(cleSeance(s), dejaLa - 1);
+      const ici = locales.get(cleSeance(s))?.shift();
+      if (ici) {
+        if (ici.statut === 'terminee') communes.push([s, ici]);
         continue;
       }
       const { id: _id, ...sansId } = s;
@@ -392,7 +395,7 @@ export async function importerFusionner(f: FichierExport, base: BaseMuscu = db):
         // Jamais deux séances en cours : une séance importée en cours est close.
         statut: s.statut === 'en_cours' && enCoursLocale > 0 ? 'terminee' : s.statut,
         modeleId: s.modeleId !== undefined ? mapModele.get(s.modeleId) : undefined,
-        exercices: s.exercices.filter((e) => mapExo.has(e)).map((e) => mapExo.get(e)!),
+        exercices: [...new Set(s.exercices.filter((e) => mapExo.has(e)).map((e) => mapExo.get(e)!))],
         ...(s.supersets ? { supersets: traduire(s.supersets) } : {}),
         remplacements: s.remplacements
           ? Object.fromEntries(
@@ -410,6 +413,29 @@ export async function importerFusionner(f: FichierExport, base: BaseMuscu = db):
       .map(({ id: _id, ...x }) => ({ ...x, seanceId: mapSeance.get(x.seanceId)!, exerciceId: mapExo.get(x.exerciceId)! }));
     await base.series.bulkAdd(nouvellesSeries);
     bilan.series = nouvellesSeries.length;
+    // Séries effacées ici mais présentes dans le fichier : elles reviennent à leur place.
+    for (const [f0, ici] of communes) {
+      const decalage = ici.debut - f0.debut;
+      const l = await base.series.where('seanceId').equals(ici.id!).toArray();
+      const connues = new Set(l.map((x) => `${x.exerciceId}:${x.faiteA}`));
+      const manquantes = d.series
+        .filter((x) => x.seanceId === f0.id && mapExo.has(x.exerciceId))
+        .map(({ id: _id, ...x }) => ({ ...x, seanceId: ici.id!, exerciceId: mapExo.get(x.exerciceId)!, faiteA: x.faiteA + decalage }))
+        .filter((x) => !connues.has(`${x.exerciceId}:${x.faiteA}`));
+      if (manquantes.length === 0) continue;
+      await base.series.bulkAdd(manquantes);
+      const toutes = (await base.series.where('seanceId').equals(ici.id!).toArray()).sort((a, b) => a.faiteA - b.faiteA);
+      const rang = new Map<number, number>();
+      await base.series.bulkPut(
+        toutes.map((x) => {
+          const ordre = rang.get(x.exerciceId) ?? 0;
+          rang.set(x.exerciceId, ordre + 1);
+          return { ...x, ordre };
+        }),
+      );
+      await base.seances.update(ici.id!, { exercices: [...new Set([...ici.exercices, ...toutes.map((x) => x.exerciceId)])] });
+      bilan.series += manquantes.length;
+    }
     // Poids
     const datesPoids = new Set((await base.poids.toArray()).map((p) => p.date));
     for (const p of d.poids) {

@@ -68,6 +68,8 @@ export interface Modele {
   items: ItemModele[];
   /** Exercices enchaînés sans repos (voir superset.ts). */
   supersets?: number[][];
+  /** Création par l'utilisateur : un modèle tout neuf est proposé d'abord. */
+  creeLe?: number;
 }
 
 export type StatutSeance = 'en_cours' | 'terminee';
@@ -79,6 +81,10 @@ export interface Seance {
   /** AAAA-MM-JJ en heure locale. */
   date: string;
   modeleId?: number;
+  /** Séance saisie après coup : quand (pour le rappel de copie). */
+  saisieLe?: number;
+  /** Séance oubliée puis reprise : quand (elle n'est pas refermée aussitôt). */
+  repriseLe?: number;
   debut: number;
   fin?: number;
   statut: StatutSeance;

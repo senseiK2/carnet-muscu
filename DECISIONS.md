@@ -31,7 +31,8 @@ Ce fichier liste les choix faits sans consigne explicite, avec l'option la plus 
 - **Dernière fois** : celle du même modèle d'abord (un jour lourd et un jour léger ne se mélangent pas), sinon la plus récente, tous modèles confondus.
 - **Je m'arrête là** (menu ⋯) : garde les séries faites d'un exercice et retire le reste du plan.
 - **Pesées** : entre 20 et 300 kg, jamais dans le futur ; toucher une mesure l'ouvre pour la corriger ou la supprimer.
-- **Conseils de charge** (`src/lib/coach.ts`) : double progression. Dans l'ordre : reprise à 90 % après 3 semaines d'arrêt (80 % après 8), retour à la vraie charge après une séance légère, un cran de plus quand toutes les séries ont atteint les reps visées (sans réglage : une fourchette partant de la première séance à cette charge ; 2 reps de plus si le cran dépasse 8 %), et « 4 séances sans une rep de plus ». Pendant l'exercice, si une série tombe 3 reps sous l'objectif, une charge plus basse. Un conseil ignoré n'est pas répété. Rien n'est changé sans l'accord de l'utilisateur.
+- **Conseils de charge** (`src/lib/coach.ts`) : double progression, avec l'objectif toujours affiché (« Vise 14 partout pour passer à 11 kg »). Dans l'ordre : reprise à 90 % après 3 semaines d'arrêt (80 % après 8), rien au-dessus dès 14 jours ; charge ratée la dernière fois : reprendre à la dernière tenue ; séance plus légère : revenir à la vraie charge si elle était tenue ; objectif atteint partout : un cran de plus, davantage s'il restait 3 reps de marge ou après une longue pause ; quatre séances sans une rep de plus et sous les reps visées : alléger une fois, puis ajouter une série. Tractions et dips : pourcentages sur le total, poids du corps compris. Le conseil s'affiche aussi pendant le repos, avant de recharger la barre. Rien ne change sans l'accord de l'utilisateur. Vérifié sur des mois simulés après la 2e revue (23 décembre 2026), où 18 conseils sur 112 étaient mauvais.
+- **Reps proposées** : les reps visées, même après une dernière série un peu ratée (à 2 reps près) ; au-delà des reps visées, ce qui a été fait la dernière fois.
 - **Échauffement** : un tap pose 1 à 3 paliers selon la charge (jamais sous la barre), un second les retire ; muscle déjà travaillé : un seul palier.
 - **Dégressive et échec** : notés depuis l'écran de repos. Une dégressive compte dans les kg soulevés, pas dans le nombre de séries, les records ni les tendances, et n'est pas reprise la fois suivante. 0 rep = barre ratée.
 - **Max estimé** : formule de Brzycki (Epley donnait 95 × 2 au-dessus d'un vrai 100 × 1) ; jamais affiché en isolation, au poids du corps ni à l'élastique.
@@ -40,7 +41,7 @@ Ce fichier liste les choix faits sans consigne explicite, avec l'option la plus 
 - **216 exercices** : 132 ajoutés en décembre 2026 (`scripts/exercices-en-plus.mjs`), avec muscles, repos et consigne écrits à la main ; photos de free-exercise-db, sauf pour onze d'entre eux, absents de cette base. Ils arrivent dans les bases existantes, sauf si l'utilisateur en a déjà créé un du même nom. La recherche comprend aussi les noms anglais.
 - **Bip de fin de repos** : iOS mélange le son d'une appli web à la musique sans baisser celle-ci (lu dans le code de WebKit : même le type « transient » ne le fait pas). Le bip « Fort », par défaut, est donc plus riche et répété : environ 11 dB de plus que l'ancien, gardé sous « Doux ».
 - **Barre du bas sur iPhone** : iOS 26 et suivants la remontent quand la page devient plus courte que l'écran. La page garde donc au moins la hauteur de l'écran, et un défilement d'un pixel remet la barre en place après un changement d'écran (`src/lib/ecran.ts`).
-- **Copies automatiques** : après chaque séance et avant tout import, les 5 dernières, dans une seconde base du téléphone. Elles ne remplacent pas une copie sortie du téléphone.
+- **Copies automatiques** : après chaque séance et avant tout import, les 5 dernières, dans une seconde base du téléphone, dont toujours la plus complète (des données effacées par erreur ne la chassent pas). Base vide : l'accueil propose de la récupérer. Elles ne remplacent pas une copie sortie du téléphone.
 - **Photo d'un exercice** : toucher son nom, en séance ou sur l'accueil, ouvre la photo en grand et les muscles.
 - **Kg soulevés** : aux haltères la charge est notée par haltère, les deux sont comptés (sauf exercice à un seul haltère tenu à deux mains).
 - **Séance oubliée** : plus de 3 h sans série, elle est close à la réouverture, à l'heure de sa dernière série, avec « Reprendre » pour annuler.
@@ -131,7 +132,7 @@ Ce fichier liste les choix faits sans consigne explicite, avec l'option la plus 
 ## Bibliothèque d'exercices
 
 - 84 exercices de musculation + 8 types de cardio illustrés, choisis dans free-exercise-db (domaine public). L'« Air bike » a été écarté : il n'a pas d'image dans la source.
-- Images : première photo de chaque exercice, redimensionnée à 520 px de large, WebP ~16 Ko en moyenne (1,5 Mo au total, mis en cache pour le hors-ligne).
+- Images : première photo de chaque exercice, redimensionnée à 520 px de large, WebP ~16 Ko en moyenne (6,7 Mo au total, mis en cache pour le hors-ligne).
 - Les types de cardio de la bibliothèque alimentent la liste du formulaire cardio (avec « Autre » en saisie libre).
 
 ## Vitesse et longue durée
@@ -140,3 +141,5 @@ Ce fichier liste les choix faits sans consigne explicite, avec l'option la plus 
 - **Retour en arrière** : la recherche, les filtres et la place dans la liste sont retrouvés.
 - **Minuteur de l'iPhone** : une appli web ne peut pas sonner écran verrouillé. Réglage facultatif (« Non », « Sur un bouton », « Tout seul ») qui ouvre le raccourci « Repos » de l'app Raccourcis avec la durée du repos. « Tout seul » part à chaque série validée, après l'enregistrement ; Raccourcis passe alors devant l'appli. Notifications par un service gratuit (ntfy) étudiées et écartées : peu fiables sur iPhone fin 2026.
 - **Appli native** : étudiée et écartée (décembre 2026). Gratuite, elle doit être renouvelée tous les 7 jours par un outil non officiel ; sinon, compte Apple à 99 $ par an.
+- **Service worker maison** (`src/sw.ts`) : mêmes caches que Workbox, mais huit téléchargements à la fois (première installation trois fois plus rapide), repris s'ils sont coupés. Une nouvelle version s'installe quand on quitte l'appli, jamais sous le doigt ni pendant une séance.
+- **Notes de la 2e revue** (7 agents, 23 décembre 2026, avant ces corrections) : 8,1 pour l'appli entière ; vitesse 8,7, design 8,2, iPhone 7,8, code 7,7, usage 7,7, face aux autres applis 7,6, science 7,3.

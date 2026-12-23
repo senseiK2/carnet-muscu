@@ -309,7 +309,7 @@
     "Trapèzes"
    ],
    "materiel": "Barre",
-   "reposSec": 150,
+   "reposSec": 90,
    "image": "upright-barbell-row.webp"
   },
   {
@@ -445,8 +445,7 @@
    ],
    "musclesSecondaires": [
     "Biceps",
-    "Haut du dos",
-    "Épaules"
+    "Haut du dos"
    ],
    "materiel": "Poulie",
    "reposSec": 150,
@@ -460,8 +459,7 @@
    ],
    "musclesSecondaires": [
     "Biceps",
-    "Haut du dos",
-    "Épaules"
+    "Haut du dos"
    ],
    "materiel": "Poulie",
    "reposSec": 150,
@@ -520,9 +518,10 @@
    ],
    "musclesSecondaires": [
     "Biceps",
-    "Dorsaux"
+    "Dorsaux",
+    "Épaules"
    ],
-   "materiel": "Barre",
+   "materiel": "Machine",
    "reposSec": 150,
    "image": "t-bar-row-with-handle.webp"
   },
@@ -534,7 +533,8 @@
    ],
    "musclesSecondaires": [
     "Biceps",
-    "Dorsaux"
+    "Dorsaux",
+    "Épaules"
    ],
    "materiel": "Machine",
    "reposSec": 150,
@@ -708,7 +708,7 @@
     "Avant-bras"
    ],
    "musclesSecondaires": [],
-   "materiel": "Barre",
+   "materiel": "Barre EZ",
    "reposSec": 90,
    "image": "palms-up-barbell-wrist-curl-over-a-bench.webp"
   },
@@ -830,16 +830,16 @@
    "source": "Sumo_Deadlift",
    "nom": "Soulevé de terre sumo",
    "musclesPrincipaux": [
-    "Ischios"
+    "Quadriceps",
+    "Fessiers"
    ],
    "musclesSecondaires": [
     "Adducteurs",
     "Avant-bras",
-    "Fessiers",
     "Lombaires",
     "Haut du dos",
-    "Quadriceps",
-    "Trapèzes"
+    "Trapèzes",
+    "Ischios"
    ],
    "materiel": "Barre",
    "reposSec": 180,
@@ -896,10 +896,10 @@
    "source": "Dumbbell_Lunges",
    "nom": "Fentes haltères",
    "musclesPrincipaux": [
-    "Quadriceps"
+    "Quadriceps",
+    "Fessiers"
    ],
    "musclesSecondaires": [
-    "Fessiers",
     "Ischios"
    ],
    "materiel": "Haltères",
@@ -910,10 +910,10 @@
    "source": "Barbell_Walking_Lunge",
    "nom": "Fentes marchées barre",
    "musclesPrincipaux": [
-    "Quadriceps"
+    "Quadriceps",
+    "Fessiers"
    ],
    "musclesSecondaires": [
-    "Fessiers",
     "Ischios"
    ],
    "materiel": "Barre",
@@ -924,10 +924,10 @@
    "source": "Split_Squat_with_Dumbbells",
    "nom": "Squat bulgare haltères",
    "musclesPrincipaux": [
-    "Quadriceps"
+    "Quadriceps",
+    "Fessiers"
    ],
    "musclesSecondaires": [
-    "Fessiers",
     "Ischios"
    ],
    "materiel": "Haltères",
@@ -1366,8 +1366,7 @@
     "Épaules"
    ],
    "musclesSecondaires": [
-    "Triceps",
-    "Quadriceps"
+    "Triceps"
    ],
    "materiel": "Barre",
    "reposSec": 180,
@@ -1752,7 +1751,8 @@
    ],
    "musclesSecondaires": [
     "Dorsaux",
-    "Biceps"
+    "Biceps",
+    "Épaules"
    ],
    "materiel": "Barre",
    "reposSec": 150,
@@ -1767,11 +1767,10 @@
    "musclesSecondaires": [
     "Dorsaux",
     "Biceps",
-    "Lombaires"
+    "Épaules"
    ],
    "materiel": "Barre",
-   "reposSec": 150,
-   "image": "bent-over-barbell-row.webp"
+   "reposSec": 150
   },
   {
    "source": "Smith_Machine_Bent_Over_Row",
@@ -1796,7 +1795,8 @@
    ],
    "musclesSecondaires": [
     "Dorsaux",
-    "Biceps"
+    "Biceps",
+    "Épaules"
    ],
    "materiel": "Poulie",
    "reposSec": 90,
@@ -1810,7 +1810,8 @@
    ],
    "musclesSecondaires": [
     "Dorsaux",
-    "Biceps"
+    "Biceps",
+    "Épaules"
    ],
    "materiel": "Poids du corps",
    "reposSec": 90,
@@ -2037,7 +2038,7 @@
    "musclesSecondaires": [
     "Biceps"
    ],
-   "materiel": "Barre",
+   "materiel": "Barre EZ",
    "reposSec": 90,
    "image": "reverse-barbell-curl.webp"
   },
@@ -2048,7 +2049,7 @@
     "Avant-bras"
    ],
    "musclesSecondaires": [],
-   "materiel": "Barre",
+   "materiel": "Barre EZ",
    "reposSec": 90,
    "image": "palms-down-wrist-curl-over-a-bench.webp"
   },
@@ -2133,10 +2134,10 @@
    "source": "Barbell_Lunge",
    "nom": "Fentes avant barre",
    "musclesPrincipaux": [
-    "Quadriceps"
+    "Quadriceps",
+    "Fessiers"
    ],
    "musclesSecondaires": [
-    "Fessiers",
     "Ischios"
    ],
    "materiel": "Barre",
@@ -2147,10 +2148,10 @@
    "source": "Dumbbell_Rear_Lunge",
    "nom": "Fentes arrière haltères",
    "musclesPrincipaux": [
-    "Quadriceps"
+    "Quadriceps",
+    "Fessiers"
    ],
    "musclesSecondaires": [
-    "Fessiers",
     "Ischios"
    ],
    "materiel": "Haltères",
@@ -2161,10 +2162,10 @@
    "source": "cm-fentes-marchees-halteres",
    "nom": "Fentes marchées haltères",
    "musclesPrincipaux": [
-    "Quadriceps"
+    "Quadriceps",
+    "Fessiers"
    ],
    "musclesSecondaires": [
-    "Fessiers",
     "Ischios"
    ],
    "materiel": "Haltères",
@@ -2175,10 +2176,10 @@
    "source": "Smith_Single-Leg_Split_Squat",
    "nom": "Squat bulgare à la Smith",
    "musclesPrincipaux": [
-    "Quadriceps"
+    "Quadriceps",
+    "Fessiers"
    ],
    "musclesSecondaires": [
-    "Fessiers",
     "Ischios"
    ],
    "materiel": "Machine",
@@ -2189,10 +2190,10 @@
    "source": "Dumbbell_Step_Ups",
    "nom": "Montées sur banc haltères",
    "musclesPrincipaux": [
-    "Quadriceps"
+    "Quadriceps",
+    "Fessiers"
    ],
    "musclesSecondaires": [
-    "Fessiers",
     "Ischios"
    ],
    "materiel": "Haltères",
@@ -2396,8 +2397,7 @@
     "Fessiers"
    ],
    "musclesSecondaires": [
-    "Quadriceps",
-    "Ischios"
+    "Quadriceps"
    ],
    "materiel": "Machine",
    "reposSec": 150
@@ -2408,9 +2408,7 @@
    "musclesPrincipaux": [
     "Fessiers"
    ],
-   "musclesSecondaires": [
-    "Ischios"
-   ],
+   "musclesSecondaires": [],
    "materiel": "Barre",
    "reposSec": 150,
    "image": "barbell-glute-bridge.webp"

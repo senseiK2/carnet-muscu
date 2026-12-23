@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { db } from '../lib/db';
+  import { db, enSecondes } from '../lib/db';
   import { live } from '../lib/live.svelte';
   import { aller } from '../lib/router.svelte';
   import { toasts } from '../lib/toast.svelte';
@@ -18,6 +18,9 @@
   const exos = live(() => () => db.exercices.toArray(), [] as Exercice[]);
   const parId = $derived(new Map(exos.valeur.map((e) => [e.id!, e])));
   let selecteur = $state(false);
+  /** Exercices dont les réglages sont dépliés. */
+  let ouverts = $state<number[]>([]);
+  const basculer = (exId: number) => (ouverts = ouverts.includes(exId) ? ouverts.filter((x) => x !== exId) : [...ouverts, exId]);
 
   async function majItems(f: (items: ItemModele[]) => ItemModele[]) {
     const m = modele.valeur;
@@ -29,8 +32,11 @@
     if (nom) await db.modeles.update(id, { nom });
   }
 
-  /** Modèle créé à l'instant (nom encore vide). */
-  const nouveau = $derived(modele.valeur?.nom === '');
+  /** Modèle créé à l'instant : son nom était vide à l'ouverture, et il le reste jusqu'à « Enregistrer ». */
+  let nouveau = $state(false);
+  $effect(() => {
+    if (modele.valeur?.nom === '') nouveau = true;
+  });
 
   /** Retour : un nouveau modèle sans nom reçoit un nom par défaut ; un modèle vide est jeté. */
   async function fermer() {
@@ -71,7 +77,7 @@
       return;
     }
     const n = Number(t.replace(',', '.'));
-    const erreur = erreurSaisie('reps', n, parId.get(it.exerciceId)?.materiel);
+    const erreur = erreurSaisie('reps', n, parId.get(it.exerciceId)?.materiel, 1, enSecondes(parId.get(it.exerciceId)));
     if (erreur) {
       el.value = it.reps === undefined ? '' : String(it.reps);
       toasts.afficher(erreur, { type: 'erreur' });
@@ -85,7 +91,7 @@
     const it = modele.valeur?.items[i];
     if (!it) return;
     const n = it.reps === undefined ? 10 : it.reps + d;
-    if (!erreurSaisie('reps', n, parId.get(it.exerciceId)?.materiel)) void definirReps(i, n);
+    if (!erreurSaisie('reps', n, parId.get(it.exerciceId)?.materiel, 1, enSecondes(parId.get(it.exerciceId)))) void definirReps(i, n);
   }
 
   const changerRepos = (i: number, d: number) =>
@@ -141,14 +147,14 @@
     if (!m) return;
     await db.modeles.delete(id);
     aller('/modeles', true);
-    toasts.afficher(`Modèle « ${m.nom} » supprimé`, { annuler: () => db.modeles.put(m) });
+    toasts.afficher(`Modèle « ${m.nom} » supprimé`, { annuler: () => db.modeles.put(m) });
   }
 </script>
 
 <div class="page">
   <header class="entete">
     <button class="btn icone discret" aria-label="Retour" onclick={fermer}><Icone nom="retour" /></button>
-    <h1>{nouveau ? 'Nouveau modèle' : modele.valeur?.nom || 'Modèle'}</h1>
+    <h1>{modele.valeur?.nom || (nouveau ? 'Nouveau modèle' : 'Modèle')}</h1>
   </header>
 
   {#if modele.valeur}
@@ -157,10 +163,19 @@
 
     {#each m.items as it, i (it.exerciceId)}
       {const e = $derived(parId.get(it.exerciceId))}
+      {const ouvert = $derived(ouverts.includes(it.exerciceId))}
       <div class="carte">
-        <div class="ligne">
+        <button class="ligne tete" aria-expanded={ouvert} onclick={() => basculer(it.exerciceId)}>
           <Vignette exercice={e} taille={44} />
-          <div class="flex1 nom">{e?.nom ?? 'Exercice supprimé'}</div>
+          <span class="flex1">
+            <span class="nom">{e?.nom ?? 'Exercice supprimé'}</span>
+            <span class="gris">{it.reps ? `${it.series} × ${it.reps}${enSecondes(e) ? ' s' : ''}` : `${it.series} série${it.series > 1 ? 's' : ''}`}, repos {formatChrono(it.reposSec ?? e?.reposSec ?? 90)}</span>
+          </span>
+          <Icone nom={ouvert ? 'haut' : 'bas'} taille={18} />
+        </button>
+        {#if ouvert}
+        <div class="ligne">
+          <span class="flex1 gris petit">Place dans la séance</span>
           <button class="btn icone" aria-label="Monter" disabled={i === 0} onclick={() => deplacer(i, -1)}><Icone nom="haut" taille={20} /></button>
           <button class="btn icone" aria-label="Descendre" disabled={i === m.items.length - 1} onclick={() => deplacer(i, 1)}><Icone nom="bas" taille={20} /></button>
         </div>
@@ -201,8 +216,9 @@
             <button class="btn danger discret" onclick={() => retirer(i)}>Retirer</button>
           </div>
         </div>
+        {/if}
       </div>
-      {#if i < m.items.length - 1}
+      {#if i < m.items.length - 1 && (ouvert || lieAuSuivant(i))}
         <div class={['lien', { lie: lieAuSuivant(i) }]}>
           <button class="btn discret" aria-pressed={lieAuSuivant(i)} onclick={() => basculerLien(i)}>{lieAuSuivant(i) ? 'Superset, sans repos. Séparer' : 'Lier en superset'}</button>
         </div>
@@ -237,8 +253,20 @@
 <style>
   .carte {
     margin: 0;
-    padding: 12px 0 0;
+    padding: 4px 0;
     border-top: 1px solid var(--bord);
+  }
+  .tete {
+    width: 100%;
+    min-height: 60px;
+    padding: 4px 0;
+    border: 0;
+    background: none;
+    text-align: left;
+  }
+  .tete .nom,
+  .tete .gris {
+    display: block;
   }
   .lien {
     display: flex;

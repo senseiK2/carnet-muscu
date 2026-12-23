@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { db } from '../lib/db';
   import { live } from '../lib/live.svelte';
-  import { rechercher } from '../lib/recherche';
+  import { motsCles, rechercher } from '../lib/recherche';
   import { MATERIELS, MUSCLES, type Exercice, type Materiel, type Muscle } from '../lib/types';
   import Vignette from './Vignette.svelte';
   import Icone from './Icone.svelte';
@@ -76,7 +76,7 @@
     const place = (e: Exercice) => (exclus.includes(e.id!) ? 200 : dejaPris.includes(e.id!) ? dejaPris.indexOf(e.id!) - 10 : (rang.get(e.id!) ?? 99));
     l = [...l].sort((a, b) => place(a) - place(b) || a.nom.localeCompare(b.nom, 'fr'));
     // Les muscles principaux comptent aussi dans la recherche (« pec » trouve les pectoraux).
-    return rechercher(l, requete, (e) => `${e.nom} ${e.musclesPrincipaux.join(' ')} ${(e.source ?? '').replace(/[_-]+/g, ' ')}`);
+    return rechercher(l, requete, (e) => `${e.nom} ${e.musclesPrincipaux.join(' ')} ${motsCles(e.source)}`);
   }
   const resultats = $derived(filtrer(true));
   const secondaires = $derived(filtrer(false));
@@ -117,7 +117,7 @@
     </div>
     <div class="recherche">
       <Icone nom="recherche" taille={20} />
-      <input type="search" placeholder="Rechercher (ex. « dev couche »)" aria-label="Rechercher un exercice" bind:value={requete} autocomplete="off" enterkeyhint="search" />
+      <input type="search" placeholder="Rechercher (ex. « dev couche »)" aria-label="Rechercher un exercice" bind:value={requete} autocomplete="off" enterkeyhint="search" />
     </div>
     <div class="puces" bind:this={puces}>
       <button class={['puce', { actif: muscle === '' }]} onclick={() => ((muscle = ''), (voirSecondaires = false))}>Tous</button>
@@ -173,14 +173,14 @@
       {/if}
     {/if}
     {#if requete.trim() && resultats.length === 0}
-      <li class="vide">Aucun exercice trouvé pour « {requete.trim()} ».</li>
+      <li class="vide">Aucun exercice trouvé pour « {requete.trim()} ».</li>
     {/if}
     {#if requete.trim()}
       <li>
         <button class="element" onclick={creer}>
           <span class="vignette plus"><Icone nom="plus" /></span>
           <span class="flex1">
-            <span class="gras">Créer « {requete.trim()} »</span>
+            <span class="gras">Créer « {requete.trim()} »</span>
             <span class="petit gris" style="display:block">Exercice perso{muscle ? `, ${muscle.toLowerCase()}` : ''}{materiel ? `, ${materiel.toLowerCase()}` : ''}. Modifiable ensuite.</span>
           </span>
         </button>
@@ -248,10 +248,10 @@
     -webkit-overflow-scrolling: touch;
   }
   .choisi {
-    background: color-mix(in srgb, var(--bleu) 14%, transparent);
+    background: var(--carte);
   }
   .marque {
-    color: var(--bleu);
+    color: var(--accent);
     flex: none;
   }
   .pied-choix {
@@ -268,7 +268,7 @@
     padding: 14px 0 4px;
   }
   .recent {
-    color: var(--bleu);
+    color: var(--texte-2);
     font-weight: 700;
   }
   .plus {

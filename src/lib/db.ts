@@ -48,11 +48,12 @@ export interface EntreeBibliotheque {
 
 export const BIBLIOTHEQUE = bibliotheque.exercices as EntreeBibliotheque[];
 /** Corrections de la bibliothèque (muscles, repos), appliquées aux bases déjà installées. */
-export const CORRECTIONS = corrections as { source: string; avant: Fiche; apres: Fiche }[];
+export const CORRECTIONS = corrections as { source: string; v: number; avant: Fiche; apres: Fiche; sansImage?: boolean }[];
 interface Fiche {
   p: Exercice['musclesPrincipaux'];
   s: Exercice['musclesSecondaires'];
   r: number;
+  m?: Exercice['materiel'];
 }
 export const CARDIO_BIBLIOTHEQUE = bibliotheque.cardio as { source: string; nom: string; image?: string }[];
 
@@ -95,27 +96,31 @@ export const MODELES_PAR_DEFAUT: { nom: string; items: [source: string, series: 
   },
 ];
 
-const VERSION_BIBLIOTHEQUE = 3;
+const VERSION_BIBLIOTHEQUE = 4;
 
 /**
  * Bibliothèque corrigée ou complétée après coup, une seule fois par version :
  * - 2 : muscles et repos corrigés, champ par champ, seulement là où l'utilisateur n'a rien changé ;
- * - 3 : nouveaux exercices, sauf ceux que l'utilisateur a déjà créés sous le même nom.
+ * - 3 : nouveaux exercices, sauf ceux que l'utilisateur a déjà créés sous le même nom ;
+ * - 4 : muscles, repos et matériel corrigés après la relecture des ajouts.
  */
 async function corrigerBibliotheque(base: BaseMuscu) {
   const version = ((await base.reglages.get('versionBibliotheque'))?.valeur as number | undefined) ?? 1;
   if (version >= VERSION_BIBLIOTHEQUE) return;
   const pareil = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
-  const parSource = new Map(CORRECTIONS.map((c) => [c.source, c]));
   const installes = await base.exercices.toArray();
-  for (const e of version < 2 ? installes : []) {
-    const c = e.source === undefined ? undefined : parSource.get(e.source);
-    if (!c) continue;
-    const muscles = pareil(e.musclesPrincipaux, c.avant.p) && pareil(e.musclesSecondaires, c.avant.s);
-    await base.exercices.update(e.id!, {
-      ...(muscles ? { musclesPrincipaux: c.apres.p, musclesSecondaires: c.apres.s } : {}),
+  // Dans l'ordre des versions : une base restée longtemps fermée les reçoit l'une après l'autre.
+  for (const c of [...CORRECTIONS].sort((x, y) => x.v - y.v)) {
+    const e = c.v > version ? installes.find((x) => x.source === c.source) : undefined;
+    if (!e) continue;
+    const modif: Partial<Exercice> = {
+      ...(pareil(e.musclesPrincipaux, c.avant.p) && pareil(e.musclesSecondaires, c.avant.s) ? { musclesPrincipaux: c.apres.p, musclesSecondaires: c.apres.s } : {}),
       ...(e.reposSec === c.avant.r ? { reposSec: c.apres.r } : {}),
-    });
+      ...(c.apres.m && e.materiel === c.avant.m ? { materiel: c.apres.m } : {}),
+      ...(c.sansImage ? { image: undefined } : {}),
+    };
+    Object.assign(e, modif);
+    await base.exercices.update(e.id!, modif);
   }
   const sources = new Set(installes.map((e) => e.source));
   const noms = new Set(installes.map((e) => normaliser(e.nom)));
@@ -142,8 +147,7 @@ export function estIsolation(e?: Pick<Exercice, 'source' | 'musclesPrincipaux' |
   return b ? b.reposSec < 150 : e.musclesPrincipaux.length + e.musclesSecondaires.length <= 1;
 }
 
-/** Exercices tenus dans le temps : leurs « reps » sont des secondes. */
-export const enSecondes = (e?: Pick<Exercice, 'nom' | 'materiel'>): boolean => /gainage|planche|^chaise|suspension à la barre|marche du fermier|isométri/i.test(e?.nom ?? '');
+export { enSecondes } from './calculs';
 
 /**
  * Premier lancement : insère la bibliothèque et les modèles par défaut, dans

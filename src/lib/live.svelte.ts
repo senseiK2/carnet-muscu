@@ -5,6 +5,7 @@
 // est relancée automatiquement quand les tables concernées changent en base.
 
 import { liveQuery, type Subscription } from 'dexie';
+import { connexionPerdue, rouvrirBase, signalerEchec } from './secours';
 
 export function live<T, I = T>(fabrique: () => () => T | Promise<T>, initial: I): { readonly valeur: T | I; readonly pret: boolean } {
   // $state.raw : les objets venant de Dexie ne doivent pas devenir des proxys Svelte,
@@ -26,7 +27,9 @@ export function live<T, I = T>(fabrique: () => () => T | Promise<T>, initial: I)
         },
         error: (e) => {
           console.error('Erreur de requête', e);
-          if (essais++ < 4) reprise = setTimeout(abonner, 400 * essais);
+          if (essais++ >= 4) return signalerEchec(e, 'Lecture impossible. Ferme l’appli et rouvre-la.');
+          if (connexionPerdue(e)) void rouvrirBase().catch(() => {});
+          reprise = setTimeout(abonner, 400 * essais);
         },
       });
     };

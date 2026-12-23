@@ -160,7 +160,7 @@ const ok = (c, m) => { if (!c) throw new Error('ÉCHEC : ' + m); console.log('�
   ok(/Séance enregistrée/.test(resume), 'résumé : « Séance enregistrée »');
   ok(/Record/.test(resume) && /82,5/.test(resume), 'résumé : records battus');
   ok(/Par rapport au/.test(resume), 'résumé : écart avec la dernière séance du même modèle');
-  ok(/Mettre à jour « Push A »/.test(resume) && resume.includes(nomAvant + ' → ' + nomApres), 'résumé : propose seulement le remplacement');
+  ok(/Mettre à jour «\sPush A\s»/.test(resume) && resume.includes(nomAvant + ' → ' + nomApres), 'résumé : propose seulement le remplacement');
   await p.click('button:has-text("Mettre à jour le modèle")'); await p.waitForTimeout(300);
   const items = await p.evaluate(() => window.db.modeles.get(1).then((m) => m.items));
   const idApres = await p.evaluate((n) => window.db.exercices.toArray().then((l) => l.find((e) => e.nom === n).id), nomApres);
@@ -217,6 +217,7 @@ const ok = (c, m) => { if (!c) throw new Error('ÉCHEC : ' + m); console.log('�
   // Modèle modifiable (régression : objets Dexie devenus proxys non clonables)
   await p.goto(URL + '#/modele/1'); await p.waitForSelector('text=Séries');
   const n0 = await p.evaluate(() => window.db.modeles.get(1).then((m) => m.items[0].series));
+  await p.locator('button.tete').first().click(); await p.waitForTimeout(150); // réglages dépliés
   await p.click('[aria-label="Plus de séries"] >> nth=0'); await p.waitForTimeout(300);
   ok((await p.evaluate(() => window.db.modeles.get(1).then((m) => m.items[0].series))) === n0 + 1, 'modèle : +1 série enregistrée');
 

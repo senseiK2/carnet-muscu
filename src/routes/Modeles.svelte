@@ -14,7 +14,7 @@
 
   async function nouveau() {
     // Nom vide : l'écran s'intitule « Nouveau modèle » et propose un exemple.
-    const id = (await db.modeles.add({ nom: '', items: [] })) as number;
+    const id = (await db.modeles.add({ nom: '', items: [], creeLe: Date.now() })) as number;
     aller(`/modele/${id}`);
   }
 

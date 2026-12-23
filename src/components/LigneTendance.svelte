@@ -42,7 +42,7 @@
     const depuis = ecart.periode.startsWith('depuis') ? ecart.periode : `sur ${ecart.periode}`;
     if (sens === 'stable') return `Stable ${depuis}`;
     const signe = ecart.v > 0 ? '+' : '−';
-    return `${sens === 'hausse' ? '↑' : '↓'} ${signe}${nombre(Math.abs(ecart.v), unite === 'reps' ? 0 : tendance.mesure === 'unrm' ? 1 : 2)} ${unite} ${depuis}`;
+    return `${sens === 'hausse' ? '↑' : '↓'} ${signe}${nombre(Math.abs(ecart.v), unite === 'reps' ? 0 : tendance.mesure === 'unrm' ? 1 : 2)} ${unite === 'reps' && Math.abs(ecart.v) < 2 ? 'rep' : unite} ${depuis}`;
   });
 </script>
 

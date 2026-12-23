@@ -27,6 +27,9 @@ async function parcours(b, nom, viewport) {
 
   // Modèle : lier les 5e et 6e exercices de Push A (dips, extension à la poulie), 2 et 3 séries
   await p.goto(URL + '#/modele/1');
+  await p.waitForSelector('button.tete');
+  for (const t of await p.locator('button.tete').all()) await t.click(); // tous les réglages dépliés
+  await pause();
   await p.locator('.lien button').nth(4).click(); await pause();
   await p.locator('[aria-label="Moins de séries"]').nth(4).click(); await pause();
   const m = await p.evaluate(() => window.db.modeles.get(1));

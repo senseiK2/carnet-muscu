@@ -56,7 +56,7 @@ export async function demarrerSeance(
       debut,
       statut: passee ? 'terminee' : 'en_cours',
       // Saisie après coup : le début (midi) ne suffit pas à la reconnaître lors d'une fusion.
-      ...(passee ? { uid: `p${Date.now()}` } : {}),
+      ...(passee ? { uid: `p${Date.now()}`, saisieLe: Date.now() } : {}),
       exercices: modele ? regrouper(modele.items.map((i) => i.exerciceId), modele.supersets) : [],
       ...(modele?.supersets?.length ? { supersets: modele.supersets } : {}),
     })) as number;
@@ -143,8 +143,10 @@ export async function validerSerie(
   exerciceId: number,
   valeurs: SerieProposee,
   base: BaseMuscu = db,
+  plan?: Brouillon,
 ): Promise<{ serie: Serie; records: RecordBattu[] }> {
-  return base.transaction('rw', base.seances, base.series, async () => {
+  return base.transaction('rw', base.seances, base.series, base.reglages, async () => {
+    if (plan) await ecrireBrouillon(seanceId, plan, base);
     const seance = await base.seances.get(seanceId);
     if (!seance) throw new Error('Séance introuvable');
     const deLaSeance = await base.series.where('seanceId').equals(seanceId).toArray();
@@ -154,7 +156,7 @@ export async function validerSerie(
     const faiteA =
       seance.statut === 'en_cours'
         ? Math.max(Date.now(), ...deLaSeance.map((s) => s.faiteA + 1))
-        : seance.debut + (deLaSeance.length + 1) * 60_000;
+        : Math.max(seance.debut, ...deLaSeance.map((s) => s.faiteA)) + 60_000;
     const serie: Serie = {
       seanceId,
       exerciceId,
@@ -333,7 +335,7 @@ export async function terminerSeance(seanceId: number, base: BaseMuscu = db): Pr
 /** Dernier signe de vie d'une séance : sa dernière série, sinon son début. */
 async function derniereActivite(s: Seance, base: BaseMuscu): Promise<number> {
   const series = await base.series.where('seanceId').equals(s.id!).toArray();
-  return series.reduce((m, x) => Math.max(m, x.faiteA), s.debut);
+  return series.reduce((m, x) => Math.max(m, x.faiteA), Math.max(s.debut, s.repriseLe ?? 0));
 }
 
 /**
@@ -352,9 +354,17 @@ export async function cloreSiOubliee(base: BaseMuscu = db): Promise<{ seance: Se
 export async function rouvrirSeance(seance: Seance, brouillon: unknown, base: BaseMuscu = db) {
   await base.transaction('rw', base.seances, base.reglages, async () => {
     if (await seanceEnCours(base)) return;
-    await base.seances.put({ ...seance, statut: 'en_cours' });
+    await base.seances.put({ ...seance, statut: 'en_cours', repriseLe: Date.now() });
     if (brouillon !== undefined) await base.reglages.put({ cle: cleBrouillon(seance.id!), valeur: brouillon });
   });
+}
+
+/** Moment où la séance est entrée dans l'appli : c'est lui qui compte pour savoir si elle a été copiée. */
+export const enregistreeLe = (s: Pick<Seance, 'saisieLe' | 'fin' | 'debut'>): number => s.saisieLe ?? s.fin ?? s.debut;
+
+/** Au lancement : une séance saisie après coup, ouverte puis abandonnée sans série (appli fermée), ne reste pas. */
+export async function nettoyerVides(base: BaseMuscu = db): Promise<void> {
+  for (const s of await base.seances.filter((x) => x.saisieLe !== undefined).toArray()) await supprimerSiVide(s.id!, base);
 }
 
 /** Supprime une séance terminée qui ne contient ni série ni cardio (séance passée ouverte puis quittée). */
@@ -395,7 +405,9 @@ export async function supprimerSeance(seanceId: number, base: BaseMuscu = db): P
 
 export async function restaurerSeance(i: InstantaneSeance, base: BaseMuscu = db) {
   await base.transaction('rw', base.seances, base.series, base.cardio, base.reglages, async () => {
-    await base.seances.put(i.seance);
+    // Une autre séance a commencé entre-temps : celle-ci revient terminée, jamais deux en cours.
+    const autre = i.seance.statut === 'en_cours' && !!(await seanceEnCours(base));
+    await base.seances.put(autre ? { ...i.seance, statut: 'terminee', fin: i.series.reduce((m, x) => Math.max(m, x.faiteA), i.seance.debut) } : i.seance);
     await base.series.bulkPut(i.series);
     await base.cardio.bulkPut(i.cardio);
     if (i.brouillon !== undefined) await base.reglages.put({ cle: cleBrouillon(i.seance.id!), valeur: i.brouillon });
@@ -453,12 +465,15 @@ export async function remplacerExercice(
     if (nbFaites > 0) l.splice(i + 1, 0, nouveauId);
     else l.splice(i, 1, nouveauId);
     // Seules les séries de travail passent au remplaçant, qui garde ses propres échauffements.
-    const avantAncien = (await derniereFois(ancienId, Date.now() + 60_000, seanceId, base, s.modeleId)).series;
+    const avantAncien = (await derniereFois(ancienId, Date.now() + 60_000, seanceId, base, s.modeleId)).series.filter((x) => !x.degressive);
     const avantNouveau = (await derniereFois(nouveauId, Date.now() + 60_000, seanceId, base, s.modeleId)).series;
     const echauffements = (x: Serie[]) => x.filter((y) => y.echauffement).length;
     const prevues = b.nb[ancienId] ?? Math.max(nbFaites, avantAncien.length || 3);
     let travail = 0;
-    for (let k = nbFaites; k < prevues; k++) if (!(b.val[ancienId]?.[k]?.echauffement ?? avantAncien[k]?.echauffement ?? false)) travail++;
+    for (let k = nbFaites; k < prevues; k++) {
+      const v = b.val[ancienId]?.[k];
+      if (!v?.degressive && !(v?.echauffement ?? avantAncien[k]?.echauffement ?? false)) travail++;
+    }
     b.nb[nouveauId] = Math.max(1, travail) + echauffements(avantNouveau);
     if (nbFaites > 0) b.nb[ancienId] = nbFaites;
     else delete b.nb[ancienId];

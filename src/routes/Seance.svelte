@@ -18,11 +18,12 @@
   import { activerEcranAllume } from '../lib/wakelock';
   import { ecrire, signalerEchec } from '../lib/secours';
   import { copierIci } from '../lib/copies';
+  import { reserverDefilement } from '../lib/ecran';
   import { deverrouillerAudio, vibrer } from '../lib/son';
   import { lienMinuteur, lireReglages, pasPourMateriel, REGLAGES_DEFAUT, type Reglages } from '../lib/reglages';
   import { ui } from '../lib/ui.svelte';
-  import { erreurSaisie, preRemplir, seriesPleines, suiveurs } from '../lib/calculs';
-  import { conseilSeance, conseilSuite, montee, type Conseil } from '../lib/coach';
+  import { corpsPour, erreurSaisie, preRemplir, seriesPleines, suiveurs } from '../lib/calculs';
+  import { conseilSeance, conseilSuite, montee, objectif, POIDS_PAR_DEFAUT, repsPourMonter, type Conseil } from '../lib/coach';
   import { enSecondes, estIsolation } from '../lib/db';
   import { dateLocale, formatChrono, formatDateCourte, formatDateLongue, formatDuree } from '../lib/dates';
   import { changerDisques, legendeCharge, poidsBarre } from '../lib/disques';
@@ -68,6 +69,7 @@
   const seanceQ = live(() => () => db.seances.get(id), undefined as Seance | undefined);
   const seriesQ = live(() => () => db.series.where('seanceId').equals(id).toArray(), [] as Serie[]);
   const exosQ = live(() => () => db.exercices.toArray(), [] as Exercice[]);
+  const poidsQ = live(() => () => db.poids.orderBy('date').last().then((p) => p?.kg ?? POIDS_PAR_DEFAUT), POIDS_PAR_DEFAUT);
   const cardioQ = live(() => () => db.cardio.where('seanceId').equals(id).toArray(), [] as Cardio[]);
   const modeleQ = live(
     () => {
@@ -189,8 +191,19 @@
   }
 
   function valeurParDefaut(exId: number, index: number): SerieProposee {
-    return preRemplir(dernieres[exId]?.series ?? [], index, exos.get(exId)?.materiel, itemsModele.get(exId)?.reps);
+    const series = dernieres[exId]?.series ?? [];
+    const visees = itemsModele.get(exId)?.reps;
+    const charge = series.find((x) => !x.echauffement)?.charge;
+    const haut = visees && charge !== undefined ? repsPourMonter(charge, pas(exId), { repsVisees: visees, depart: visees, corps: corpsDe(exId) }).haut : visees;
+    const v = preRemplir(series, index, exos.get(exId)?.materiel, visees, haut);
+    // Jamais fait et tenu dans le temps : une demi-minute, pas dix secondes.
+    return series.length === 0 && !visees && enSecondes(exos.get(exId)) ? { ...v, reps: 30 } : v;
   }
+
+  /** Poids du corps, si la charge de l'exercice est un lest. */
+  const corpsDe = (exId: number) => corpsPour(exos.get(exId), poidsQ.valeur);
+  /** Tractions et dips : on peut y ajouter du lest. */
+  const lestable = (exId: number) => corpsDe(exId) > 0 && /traction|dips/i.test(exos.get(exId)?.nom ?? '') && !/banc|assist/i.test(exos.get(exId)?.nom ?? '');
 
   function lignesDe(exId: number): Ligne[] {
     const v = validees(exId);
@@ -294,7 +307,9 @@
   }
 
   function sauverBrouillon() {
-    if (brouillon) void ecrireBrouillon(id, $state.snapshot(brouillon));
+    if (!brouillon) return;
+    const plan = $state.snapshot(brouillon);
+    void ecrire(() => ecrireBrouillon(id, plan));
   }
 
   /** Valeurs choisies sur une ligne à faire ; on garde celles qui étaient proposées. */
@@ -328,7 +343,7 @@
       sauverBrouillon();
     }
     if (valeur < s[champ]) seriesRecord = seriesRecord.filter((x) => x !== s.id);
-    await modifierSerie(s.id!, { [champ]: valeur, ...(champ === 'reps' && valeur === 0 ? { echec: true } : {}) });
+    await modifierSerie(s.id!, { [champ]: valeur, ...(champ !== 'reps' ? {} : valeur === 0 ? { echec: true } : s.reps === 0 ? { echec: false } : {}) });
   }
 
   /** Une série à faire reprend la valeur d'une série précédente. */
@@ -342,7 +357,7 @@
     const v = { ...l.valeurs };
     // 0 rep avec une charge : une barre ratée. Au poids du corps, 1 au moins.
     v[champ] = Math.max(champ === 'reps' && l.valeurs.charge === 0 ? 1 : 0, arrondi(v[champ] + delta));
-    if (delta > 0 && erreurSaisie(champ, v[champ], exos.get(exId)?.materiel)) return;
+    if (delta > 0 && erreurSaisie(champ, v[champ], exos.get(exId)?.materiel, 0, enSecondes(exos.get(exId)))) return;
     if (l.serie) await corriger(exId, l, champ, v[champ]);
     else definirValeur(exId, l, v);
   }
@@ -350,7 +365,7 @@
   async function saisir(exId: number, l: Ligne, champ: 'charge' | 'reps', el: HTMLInputElement) {
     const texte = el.value.replace(',', '.').replace(/\s/g, '');
     const n = texte === '' ? NaN : Number(texte);
-    const erreur = erreurSaisie(champ, n, exos.get(exId)?.materiel, l.valeurs.charge > 0 ? 0 : 1);
+    const erreur = erreurSaisie(champ, n, exos.get(exId)?.materiel, l.valeurs.charge > 0 ? 0 : 1, enSecondes(exos.get(exId)));
     if (erreur) {
       // On remet l'ancienne valeur et on dit pourquoi.
       el.value = nombre(l.valeurs[champ], 2);
@@ -367,22 +382,44 @@
 
   /** Conseil du moment (voir coach.ts) : avant la première série, puis si une série tombe loin du compte. */
   function conseilPour(exId: number, l: Ligne): Conseil | null {
-    if (!enDirect || l.serie || l.valeurs.echauffement || l.valeurs.degressive) return null;
+    if (!enDirect || l.serie || l.valeurs.echauffement || l.valeurs.degressive || enSecondes(exos.get(exId))) return null;
     const it = itemsModele.get(exId);
-    const o = { pas: pas(exId), chargeMin: chargeMin(exId) };
+    const o = { pas: pas(exId), chargeMin: chargeMin(exId), corps: corpsDe(exId) };
     const faites = seriesPleines(validees(exId));
     const c = faites.length
       ? conseilSuite(faites[faites.length - 1], { ...o, visees: it?.reps, prochaine: l.valeurs.charge })
-      : conseilSeance(dernieres[exId]?.passages ?? [], { ...o, aujourdhui: dateLocale(), series: it?.series, repsVisees: it?.reps, modeleId: seance?.modeleId });
+      : conseilSeance(dernieres[exId]?.passages ?? [], { ...o, aujourdhui: dateLocale(), series: it?.series, repsVisees: it?.reps, modeleId: seance?.modeleId, lestable: lestable(exId) });
+    if (c?.genre === 'serie' && seriesAjoutees.includes(exId)) return null;
     return c && l.valeurs.charge === c.avant && !erreurSaisie('charge', c.charge, exos.get(exId)?.materiel) ? c : null;
   }
+
+  /** Ce qu'il faut faire pour monter : « Vise 12 partout pour passer à 30 kg. » */
+  function objectifPour(exId: number, l: Ligne): string | null {
+    const d = dernieres[exId];
+    const visees = itemsModele.get(exId)?.reps;
+    if (!enDirect || !d || l.serie || l.valeurs.echauffement || l.valeurs.degressive || enSecondes(exos.get(exId))) return null;
+    if (d.passages.length === 0 && !visees) return null;
+    // Série lourde puis plus légères : « partout » ne voudrait rien dire.
+    if ((lignes.get(exId) ?? []).some((x) => !x.valeurs.echauffement && !x.valeurs.degressive && x.valeurs.charge !== l.valeurs.charge)) return null;
+    return objectif(d.passages, l.valeurs.charge, l.valeurs.reps, { pas: pas(exId), repsVisees: visees, modeleId: seance?.modeleId, corps: corpsDe(exId), lestable: lestable(exId) });
+  }
+
+  /** Exercices où le conseil « Ajouter une série » a été suivi. */
+  let seriesAjoutees = $state<number[]>([]);
 
   /** Conseil accepté : toutes les séries prévues à l'ancienne charge changent. */
   function suivreConseil(exId: number, c: Conseil) {
     if (!brouillon) return;
+    if (c.genre === 'serie') {
+      const garde = choix;
+      ajouterSerie(exId);
+      choix = garde;
+      seriesAjoutees = [...seriesAjoutees, exId];
+      return;
+    }
     brouillon.val[exId] ??= {};
     for (const x of lignes.get(exId) ?? []) {
-      if (x.serie || x.valeurs.echauffement || x.valeurs.degressive || x.valeurs.charge !== c.avant) continue;
+      if (x.serie || x.valeurs.echauffement || x.valeurs.degressive || (!c.tout && x.valeurs.charge !== c.avant)) continue;
       const w = suivre(x.valeurs, 'charge', c.charge);
       brouillon.val[exId][x.index] = c.reps === undefined ? w : suivre(w, 'reps', c.reps);
     }
@@ -437,7 +474,7 @@
     } catch (e) {
       // Rien n'a été noté : la saisie revient telle quelle, et on le dit.
       if (avant) brouillon = avant;
-      signalerEchec(e, 'Série pas enregistrée. Touche encore « Valider », ou ferme et rouvre l’appli.');
+      signalerEchec(e, 'Série pas enregistrée. Touche encore « Valider », ou ferme et rouvre l’appli.');
     } finally {
       validation = false;
     }
@@ -474,14 +511,16 @@
         nouveau[premier + i] = w;
       });
     brouillon.val[exId] = nouveau;
-    sauverBrouillon();
+    const plan = $state.snapshot(brouillon);
     choix = null;
     exoCourant = exId;
     derniereFaite = null;
     if (suite.enchaine !== undefined) enchaineA = Date.now();
     if (typeof navigator.vibrate === 'function') navigator.vibrate(25);
 
-    const { serie, records } = await ecrire(() => validerSerie(id, exId, v));
+    const { serie, records: battus } = await ecrire(() => validerSerie(id, exId, v, undefined, plan));
+    // Un max estimé sur le seul lest n'a pas de sens.
+    const records = battus.filter((r) => r.type !== 'unrm' || !/corps|Élastique/.test(exos.get(exId)?.materiel ?? ''));
     derniereFaite = { exId, id: serie.id! };
     let departIphone = 0;
     // Repos court après un échauffement (réglable, 0 = pas de minuteur).
@@ -507,7 +546,7 @@
         ui.exploit = {
           serie: v.charge > 0 ? `${kg(v.charge)} kg` : reps,
           reps: v.charge > 0 ? reps : '',
-          avant: r.type === 'unrm' && !estIsolation(exos.get(exId)) ? `max estimé, avant ${ancien}` : r.type === 'unrm' ? 'ta meilleure série' : `avant ${ancien}`,
+          avant: r.type === 'unrm' && !estIsolation(exos.get(exId)) ? `max estimé ${nombre(r.valeur, 1)} kg (+${nombre(r.valeur - r.ancien, 1)})` : r.type === 'unrm' ? 'ta meilleure série' : `avant ${ancien}`,
         };
       } else toasts.afficher(`Record : ${serieTexte(v.charge, v.reps, temps)}`, { type: 'record', duree: 3500 });
       vibrer([60, 60, 60, 60, 120]);
@@ -521,6 +560,7 @@
   /** Amène l'exercice actif en haut de l'écran, juste sous l'en-tête. */
   function defilerVersFocus(exId?: number) {
     const cible = () => document.getElementById(exId === undefined || focus?.exId === exId ? 'panneau-actif' : `exo-${exId}`);
+    reserverDefilement();
     cible()?.scrollIntoView({ block: 'start', behavior: 'smooth' });
     // Un défilement interrompu (passage dans une autre app, mise en page qui bouge) s'arrête à
     // mi-chemin et coupe le titre : on termine, sauf si l'utilisateur a touché l'écran entre-temps.
@@ -590,10 +630,10 @@
     const position = k < 0 ? ls.length : k;
     const but = ls[position]?.valeurs ?? valeurParDefaut(exId, 0);
     const e = exos.get(exId);
-    // Muscle déjà travaillé aujourd'hui : un seul palier suffit.
+    // Muscle déjà travaillé aujourd'hui : un palier de moins.
     const muscles = (x?: Exercice) => [...(x?.musclesPrincipaux ?? []), ...(x?.musclesSecondaires ?? [])];
     const chauds = new Set(seriesPleines(seriesQ.valeur).filter((s) => s.exerciceId !== exId).flatMap((s) => muscles(exos.get(s.exerciceId))));
-    const paliers = montee(but.charge, but.reps, { pas: pas(exId), barre: chargeMin(exId), dejaChaud: e?.musclesPrincipaux.some((m) => chauds.has(m)) });
+    const paliers = montee(but.charge, but.reps, { pas: pas(exId), barre: chargeMin(exId), corps: corpsDe(exId), dejaChaud: e?.musclesPrincipaux.some((m) => chauds.has(m)) });
     if (paliers.length === 0) {
       toasts.afficher(but.charge > 0 ? 'Déjà léger : pas besoin d’échauffement' : 'Fais quelques reps faciles pour t’échauffer');
       return;
@@ -669,7 +709,10 @@
 
   function ajouterSerie(exId: number) {
     if (!brouillon) return;
-    const n = lignes.get(exId)?.length ?? 0;
+    const ls = lignes.get(exId) ?? [];
+    const n = ls.length;
+    const m = seriesPleines(ls.map((l) => l.valeurs)).findLast((v) => v.reps > 0);
+    if (m) (brouillon.val[exId] ??= {})[n] = { charge: m.charge, reps: m.reps, echauffement: false };
     brouillon.nb[exId] = n + 1;
     sauverBrouillon();
     choix = { exId, index: n };
@@ -829,7 +872,7 @@
     return dernieres[exId]?.series.filter((x) => x.echauffement === l.valeurs.echauffement)[rang];
   }
 
-  const courte = (v: { charge: number; reps: number }, temps = false) => (v.charge === 0 ? `${v.reps} ${temps ? 's' : 'reps'}` : `${kg(v.charge)} × ${v.reps}`);
+  const courte = (v: { charge: number; reps: number }, temps = false) => (v.charge === 0 ? `${v.reps} ${temps ? 's' : 'reps'}` : `${kg(v.charge)} × ${v.reps}${temps ? ' s' : ''}`);
   const nomLigne = (l: Ligne) => (l.valeurs.echauffement ? 'Échauffement' : l.valeurs.degressive ? 'Dégressive' : `Série ${l.numero}`);
 
   /** Largeur du champ : juste ses chiffres, pour que l'unité reste collée. */
@@ -856,7 +899,10 @@
     const legende = materiel?.startsWith('Barre') ? legendeCharge(l.valeurs.charge, materiel) : '';
     const enchaine = suiteSuperset(f.exId, l).enchaine;
     const v2 = enchaine === undefined ? undefined : lignes.get(enchaine)?.find((x) => !x.serie)?.valeurs;
+    const conseil = conseilPour(f.exId, l);
     ui.ensuite = {
+      // Pendant le repos, avant de recharger la barre : c'est là que le conseil sert.
+      conseil: conseil ? { raison: conseil.raison, bouton: conseil.bouton, faire: () => suivreConseil(f.exId, conseil) } : undefined,
       puis: v2 ? `${exos.get(enchaine!)?.nom ?? 'Exercice'}, ${serieTexte(v2.charge, v2.reps, enSecondes(exos.get(enchaine!))).replace(/ /g, '\u00a0')}` : undefined,
       numero: nomLigne(l),
       serie: serieTexte(l.valeurs.charge, l.valeurs.reps, temps),
@@ -937,7 +983,7 @@
               <button class="flex1 resume-exo" onclick={() => ouvrir(exId)}>
                 <h2 class="nom">{e?.nom ?? 'Exercice supprimé'}</h2>
                 <span class={['fait', { court: !ls.some((x) => x.serie) }]}
-                  >{ls.some((x) => x.serie) ? texteResume(exId) || 'échauffement fait' : `${ls.length} × ${ls[0]?.valeurs.reps ?? 0}`}{#if !estTermine(exId) && ls.some((x) => x.serie)}{`, reste ${ls.filter((x) => !x.serie).length}`}{/if}</span
+                  >{ls.some((x) => x.serie) ? texteResume(exId) || 'échauffement fait' : `${ls.length} × ${ls[0]?.valeurs.reps ?? 0}${enSecondes(e) ? ' s' : ''}`}{#if !estTermine(exId) && ls.some((x) => x.serie)}{`, reste ${ls.filter((x) => !x.serie).length}`}{/if}</span
                 >
               </button>
             {/if}
@@ -959,6 +1005,20 @@
               <strong>{legendeCharge(l.valeurs.charge, e?.materiel)}</strong>
               <span class="gris">{g ? `Superset, ${nomLigne(l).toLowerCase()}` : nomLigne(l)}{l.serie ? ', déjà faite' : l.valeurs.degressive ? ', sans repos' : ''}</span>
             </div>
+
+            <!-- Au-dessus des ± : quand cette ligne change, seul le dessin bouge. -->
+            {const conseil = $derived(conseilPour(exId, l))}
+            {const but = $derived(conseil ? null : objectifPour(exId, l))}
+            {#if conseil}
+              <div class="conseil">
+                <span>{conseil.raison}</span>
+                <button class="btn" onclick={() => suivreConseil(exId, conseil)}>{conseil.bouton}</button>
+              </div>
+            {:else if deja && !deja.date && !ls.some((x) => x.serie)}
+              <p class="gris but">Première fois : commence léger.</p>
+            {:else if but}
+              <p class="gris but">{but}</p>
+            {/if}
 
             <div class={['reglages', { corps: l.valeurs.charge === 0 }]}>
             <div class="reglage charge-kg">
@@ -1018,16 +1078,6 @@
                 {/each}
               </div>
             </div>
-            {#if deja && !deja.date && !ls.some((x) => x.serie)}<p class="gris premiere">Première fois : commence léger.</p>{/if}
-
-            {const conseil = $derived(conseilPour(exId, l))}
-            {#if conseil}
-              <div class="conseil">
-                <span>{conseil.raison}</span>
-                <button class="btn" onclick={() => suivreConseil(exId, conseil)}>{conseil.verbe} {kg(conseil.charge)} kg</button>
-              </div>
-            {/if}
-
             {#if l.serie}
               <button class="btn bloc valider" onclick={() => (choix = null)}>{suivante ? `Revenir à ${suivante.valeurs.echauffement ? 'l’échauffement' : suivante.valeurs.degressive ? 'la dégressive' : `la série ${suivante.numero}`}` : 'OK'}</button>
             {:else}
@@ -1040,8 +1090,9 @@
             <div class="ajouts">
               {#if l.serie}
                 <!-- Correction après coup. -->
+                {#if !suivante}<button class="btn discret ajout" onclick={() => ajouterSerie(exId)}>+ Série</button>{/if}
                 {#if l.serie.reps > 0 && !l.serie.echauffement}
-                  <button class={['btn discret ajout ech', { actif: l.serie.echec }]} aria-pressed={!!l.serie.echec} onclick={() => basculerEchec(l.serie!)}>Échec</button>
+                  <button class={['btn discret ajout ech', { rate: l.serie.echec }]} aria-pressed={!!l.serie.echec} onclick={() => basculerEchec(l.serie!)}>Échec</button>
                 {/if}
                 {#if !l.serie.degressive}
                   <button class={['btn discret ajout ech', { actif: l.valeurs.echauffement }]} aria-pressed={l.valeurs.echauffement} onclick={() => basculerEchauffement(exId, l)}>Échauffement</button>
@@ -1320,10 +1371,18 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    margin-bottom: 10px;
+    margin-top: 6px;
+    line-height: 1.15;
+  }
+  .conseil span {
+    text-wrap: balance;
   }
   .conseil .btn {
     flex: none;
+    min-height: 46px;
+  }
+  .but {
+    margin: 4px 0 0;
   }
   .resume-exo {
     display: flex;
@@ -1503,15 +1562,17 @@
   .avant {
     color: var(--gris);
   }
-  .record {
-    border-top-color: var(--or);
+  .record .jour {
+    align-self: flex-start;
+    margin-left: -4px;
+    padding: 0 4px;
+    border-radius: 3px;
+    background: #f2bd1d;
+    color: #1b1a19;
   }
   .echec .jour {
     text-decoration: underline wavy var(--orange) 1.5px;
     text-underline-offset: 3px;
-  }
-  .premiere {
-    margin: 0 0 12px;
   }
   /* Jamais fait : pas de ligne « dernière fois », donc pas de place à lui garder. */
   .tableau.seul .rangee {
@@ -1581,6 +1642,11 @@
     background: none;
     border-color: transparent;
     text-decoration: underline;
+  }
+  .ech.rate {
+    color: var(--orange);
+    text-decoration: underline;
+    text-underline-offset: 4px;
   }
   .fond-feuille {
     position: fixed;

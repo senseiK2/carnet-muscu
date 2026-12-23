@@ -38,6 +38,8 @@ function tolerance(longueur: number): number {
  * Infinity = pas de correspondance).
  */
 function scoreMot(q: string, mot: string): number {
+  // Mot exact d'abord : « t-bar » trouve le Rowing T-bar avant tout ce qui commence par « t ».
+  if (mot === q) return -0.5;
   if (mot.startsWith(q)) return 0;
   if (mot.includes(q) && q.length >= 3) return 1;
   const tol = tolerance(q.length);
@@ -77,3 +79,37 @@ export function rechercher<T>(liste: T[], requete: string, texte: (x: T) => stri
     .sort((a, b) => a.s - b.s || texte(a.x).localeCompare(texte(b.x), 'fr'))
     .map((r) => r.x);
 }
+
+/** Abréviations et noms courants que ni le nom français ni l'identifiant anglais ne contiennent. */
+const SYNONYMES: Record<string, string> = {
+  Romanian_Deadlift: 'rdl',
+  'cm-roumain-halteres': 'rdl romanian deadlift dumbbell',
+  'Smith_Machine_Stiff-Legged_Deadlift': 'rdl romanian deadlift',
+  'Stiff-Legged_Barbell_Deadlift': 'sldl',
+  Barbell_Deadlift: 'sdt',
+  Sumo_Deadlift: 'sdt',
+  Trap_Bar_Deadlift: 'sdt hex bar',
+  Standing_Military_Press: 'ohp overhead press',
+  Seated_Barbell_Military_Press: 'ohp overhead press',
+  Dumbbell_Shoulder_Press: 'overhead press',
+  'Barbell_Bench_Press_-_Medium_Grip': 'dc bench',
+  Ab_Roller: 'ab wheel roue',
+  Split_Squat_with_Dumbbells: 'bulgarian bss',
+  'Smith_Single-Leg_Split_Squat': 'bulgarian bss',
+  Butterfly: 'pec deck fly machine',
+  Reverse_Machine_Flyes: 'rear delt fly',
+  Reverse_Flyes: 'rear delt fly',
+  Side_Lateral_Raise: 'lateral raise',
+  'Floor_Glute-Ham_Raise': 'nordic curl',
+  'EZ-Bar_Skullcrusher': 'skull crusher',
+  'cm-pendulum-squat': 'pendulum',
+  'cm-hip-thrust-machine': 'hip thrust',
+  'cm-elevations-laterales-machine': 'lateral raise machine',
+  'cm-curl-bayesien': 'bayesian cable curl',
+  'cm-suspension-barre': 'dead hang',
+  'cm-rotation-buste-machine': 'torso rotation',
+  Farmers_Walk: 'farmer carry',
+};
+
+/** Mots anglais et abréviations d'un exercice de la bibliothèque, pour la recherche. */
+export const motsCles = (source?: string): string => (source ? `${source.replace(/^cm-/, '').replace(/[_-]+/g, ' ')} ${SYNONYMES[source] ?? ''}` : '');

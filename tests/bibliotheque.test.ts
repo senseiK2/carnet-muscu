@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { BaseMuscu, BIBLIOTHEQUE, CORRECTIONS, enSecondes, estIsolation, initialiserBase } from '../src/lib/db';
+import { motsCles, rechercher } from '../src/lib/recherche';
 import consignes from '../src/data/consignes.json';
 
 describe('Bibliothèque', () => {
   it('les corrections correspondent à la bibliothèque livrée, et chaque exercice a sa consigne', () => {
     for (const c of CORRECTIONS) {
+      // Une correction plus récente du même exercice la remplace.
+      if (CORRECTIONS.some((x) => x.source === c.source && x.v > c.v)) continue;
       const e = BIBLIOTHEQUE.find((x) => x.source === c.source)!;
-      expect({ p: e.musclesPrincipaux, s: e.musclesSecondaires, r: e.reposSec }).toEqual(c.apres);
+      expect({ p: e.musclesPrincipaux, s: e.musclesSecondaires, r: e.reposSec, ...(c.apres.m ? { m: e.materiel } : {}) }, c.source).toEqual(c.apres);
     }
     for (const e of BIBLIOTHEQUE) expect((consignes as Record<string, string>)[e.source], e.nom).toBeTruthy();
   });
@@ -56,6 +59,25 @@ describe('Bibliothèque', () => {
   it('noms et identifiants uniques', () => {
     expect(new Set(BIBLIOTHEQUE.map((e) => e.nom)).size).toBe(BIBLIOTHEQUE.length);
     expect(new Set(BIBLIOTHEQUE.map((e) => e.source)).size).toBe(BIBLIOTHEQUE.length);
+  });
+
+  it('une base de la première version reçoit les corrections l’une après l’autre', async () => {
+    const base = new BaseMuscu('migration-longue');
+    await initialiserBase(base);
+    const e = (await base.exercices.toArray()).find((x) => x.source === 'Dumbbell_Lunges')!;
+    const v2 = CORRECTIONS.find((c) => c.source === 'Dumbbell_Lunges' && c.v === 2)!;
+    await base.exercices.update(e.id!, { musclesPrincipaux: v2.avant.p, musclesSecondaires: v2.avant.s });
+    await base.reglages.delete('versionBibliotheque');
+    await initialiserBase(base);
+    expect(await base.exercices.get(e.id!)).toMatchObject({ musclesPrincipaux: ['Quadriceps', 'Fessiers'], musclesSecondaires: ['Ischios'] });
+  });
+
+  it('recherche : abréviations et mot exact d’abord', () => {
+    const premier = (q: string) => rechercher(BIBLIOTHEQUE, q, (e) => `${e.nom} ${motsCles(e.source)}`)[0]?.nom;
+    expect(premier('rdl')).toMatch(/^Soulevé de terre roumain/);
+    expect(premier('t-bar')).toMatch(/^Rowing T-bar/);
+    expect(premier('ab wheel')).toBe('Roulette abdominale');
+    expect(premier('ohp')).toMatch(/militaire/);
   });
 
   it('isolation et exercices tenus dans le temps', () => {

@@ -67,8 +67,9 @@
   let requete = $state(garder('progres', { onglet: 'exercices', requete: '' }).requete);
   const filtres = $derived(rechercher(exercices.valeur, requete, (x) => x.exercice.nom));
 
-  function couleur(v: number) {
-    return v > EXCES ? 'var(--orange)' : v >= CIBLE_MIN ? 'var(--texte)' : v >= EFFET_MIN ? 'var(--gris)' : 'var(--bord-champ)';
+  /** « Épaules » réunit trois parties (avant, côté, arrière) : un total élevé n'y est pas un excès. */
+  function couleur(v: number, muscle: string) {
+    return v > EXCES && muscle !== 'Épaules' ? 'var(--orange)' : v >= CIBLE_MIN ? 'var(--texte)' : v >= EFFET_MIN ? 'var(--gris)' : 'var(--bord-champ)';
   }
 
   const garde = garder('progres', { onglet: 'exercices' as 'exercices' | 'muscles', requete: '' });
@@ -152,13 +153,13 @@
               <span class="nom petit">{m}</span>
               <div class="piste">
                 <div class="cible" style:left={`${(CIBLE_MIN / ECHELLE) * 100}%`} style:width={`${((CIBLE_MAX - CIBLE_MIN) / ECHELLE) * 100}%`}></div>
-                <div class="rempli" style:width={`${Math.min(100, (v / ECHELLE) * 100)}%`} style:background={couleur(v)}></div>
+                <div class="rempli" style:width={`${Math.min(100, (v / ECHELLE) * 100)}%`} style:background={couleur(v, m)}></div>
               </div>
               <span class="val chiffres">{nombre(v, 1)}</span>
             </div>
           {/each}
         </div>
-        <p class="gris legende">Dès {EFFET_MIN} séries par semaine, un muscle progresse. Bande brune : {CIBLE_MIN} à {CIBLE_MAX}, le repère courant. Au-delà, chaque série rapporte moins.</p>
+        <p class="gris legende">Dès {EFFET_MIN} séries par semaine, un muscle progresse. Bande brune : {CIBLE_MIN} à {CIBLE_MAX}, le repère courant. Au-delà, chaque série rapporte moins. « Épaules » réunit l’avant, le côté et l’arrière : son total est toujours plus haut.</p>
       {/if}
     {/if}
   </section>

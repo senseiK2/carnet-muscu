@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { conseilSeance, conseilSuite, cran, montee, repsPourMonter, type Passage } from '../src/lib/coach';
+import { conseilSeance, conseilSuite, cran, montee, objectif, repsPourMonter, type Passage } from '../src/lib/coach';
 import { ajouterJours } from '../src/lib/dates';
 
 const auj = '2026-12-22';
@@ -38,8 +38,8 @@ describe('conseilSeance', () => {
     expect(conseil([le(14, 80, 8, 8, 8), le(7, 80, 9, 8, 8)], { repsVisees: 8 })?.[0]).toBe('monter');
   });
   it('après une pause, on reprend plus léger au lieu de monter', () => {
-    expect(conseil([le(35, 80, 8, 8, 8)], { repsVisees: 8 })).toEqual(['reprise', 70, undefined]);
-    expect(conseil([le(200, 80, 8, 8, 8)], { repsVisees: 8 })).toEqual(['reprise', 62.5, undefined]);
+    expect(conseil([le(35, 80, 8, 8, 8)], { repsVisees: 8 })).toEqual(['reprise', 72.5, undefined]);
+    expect(conseil([le(200, 80, 8, 8, 8)], { repsVisees: 8 })).toEqual(['reprise', 65, undefined]);
     expect(conseil([le(35, 20, 8, 8)], { chargeMin: 20 })).toBeNull();
   });
   it('après une semaine légère, on revient à la vraie charge', () => {
@@ -60,6 +60,71 @@ describe('conseilSeance', () => {
     expect(conseil([{ ...le(7, 80, 8), series: [80, 85, 90].map((charge) => ({ charge, reps: 5, echauffement: false })) }])).toBeNull();
     expect(conseil([le(7, 0, 12, 12)])).toBeNull();
     expect(conseil([])).toBeNull();
+  });
+});
+
+describe('conseilSeance : cas relevés par la revue', () => {
+  const mix = (jours: number, ...l: [number, number][]): Passage => ({ date: ajouterJours(auj, -jours), modeleId: 1, series: l.map(([charge, reps]) => ({ charge, reps, echauffement: false })) });
+  it('reps visées tenues : jamais « alléger », l’objectif suffit', () => {
+    const elev = [25, 18, 11, 4].map((j) => le(j, 10, 12, 12, 12, 12));
+    expect(conseil(elev, { repsVisees: 12, pas: 1, series: 4 })).toBeNull();
+    expect(objectif(elev, 10, 12, { repsVisees: 12, pas: 1, modeleId: 1 })).toBe('Vise 14 partout pour passer à 11 kg.');
+    expect(objectif([], 27.5, 10, { repsVisees: 10, pas: 2.5 })).toBe('Vise 11 partout pour passer à 30 kg.');
+    expect(objectif([], 80, 8, { repsVisees: 8, pas: 2.5 })).toBe('Vise 8 partout pour passer à 82,5 kg.');
+  });
+  it('charge ratée puis allégée : on repart de la dernière charge tenue', () => {
+    const l = [le(11, 80, 8, 8, 8), mix(4, [82.5, 4], [67.5, 8], [67.5, 8])];
+    expect(conseil(l, { repsVisees: 8 })).toEqual(['rate', 80, 8]);
+    expect(conseil(l.slice(1), { repsVisees: 8 })).toEqual(['rate', 67.5, 8]);
+    expect(conseil([mix(4, [100, 0], [90, 3])])?.slice(0, 2)).toEqual(['rate', 90]);
+  });
+  it('charge montée en cours de séance : la plus lourde partout ; lourd puis léger : rien', () => {
+    expect(conseil([mix(4, [50, 12], [52.5, 12], [52.5, 12])], { repsVisees: 12 })).toEqual(['monter', 52.5, 12]);
+    expect(conseil([mix(4, [100, 6], [85, 9], [85, 9])], { repsVisees: 8 })).toBeNull();
+  });
+  it('« Revenir à » seulement si la charge était tenue, même avec une dernière série faible', () => {
+    expect(conseil([le(11, 90, 7, 7, 6, 5), le(4, 77.5, 8, 8, 8, 8)], { repsVisees: 8 })).toEqual(['retour', 90, undefined]);
+    expect(conseil([le(18, 90, 7, 7, 6, 5), le(11, 90, 8, 8, 8, 8), le(4, 77.5, 8, 8, 8, 8)], { repsVisees: 8 })).toEqual(['retour', 90, undefined]);
+    expect(conseil([le(11, 85, 6, 6, 6), le(4, 77.5, 8, 8, 8)], { repsVisees: 8 })).toEqual(['monter', 80, 8]);
+  });
+  it('deux à trois semaines d’arrêt : on ne monte pas', () => {
+    expect(conseil([le(13, 80, 8, 8, 8)], { repsVisees: 8 })?.[0]).toBe('monter');
+    expect(conseil([le(14, 80, 8, 8, 8)], { repsVisees: 8 })).toBeNull();
+    expect(conseil([le(21, 80, 8, 8, 8)], { repsVisees: 8 })).toBeNull();
+    expect(conseil([le(22, 80, 8, 8, 8)], { repsVisees: 8 })?.[0]).toBe('reprise');
+  });
+  it('beaucoup de marge : plus d’un cran', () => {
+    expect(conseil([le(4, 80, 15, 14, 13)], { repsVisees: 8 })).toEqual(['monter', 87.5, 8]);
+    expect(conseil([le(4, 80, 9, 9, 9)], { repsVisees: 8 })).toEqual(['monter', 82.5, 8]);
+  });
+  it('après une longue pause, deux crans tant qu’on est loin de son niveau', () => {
+    expect(conseil([le(80, 100, 8, 8, 8), le(5, 80, 8, 8, 8)], { repsVisees: 8 })).toEqual(['monter', 85, 8]);
+  });
+  it('stagnation : alléger une fois, puis une série de plus ; ignorée, silence jusqu’à huit séances', () => {
+    const plat = (n: number, deb = 2) => Array.from({ length: n }, (_, i) => le(deb + (n - 1 - i) * 5, 80, 8, 7, 6));
+    expect(conseil(plat(4), { repsVisees: 8 })).toEqual(['stagne', 70, undefined]);
+    expect(conseil(plat(5), { repsVisees: 8 })).toBeNull();
+    expect(conseil(plat(8), { repsVisees: 8 })?.[0]).toBe('stagne');
+    expect(conseil([le(36, 80, 8, 7, 6), le(31, 70, 8, 8, 8), ...plat(4)], { repsVisees: 8 })?.[0]).toBe('serie');
+    // Semaine allégée la semaine d'avant, dans un autre modèle : pas de stagnation.
+    expect(conseil([...plat(4), { ...le(3, 65, 8, 8, 8), modeleId: 2 }], { repsVisees: 8 })).toBeNull();
+  });
+  it('séries longues : on ne retombe pas à 12 reps', () => {
+    expect(conseil([le(9, 100, 20, 20, 20), le(2, 100, 22, 22, 22)])).toEqual(['monter', 102.5, 20]);
+  });
+  it('tractions et dips : le poids du corps compte', () => {
+    const o = { corps: 80, lestable: true, repsVisees: 8 };
+    expect(conseil([le(5, 0, 12, 11, 10)], o)).toEqual(['monter', 2.5, 8]);
+    expect(conseil([le(5, 0, 9, 9, 9)], o)).toBeNull();
+    expect(conseil([le(30, 20, 8, 8, 8)], o)).toEqual(['reprise', 10, undefined]);
+    expect(conseil([le(30, 5, 8, 8, 8)], o)?.slice(0, 2)).toEqual(['reprise', 0]);
+    expect(objectif([], 0, 8, { ...o, pas: 2.5 })).toBe('Vise 10 partout pour ajouter 2,5 kg.');
+    expect(conseilSuite({ charge: 20, reps: 4 }, { visees: 8, prochaine: 20, pas: 2.5, corps: 80 })?.charge).toBe(2.5);
+    expect(montee(20, 5, { pas: 2.5, corps: 80 })).toEqual([{ charge: 0, reps: 5 }, { charge: 10, reps: 2 }]);
+    expect(montee(5, 8, { pas: 2.5, corps: 80 })).toEqual([{ charge: 0, reps: 5 }]);
+  });
+  it('déjà chaud mais lourd : deux paliers', () => {
+    expect(montee(180, 3, { pas: 2.5, barre: 20, dejaChaud: true })).toEqual([{ charge: 107.5, reps: 4 }, { charge: 145, reps: 2 }]);
   });
 });
 

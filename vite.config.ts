@@ -32,12 +32,14 @@ export default defineConfig({
           { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: {
+      // Notre service worker (src/sw.ts) : mêmes caches que Workbox, mais huit téléchargements à la fois.
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
+      injectManifest: {
         // Mise en cache complète : code, styles, icônes et toutes les images d'exercices.
         globPatterns: ['**/*.{js,css,html,svg,png,webp,json,woff2}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-        navigateFallback: 'index.html',
-        cleanupOutdatedCaches: true,
       },
     }),
   ],

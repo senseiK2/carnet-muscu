@@ -14,7 +14,8 @@
   /** Pile de plaques : la charge choisie, avec quelques crans autour. */
   const pile = $derived.by(() => {
     const dessous = Math.min(6, Math.max(0, Math.ceil(charge / 5) - 1));
-    return Array.from({ length: 11 }, (_, i) => charge + (i - dessous) * 5);
+    // `entre` : une plaque sur deux, comptée depuis celle qui est choisie, s'efface quand la place manque.
+    return Array.from({ length: 11 }, (_, i) => ({ v: charge + (i - dessous) * 5, entre: (i - dessous) % 2 !== 0 }));
   });
   const lest = $derived(DISQUES.find((d) => charge >= d.kg) ?? DISQUES[DISQUES.length - 1]);
   const batons = $derived(Math.min(60, reps));
@@ -68,8 +69,8 @@
     </svg>
   {:else if materiel === 'Machine' || materiel === 'Poulie'}
     <div class="pile-plaques">
-      {#each pile as v (v)}
-        <span class={{ levee: v <= charge }}>{nombre(v, 2)}{#if v === charge}<i></i>{/if}</span>
+      {#each pile as { v, entre } (v)}
+        <span class={{ levee: v <= charge, entre }}>{nombre(v, 2)}{#if v === charge}<i></i>{/if}</span>
       {/each}
     </div>
   {:else}
@@ -263,7 +264,7 @@
   }
   /* Peu de hauteur : une plaque sur deux, puis seulement celle qui est choisie. */
   @container (max-height: 175px) {
-    .pile-plaques span:nth-child(odd):not(:has(i)) {
+    .pile-plaques .entre {
       display: none;
     }
   }

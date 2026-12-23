@@ -14,11 +14,20 @@ function hauteurAttendue(): number {
 }
 
 let essai: ReturnType<typeof setTimeout> | undefined;
+let reserveJusqua = 0;
+
+/** L'appli lance elle-même un défilement animé : il suffit à iOS, et y toucher le couperait net. */
+export function reserverDefilement(ms = 800) {
+  reserveJusqua = performance.now() + ms;
+  clearTimeout(essai);
+}
 
 /** Un défilement d'un pixel, aller et retour : invisible, il oblige iOS à replacer ce qui est fixe. */
 function pousser() {
   const y = window.scrollY;
-  window.scrollTo(0, y + 1);
+  // Tout en bas, il n'y a plus de place dessous : on pousse vers le haut.
+  const d = y >= document.documentElement.scrollHeight - window.innerHeight - 1 ? -1 : 1;
+  window.scrollTo(0, y + d);
   requestAnimationFrame(() => {
     if (Math.abs(window.scrollY - y) <= 1) window.scrollTo(0, y);
   });
@@ -29,7 +38,10 @@ export function stabiliserEcran() {
   if (!ios() || !installee()) return;
   clearTimeout(essai);
   let n = 0;
+  const depart = window.scrollY;
   const verifier = () => {
+    // La page défile déjà ou va défiler (doigt, défilement animé) : iOS recalcule tout seul, on n'y touche pas.
+    if (Math.abs(window.scrollY - depart) > 1 || performance.now() < reserveJusqua) return;
     // Pendant une saisie, on ne touche pas au défilement.
     if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName ?? '')) return;
     pousser();
@@ -41,6 +53,7 @@ export function stabiliserEcran() {
 
 export function surveillerEcran() {
   if (!ios() || !installee()) return;
+  window.addEventListener('touchstart', () => clearTimeout(essai), { passive: true });
   document.documentElement.classList.add('installee');
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && stabiliserEcran());
   window.addEventListener('pageshow', stabiliserEcran);

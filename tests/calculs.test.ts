@@ -23,6 +23,7 @@ import {
   volume,
   suiveurs,
   seriesPleines,
+  niveau,
 } from '../src/lib/calculs';
 import type { Exercice, Serie } from '../src/lib/types';
 
@@ -492,7 +493,48 @@ describe('dégressive et échec', () => {
   it('au-delà de 10 reps, plus de reps que jamais à cette charge est un record', () => {
     const h = [serie(60, 12)];
     expect(recordsBattus(serie(60, 14), h).map((r) => [r.type, r.valeur, r.ancien])).toEqual([['endurance', 14, 12]]);
-    expect(recordsBattus(serie(55, 13), h).map((r) => r.type)).toEqual(['endurance']);
+    // Plus de reps, mais sous une meilleure série passée : pas un record.
+    expect(recordsBattus(serie(55, 13), h)).toEqual([]);
+    expect(recordsBattus(serie(25, 11), [serie(27.5, 10), serie(25, 9)])).toEqual([]);
     expect(recordsBattus(serie(55, 12), h)).toEqual([]);
+  });
+});
+
+describe('charge max et lest', () => {
+  it('à charge égale, le record est la série qui a le plus de reps', () => {
+    const l = [6, 8, 10].map((r, i) => serie(80, r, { seanceId: i + 1, faiteA: i + 1 }));
+    const r = recordsAffiches(l).find((x) => x.type === 'charge')!;
+    expect(r.serie.reps).toBe(10);
+    expect(r.precedent).toBeUndefined();
+  });
+  it('un exercice en secondes ne fait pas de kilos soulevés', () => {
+    const e = new Map([[1, { nom: 'Marche du fermier', materiel: 'Haltères' as const }]]);
+    expect(volume([serie(30, 40)].map((s) => ({ ...s, exerciceId: 1 })), e)).toBe(0);
+    expect(erreurSaisie('reps', 120, 'Haltères', 0, true)).toBeNull();
+  });
+  it('lest : le poids du corps compte pour comparer deux séries', () => {
+    expect(niveau({ charge: 5, reps: 8 }, 75)).toBeGreaterThan(niveau({ charge: 0, reps: 8 }, 75));
+    expect(niveau({ charge: 10, reps: 5 }, 80)).toBeLessThan(niveau({ charge: 5, reps: 10 }, 80));
+  });
+  it('isolation : plus lourd mais bien moins de reps, c’est stable', () => {
+    const dates = new Map([[1, '2026-02-02'], [2, '2026-03-02']]);
+    const t = tendance([serie(10, 15, { seanceId: 1 }), serie(12, 8, { seanceId: 2 })], dates, { mesure: 'serie' })!;
+    expect(t.sens).toBe('stable');
+  });
+});
+
+describe('preRemplir et reps visées', () => {
+  const d = (l: [number, number][]) => l.map(([charge, reps], ordre) => ({ charge, reps, ordre, echauffement: false }));
+  const p = (l: [number, number][], visees: number, haut?: number) => l.map((_, i) => preRemplir(d(l), i, 'Barre', visees, haut).reps);
+  it('une série un peu ratée ne baisse pas l’objectif', () => {
+    expect(p([[65, 8], [65, 8], [65, 8], [65, 7]], 8)).toEqual([8, 8, 8, 8]);
+    expect(p([[65, 8], [65, 5], [65, 4]], 8)).toEqual([8, 5, 4]);
+  });
+  it('au-delà des reps visées, on garde ce qui a été fait jusqu’à l’objectif', () => {
+    expect(p([[10, 13], [10, 12], [10, 16]], 12, 14)).toEqual([13, 12, 14]);
+    expect(p([[80, 12]], 8)).toEqual([8]);
+  });
+  it('série lourde puis plus légères : reps de chacune', () => {
+    expect(p([[100, 6], [85, 9], [85, 7]], 8, 8)).toEqual([6, 8, 7]);
   });
 });

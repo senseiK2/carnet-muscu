@@ -166,7 +166,7 @@
               <span class="quand"><strong>{Number(d.seance.date.slice(8, 10))}</strong>{formatDateLongue(d.seance.date).slice(0, 4)}</span>
               <span class="flex1">
                 <span class="nom">{d.nom}</span>
-                <span class="gris">{#if d.seance.statut === 'en_cours'}<strong class="encours">En cours</strong>, {/if}{d.details}</span>
+                <span class="gris">{#if d.seance.statut === 'en_cours'}<strong class="encours">En cours</strong>{', '}{/if}{d.details}</span>
               </span>
             </a>
           </LigneBalayable>
@@ -177,7 +177,7 @@
     {#if donnees.valeur.length}
       <p class="vide">Aucune séance ne correspond.</p>
     {:else if donnees.pret}
-      <p class="vide">Aucune séance pour l’instant. Lance « Push A » depuis l’accueil !</p>
+      <p class="vide">Aucune séance pour l’instant. Lance « Push A » depuis l’accueil !</p>
     {/if}
   {/each}
   {#if limite < filtrees.length}

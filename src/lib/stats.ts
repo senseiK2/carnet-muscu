@@ -2,6 +2,7 @@
 
 import { db, estIsolation, type BaseMuscu } from './db';
 import {
+  corpsPour,
   courbesExercice,
   records,
   recordsDeSeance,
@@ -14,6 +15,7 @@ import {
   type Granularite,
   type Tendance,
 } from './calculs';
+import { POIDS_PAR_DEFAUT } from './coach';
 import { ajouterJours, dateLocale, debutSemaine } from './dates';
 import type { Exercice, Muscle, Serie } from './types';
 
@@ -41,6 +43,10 @@ export interface EcartExercice {
   exerciceId: number;
   avant?: { charge: number; reps: number };
   maintenant?: { charge: number; reps: number };
+  /** Meilleure série des trois dernières fois : une semaine légère juste avant ne fait pas un progrès. */
+  repere?: { charge: number; reps: number };
+  /** « Avant » vient d'une autre séance que la précédente du même modèle : sa date. */
+  avantLe?: string;
   /** Totaux des séries de travail (reps, volume, nombre de séries). */
   totalAvant?: { reps: number; volume: number; series: number };
   totalMaintenant?: { reps: number; volume: number; series: number };
@@ -53,19 +59,22 @@ export interface ResumeSeance {
   nbDegressives: number;
   records: Awaited<ReturnType<typeof recordsDeSeance>>;
   precedente?: { id: number; date: string; volume: number; nbSeries: number };
+  /** Poids du corps utilisé pour comparer les séries lestées. */
+  poids: number;
   ecarts: EcartExercice[];
 }
 
 /** Meilleure série d'une liste, charge et reps ensemble : 80 × 10 vaut mieux que 82,5 × 3. */
-function meilleureSerie(series: Serie[]) {
+function meilleureSerie(series: Serie[], corps: number) {
   let best: Serie | undefined;
-  for (const s of seriesPleines(series)) if (!best || niveau(s) > niveau(best)) best = s;
+  for (const s of seriesPleines(series)) if (!best || niveau(s, corps) > niveau(best, corps)) best = s;
   return best ? { charge: best.charge, reps: best.reps } : undefined;
 }
 
 function totaux(series: Serie[], exercices: Map<number, Exercice>) {
   const t = seriesTravail(series);
-  return t.length ? { reps: t.reduce((a, s) => a + s.reps, 0), volume: volume(t, exercices), series: seriesPleines(t).length } : undefined;
+  // Une dégressive ajoute des kilos, pas des reps à comparer.
+  return t.length ? { reps: seriesPleines(t).reduce((a, s) => a + s.reps, 0), volume: volume(t, exercices), series: seriesPleines(t).length } : undefined;
 }
 
 /** Résumé de fin de séance : durée, volume, records, écart avec la dernière du même modèle. */
@@ -85,6 +94,7 @@ export async function resumeSeance(seanceId: number, base: BaseMuscu = db): Prom
     );
   }
   const exercices = await carteExercices(base);
+  const poids = (await base.poids.orderBy('date').last())?.kg ?? POIDS_PAR_DEFAUT;
   let precedente: ResumeSeance['precedente'];
   const ecarts: EcartExercice[] = [];
   if (seance.modeleId !== undefined) {
@@ -99,9 +109,26 @@ export async function resumeSeance(seanceId: number, base: BaseMuscu = db): Prom
       for (const id of tous) {
         const sa = sp.filter((s) => s.exerciceId === id);
         const sm = series.filter((s) => s.exerciceId === id);
-        const avant = meilleureSerie(sa);
-        const maintenant = meilleureSerie(sm);
-        if (avant || maintenant) ecarts.push({ exerciceId: id, avant, maintenant, totalAvant: totaux(sa, exercices), totalMaintenant: totaux(sm, exercices) });
+        const corps = corpsPour(exercices.get(id), poids);
+        const maintenant = meilleureSerie(sm, corps);
+        // Les trois dernières fois où l'exercice a été fait, sur six semaines, tous modèles confondus.
+        const parSeance = new Map<number, Serie[]>();
+        for (const x of historique) if (x.exerciceId === id && x.faiteA > debutSeance - 42 * 86_400_000) parSeance.set(x.seanceId, [...(parSeance.get(x.seanceId) ?? []), x]);
+        const recentes = [...parSeance.values()].sort((a, b) => b[0].faiteA - a[0].faiteA).slice(0, 3);
+        // Pas fait la fois d'avant (machine prise, exercice sauté) : on compare à la dernière fois où il l'a été.
+        const ailleurs = sa.length === 0 && maintenant ? recentes[0] : undefined;
+        const reference = ailleurs ?? sa;
+        const avant = meilleureSerie(reference, corps);
+        if (!avant && !maintenant) continue;
+        ecarts.push({
+          exerciceId: id,
+          avant,
+          maintenant,
+          repere: meilleureSerie(recentes.flat(), corps),
+          ...(ailleurs ? { avantLe: (await base.seances.get(ailleurs[0].seanceId))?.date } : {}),
+          totalAvant: totaux(reference, exercices),
+          totalMaintenant: totaux(sm, exercices),
+        });
       }
     }
   }
@@ -112,6 +139,7 @@ export async function resumeSeance(seanceId: number, base: BaseMuscu = db): Prom
     nbDegressives: series.filter((s) => s.degressive).length,
     records: recordsDeSeance(series, historique),
     precedente,
+    poids,
     ecarts,
   };
 }

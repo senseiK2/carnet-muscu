@@ -7,15 +7,18 @@ import { toasts } from './toast.svelte';
 
 const PERDUE = /UnknownError|InvalidState|DatabaseClosed|Abort|Connection|Internal/i;
 
-function connexionPerdue(e: unknown): boolean {
+export function connexionPerdue(e: unknown): boolean {
   const x = e as { name?: string; message?: string; inner?: { name?: string } } | undefined;
   return PERDUE.test(`${x?.name} ${x?.inner?.name} ${x?.message}`) && !/Quota/i.test(`${x?.name} ${x?.inner?.name}`);
 }
 
 /** Rouvre la connexion à la base. */
-export async function rouvrirBase() {
-  db.close({ disableAutoOpen: false });
-  await db.open();
+let reouverture: Promise<void> | undefined;
+export function rouvrirBase(): Promise<void> {
+  return (reouverture ??= (async () => {
+    db.close({ disableAutoOpen: false });
+    await db.open();
+  })().finally(() => (reouverture = undefined)));
 }
 
 /** Lance une écriture ; si la connexion était perdue, la rouvre et réessaie une seule fois. */
@@ -45,12 +48,20 @@ export function surveillerErreurs() {
   window.addEventListener('unhandledrejection', (ev) => signalerEchec(ev.reason));
 }
 
-/** La base ne s'ouvre pas du tout : écran de secours, sans rien effacer. */
-export function ecranDeSecours() {
+/** La base ne s'ouvre pas du tout : écran de secours, sans rien effacer. `sortirCopie` met une copie automatique à l'abri. */
+export function ecranDeSecours(sortirCopie: () => Promise<boolean>) {
   const app = document.getElementById('app')!;
   app.innerHTML = `<main class="page"><h1>Tes données ne s’ouvrent pas</h1>
     <p>Elles sont toujours sur ce téléphone. Ferme l’appli complètement, puis rouvre-la. Si ça ne suffit pas, redémarre l’iPhone.</p>
     <p><strong>Ne supprime pas l’appli : ça effacerait tes séances.</strong></p>
-    <button class="btn bloc grand primaire" type="button">Réessayer</button></main>`;
-  app.querySelector('button')!.addEventListener('click', () => location.reload());
+    <button class="btn bloc grand primaire" type="button">Réessayer</button>
+    <p>L’appli garde aussi une copie après chaque séance. Tu peux la mettre à l’abri dans Fichiers.</p>
+    <button class="btn bloc" type="button">Enregistrer ma dernière copie</button><p role="status"></p></main>`;
+  const [reessayer, copie] = app.querySelectorAll('button');
+  reessayer.addEventListener('click', () => location.reload());
+  copie.addEventListener('click', () => {
+    void sortirCopie()
+      .catch(() => false)
+      .then((ok) => (app.querySelector('[role=status]')!.textContent = ok ? '' : 'Aucune copie trouvée.'));
+  });
 }

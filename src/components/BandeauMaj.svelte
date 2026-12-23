@@ -11,7 +11,7 @@
   <div class="maj">
     <div class="flex1">
       <strong>Nouvelle version</strong>
-      <div class="petit">Elle sera appliquée au prochain lancement{enCours.valeur ? ', après la séance' : ''}.</div>
+      <div class="petit">Elle s’installera quand tu quitteras l’appli{enCours.valeur ? ', après ta séance' : ''}.</div>
     </div>
     {#if !enCours.valeur}
       <button class="btn primaire" onclick={() => pwa.appliquer()}>Mettre à jour</button>
@@ -28,7 +28,7 @@
     margin: 8px 12px 0;
     padding: 8px 8px 8px 14px;
     border-radius: var(--rayon);
-    border: 1px solid var(--bleu);
+    border: 1px solid var(--bord-champ);
     background: var(--fond-2);
     max-width: 696px;
   }

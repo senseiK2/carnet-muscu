@@ -35,7 +35,7 @@
       <li>Ouvre cette page dans <strong>Safari</strong>.</li>
       <li>Touche le bouton <strong>Partager</strong> (carré avec une flèche vers le haut).</li>
       <li>Choisis <strong>Sur l’écran d’accueil</strong>, puis <strong>Ajouter</strong>.</li>
-      <li>Ouvre l’appli « Muscu » depuis l’écran d’accueil.</li>
+      <li>Ouvre l’appli « Muscu » depuis l’écran d’accueil.</li>
     </ol>
     <p class="lecture gris">Depuis iOS 18.4, l’écran reste allumé pendant la séance dans l’appli installée. L’iPhone ne vibre pas à la fin du repos : le son et le clignotement de l’écran prennent le relais.</p>
   </section>
@@ -45,7 +45,7 @@
     <ol class="lecture">
       <li>Ouvre cette page dans <strong>Chrome</strong>.</li>
       <li>Touche le menu <strong>⋮</strong> en haut à droite.</li>
-      <li>Choisis <strong>Installer l’application</strong> (ou « Ajouter à l’écran d’accueil »).</li>
+      <li>Choisis <strong>Installer l’application</strong> (ou « Ajouter à l’écran d’accueil »).</li>
     </ol>
   </section>
 
@@ -62,9 +62,9 @@
       <li><strong>100 % hors-ligne</strong> : une fois ouverte une première fois, l’appli fonctionne sans réseau.</li>
       <li><strong>Chaque tap est enregistré</strong> immédiatement sur le téléphone. Si l’appli se ferme, la séance reprend où tu en étais.</li>
       <li><strong>Sauvegarde</strong> : fais une copie de tes données de temps en temps (Plus → Sauvegarde). Supprimer l’appli efface tout.</li>
-      <li><strong>+ Échauffement</strong> pose la montée en charge avant ta première série : un à trois paliers, selon la charge. Ces séries, notées « É », n’entrent dans aucune statistique.</li>
+      <li><strong>+ Échauffement</strong> pose la montée en charge avant ta première série : un à trois paliers, selon la charge. Ces séries, notées « É », n’entrent dans aucune statistique.</li>
       <li>Pendant le repos, la série que tu viens de faire reste modifiable : <strong>Échec</strong> si tu es allé au bout, <strong>Dégressive</strong> pour enchaîner plus léger sans repos, <strong>Annuler</strong> si tu t’es trompé.</li>
-      <li><strong>Dégressive</strong> (notée « D ») : ses kilos comptent, mais elle ne fait pas une série de plus et ne bat pas de record.</li>
+      <li><strong>Dégressive</strong> (notée « D ») : ses kilos comptent, mais elle ne fait pas une série de plus et ne bat pas de record.</li>
       <li>Une barre ratée se note avec <strong>0 rep</strong>.</li>
       <li>Touche une série pour la modifier ; touche la valeur pour la saisir au clavier.</li>
       <li>Touche le <strong>nom d’un exercice</strong> pour voir les photos, la consigne, tes dernières séances et écrire une note.</li>

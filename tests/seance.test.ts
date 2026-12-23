@@ -25,6 +25,9 @@ import {
   rouvrirSeance,
   restaurerSerie,
   supprimerSerie,
+  nettoyerVides,
+  enregistreeLe,
+  ecrireBrouillon,
 } from '../src/lib/seance';
 import { resumeSeance, seriesParMuscleSemaines } from '../src/lib/stats';
 
@@ -314,8 +317,11 @@ describe('Supersets', () => {
     expect(s.statut).toBe('en_cours');
     expect(s.exercices).toHaveLength(push.items.length);
     expect((await lireBrouillon(id, base)).nb[bench]).toBe(4);
+    // Reprise à l'instant : elle n'est pas refermée aussitôt, même sans nouvelle série.
+    expect(await cloreSiOubliee(base)).toBeUndefined();
     // Vide : supprimée.
     await base.series.clear();
+    await base.seances.update(id, { repriseLe: 0 });
     expect((await cloreSiOubliee(base))?.gardee).toBe(false);
     expect(await base.seances.get(id)).toBeUndefined();
   });
@@ -358,5 +364,41 @@ describe('Supersets', () => {
     await restaurerSerie(s, base);
     const l = (await base.series.where('seanceId').equals(id).toArray()).sort((a, b) => a.ordre - b.ordre);
     expect(l.map((x) => `${x.ordre}:${x.charge}x${x.reps}`)).toEqual(['0:80x8', '1:80x7', '2:85x5']);
+  });
+
+  it('séance passée ouverte puis abandonnée : nettoyée au lancement ; une vraie reste', async () => {
+    const bench = (await base.modeles.toArray())[0].items[0].exerciceId;
+    const vide = await demarrerSeance({ date: '2025-01-06' }, base);
+    const pleine = await demarrerSeance({ date: '2025-01-07' }, base);
+    await validerSerie(pleine, bench, tr(80, 8), base);
+    await nettoyerVides(base);
+    expect(await base.seances.get(vide)).toBeUndefined();
+    const s = (await base.seances.get(pleine))!;
+    // Saisie aujourd'hui, même datée d'avant : elle compte comme pas encore copiée.
+    expect(enregistreeLe(s)).toBeGreaterThan(Date.now() - 60_000);
+  });
+
+  it('annuler la suppression d’une séance quand une autre a commencé : jamais deux en cours', async () => {
+    const bench = (await base.modeles.toArray())[0].items[0].exerciceId;
+    const id = await demarrerSeance({}, base);
+    await validerSerie(id, bench, tr(80, 8), base);
+    const i = (await supprimerSeance(id, base))!;
+    const autre = await demarrerSeance({}, base);
+    await restaurerSeance(i, base);
+    expect((await base.seances.get(id))!.statut).toBe('terminee');
+    expect((await base.seances.where('statut').equals('en_cours').toArray()).map((s) => s.id)).toEqual([autre]);
+  });
+
+  it('remplacer : une dégressive ne compte pas comme une série à reporter', async () => {
+    const push = (await base.modeles.toArray())[0];
+    const bench = push.items[0].exerciceId;
+    const autre = (await base.exercices.toArray()).find((x) => !push.items.some((i) => i.exerciceId === x.id))!.id!;
+    const id = await demarrerSeance({ modeleId: push.id }, base);
+    const b = await lireBrouillon(id, base);
+    b.nb[bench] = 5;
+    b.val[bench] = { 1: { charge: 60, reps: 8, echauffement: false, degressive: true } };
+    await ecrireBrouillon(id, b, base);
+    await remplacerExercice(id, bench, autre, base);
+    expect((await lireBrouillon(id, base)).nb[autre]).toBe(4);
   });
 });

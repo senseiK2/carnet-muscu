@@ -14,6 +14,8 @@ export interface Ensuite {
   puis?: string;
   /** Même barre, autre charge : disques à mettre et à enlever de chaque côté. */
   disques?: ChangementDisques;
+  /** Conseil de charge pour cette série, à accepter avant de recharger la barre. */
+  conseil?: { raison: string; bouton: string; faire: () => void };
   /** Id de l'élément à faire défiler quand on touche le texte. */
   cible: string;
 }
@@ -42,7 +44,7 @@ class Ui {
   /** Séance en direct : barre d'onglets masquée, minuteur tout en bas. */
   pleinEcran = $state(false);
   /** Prochaine série à faire, affichée dans le minuteur de repos. */
-  ensuite = $state<Ensuite | null>(null);
+  ensuite = $state.raw<Ensuite | null>(null);
   /** Minuteur de repos affiché en plein écran (après la validation d'une série). */
   reposPlein = $state(false);
   /** Terminer la séance en direct (proposé dans le repos après la dernière série). */

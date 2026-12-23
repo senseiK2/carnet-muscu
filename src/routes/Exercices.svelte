@@ -3,7 +3,7 @@
   import { live } from '../lib/live.svelte';
   import { tick } from 'svelte';
   import { aller, garder, retrouverPosition } from '../lib/router.svelte';
-  import { rechercher } from '../lib/recherche';
+  import { motsCles, rechercher } from '../lib/recherche';
   import { MATERIELS, MUSCLES, type Exercice, type Materiel, type Muscle } from '../lib/types';
   import Icone from '../components/Icone.svelte';
   import Vignette from '../components/Vignette.svelte';
@@ -29,7 +29,7 @@
     } else if (!principal) return [];
     if (materiel) l = l.filter((e) => e.materiel === materiel);
     l = [...l].sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
-    return rechercher(l, requete, (e) => `${e.nom} ${e.musclesPrincipaux.join(' ')} ${(e.source ?? '').replace(/[_-]+/g, ' ')}`);
+    return rechercher(l, requete, (e) => `${e.nom} ${e.musclesPrincipaux.join(' ')} ${motsCles(e.source)}`);
   }
   const liste = $derived(filtrer(true));
   const secondaires = $derived(filtrer(false));
@@ -45,7 +45,7 @@
   </header>
 
   <div class="pile filtres">
-    <input type="search" placeholder="Rechercher (ex. « dev couche »)" aria-label="Rechercher un exercice" bind:value={requete} />
+    <input type="search" placeholder="Rechercher (ex. « dev couche »)" aria-label="Rechercher un exercice" bind:value={requete} />
     <div class="puces">
       <button class={['puce', { actif: muscle === '' }]} onclick={() => ((muscle = ''), (voirSecondaires = false))}>Tous</button>
       {#each MUSCLES as m (m)}
